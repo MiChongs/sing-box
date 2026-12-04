@@ -11,6 +11,7 @@ import (
 
 	ECommon "github.com/MiChongs/sing-ebpf"
 	"github.com/sagernet/sing-box/common/listener"
+	"github.com/sagernet/sing-box/internal/ebpfguard"
 	"github.com/sagernet/sing-box/option"
 	E "github.com/sagernet/sing/common/exceptions"
 )
@@ -88,6 +89,7 @@ func (s *sharedRewrite) Start(interfaceNames []string, hostAddresses []netip.Add
 	if err := s.startListeners(); err != nil {
 		return E.Errors(err, s.closeListeners())
 	}
+	s.inbound.guardKernelState(ebpfguard.WatchTC())
 	dataPlane := newSharedKernelRuntime(s.kernelRuntimeHooks(), s.tcPriority)
 	s.setDataPlane(dataPlane)
 	if err := dataPlane.Reconcile(interfaceNames, hostAddresses); err != nil {

@@ -51,7 +51,7 @@ jobs:
       - name: Test sing-box integration
         run: |
           go test -tags with_ebpf \
-            ./adapter ./common/dialer ./common/listener ./common/udpio ./protocol/ebpf ./daemon ./cmd/sing-box .
+            ./adapter ./common/dialer ./common/listener ./common/udpio ./protocol/ebpf ./internal/ebpfguard ./daemon ./cmd/sing-box .
           go test -run '^$' -tags with_ebpf,with_gvisor ./protocol/tailscale
 
       # sing-ebpf carries the generated objects, verifier checks, map layout

@@ -13,6 +13,7 @@ import (
 
 	commonEBPF "github.com/MiChongs/sing-ebpf"
 	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing-box/internal/ebpfguard"
 	E "github.com/sagernet/sing/common/exceptions"
 )
 
@@ -309,6 +310,7 @@ func (i *Inbound) startTCDataPlane(
 	var err error
 	var backend *commonEBPF.TCBackend
 	if localEnabled || sharedEnabled {
+		i.guardKernelState(ebpfguard.WatchTC())
 		backend, err = commonEBPF.PrepareTC(backendConfig)
 	}
 	if err != nil && i.processTracker != nil {

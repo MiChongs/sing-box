@@ -153,6 +153,7 @@ type Inbound struct {
 	ctx                       context.Context
 	router                    adapter.Router
 	logger                    log.ContextLogger
+	guardWarned               atomic.Bool
 	networkManager            adapter.NetworkManager
 	dataPlanes                dataPlanePlan
 	redirectIPv4Prefix        netip.Prefix
