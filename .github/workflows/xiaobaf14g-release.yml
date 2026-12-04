@@ -41,9 +41,6 @@ concurrency:
 
 env:
   GO_VERSION: '1.27.4'
-  # MiChongs/cronet-go 的预编译库用 `-l:libcronet.a` 链接，Go 1.27.4 起 cgo
-  # 默认拒绝这个参数（上游 cronet-go 已改为直接写库路径）；放行这一项。
-  CGO_LDFLAGS_ALLOW: '-l:libcronet\.a'
   # 预装 NDK 没有 r28+ 时才下载这个版本。
   NDK_VERSION: r28c
   # 图形客户端源码：reF1nd 客户端的 MiChongs fork，已合入上游同版本的客户端改动。
