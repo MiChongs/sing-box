@@ -40,6 +40,7 @@ func (s *Smart) checkHealth(force bool) {
 		go func(member adapter.Outbound, node uint32) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer smart.Recover("smart[" + s.Tag() + "] health check")
 			realTag := RealTag(member, N.NetworkTCP)
 			var result urltest.ProbeResult
 			if storage != nil {
@@ -165,6 +166,7 @@ func (s *Smart) recheckHosts() {
 		go func(c check) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer smart.Recover("smart[" + s.Tag() + "] stability check")
 			verdict := s.probeVerdict(c.member, c.meta.host)
 			if verdict.Action != smart.VerdictIgnore {
 				s.applyAnswer(c.meta, c.member, c.node, verdict)
@@ -179,6 +181,7 @@ func (s *Smart) startTasks() {
 	s.tasks.Add(1)
 	go func() {
 		defer s.tasks.Done()
+		defer smart.Recover("smart[" + s.Tag() + "] open databases")
 		s.keys.openDatabases(s)
 	}()
 	idleSkip := func(fn func()) func() {
@@ -219,7 +222,11 @@ func (s *Smart) runTask(initial, period time.Duration, fn func()) {
 			case <-timer.C:
 			}
 			if s.pause == nil || (!s.pause.IsDevicePaused() && !s.pause.IsNetworkPaused()) {
-				fn()
+				// A failed pass is logged and the next one runs on schedule.
+				func() {
+					defer smart.Recover("smart[" + s.Tag() + "] maintenance")
+					fn()
+				}()
 			}
 			timer.Reset(period)
 		}
@@ -230,6 +237,9 @@ func (s *Smart) runTask(initial, period time.Duration, fn func()) {
 // zero delay is a failed probe.
 func (s *Smart) RecordDelays(result map[string]uint16) {
 	st := s.state.Load()
+	if st == nil {
+		return
+	}
 	now := time.Now()
 	for tag, delay := range result {
 		i, ok := st.byTag[tag]

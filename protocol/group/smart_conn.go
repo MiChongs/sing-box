@@ -24,6 +24,9 @@ import (
 // to the engine: setup, first response, business RX, goodput windows and,
 // on close, the judged outcome.
 type smartFeedback struct {
+	// broken stops the accounting of a connection whose feedback panicked;
+	// its traffic keeps flowing.
+	broken  atomic.Bool
 	s       *Smart
 	member  adapter.Outbound
 	node    uint32
@@ -156,7 +159,10 @@ func (f *smartFeedback) close() {
 	}
 	f.s.conns.remove(f.info)
 	f.s.nodeLoad.dec(f.member.Tag())
-	go f.s.judge(f)
+	go func() {
+		defer smart.Recover("smart[" + f.s.Tag() + "] judge")
+		f.s.judge(f)
+	}()
 }
 
 // smartRateWindow tracks the peak rate of one direction over 100 ms
@@ -200,10 +206,10 @@ type smartConn struct {
 func (c *smartConn) Read(p []byte) (int, error) {
 	n, err := c.ExtendedConn.Read(p)
 	if n > 0 {
-		c.feedback.onRX(int64(n))
+		c.feedback.safeRX(int64(n))
 	}
 	if err != nil && err != io.EOF {
-		c.feedback.noteReadErr(err)
+		c.feedback.safeReadErr(err)
 	}
 	return n, err
 }
@@ -212,12 +218,12 @@ func (c *smartConn) ReadBuffer(buffer *buf.Buffer) error {
 	err := c.ExtendedConn.ReadBuffer(buffer)
 	if err != nil {
 		if err != io.EOF {
-			c.feedback.noteReadErr(err)
+			c.feedback.safeReadErr(err)
 		}
 		return err
 	}
 	if buffer.Len() > 0 {
-		c.feedback.onRX(int64(buffer.Len()))
+		c.feedback.safeRX(int64(buffer.Len()))
 	}
 	return nil
 }
@@ -225,10 +231,10 @@ func (c *smartConn) ReadBuffer(buffer *buf.Buffer) error {
 func (c *smartConn) Write(p []byte) (int, error) {
 	n, err := c.ExtendedConn.Write(p)
 	if n > 0 {
-		c.feedback.onTX(int64(n))
+		c.feedback.safeTX(int64(n))
 	}
 	if err != nil {
-		c.feedback.noteWriteErr(err)
+		c.feedback.safeWriteErr(err)
 	}
 	return n, err
 }
@@ -237,20 +243,18 @@ func (c *smartConn) WriteBuffer(buffer *buf.Buffer) error {
 	n := int64(buffer.Len())
 	err := c.ExtendedConn.WriteBuffer(buffer)
 	if err != nil {
-		c.feedback.noteWriteErr(err)
+		c.feedback.safeWriteErr(err)
 		return err
 	}
 	if n > 0 {
-		c.feedback.onTX(n)
+		c.feedback.safeTX(n)
 	}
 	return nil
 }
 
 func (c *smartConn) Close() error {
-	if !c.feedback.settled.Load() {
-		c.feedback.captureTCP()
-	}
-	c.feedback.close()
+	c.feedback.safeCaptureTCP()
+	c.feedback.safeClose()
 	return c.ExtendedConn.Close()
 }
 
@@ -264,11 +268,11 @@ type smartSpliceConn struct {
 }
 
 func (c *smartSpliceConn) UnwrapReader() (io.Reader, []N.CountFunc) {
-	return c.ExtendedConn, []N.CountFunc{c.feedback.onRX}
+	return c.ExtendedConn, []N.CountFunc{c.feedback.safeRX}
 }
 
 func (c *smartSpliceConn) UnwrapWriter() (io.Writer, []N.CountFunc) {
-	return c.ExtendedConn, []N.CountFunc{c.feedback.onTX}
+	return c.ExtendedConn, []N.CountFunc{c.feedback.safeTX}
 }
 
 func (s *Smart) wrapConn(conn net.Conn, fb *smartFeedback) net.Conn {
@@ -289,10 +293,10 @@ type smartPacketConn struct {
 func (c *smartPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 	n, addr, err := c.PacketConn.ReadFrom(p)
 	if n > 0 {
-		c.feedback.onRX(int64(n))
+		c.feedback.safeRX(int64(n))
 	}
 	if err != nil && !smartICMPRefusal(err) {
-		c.feedback.noteReadErr(err)
+		c.feedback.safeReadErr(err)
 	}
 	return n, addr, err
 }
@@ -300,16 +304,16 @@ func (c *smartPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 func (c *smartPacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 	n, err := c.PacketConn.WriteTo(p, addr)
 	if n > 0 {
-		c.feedback.onTX(int64(n))
+		c.feedback.safeTX(int64(n))
 	}
 	if err != nil && !smartICMPRefusal(err) {
-		c.feedback.noteWriteErr(err)
+		c.feedback.safeWriteErr(err)
 	}
 	return n, err
 }
 
 func (c *smartPacketConn) Close() error {
-	c.feedback.close()
+	c.feedback.safeClose()
 	return c.PacketConn.Close()
 }
 
@@ -426,4 +430,66 @@ func smartDestinationString(meta *smartDialMeta, destination M.Socksaddr) string
 		return meta.host
 	}
 	return destination.String()
+}
+
+// The safe hooks run the feedback on the connection's I/O path. A panic in
+// Smart's accounting is reported once and disables the accounting of this
+// connection only; the read or write it came from is unaffected.
+
+func (f *smartFeedback) recoverHook() {
+	if value := recover(); value != nil {
+		f.broken.Store(true)
+		site := "smart connection feedback"
+		if f.s != nil {
+			site = "smart[" + f.s.Tag() + "] connection feedback"
+		}
+		smart.ReportPanic(site, value)
+	}
+}
+
+func (f *smartFeedback) safeRX(n int64) {
+	if f.broken.Load() {
+		return
+	}
+	defer f.recoverHook()
+	f.onRX(n)
+}
+
+func (f *smartFeedback) safeTX(n int64) {
+	if f.broken.Load() {
+		return
+	}
+	defer f.recoverHook()
+	f.onTX(n)
+}
+
+func (f *smartFeedback) safeReadErr(err error) {
+	if f.broken.Load() {
+		return
+	}
+	defer f.recoverHook()
+	f.noteReadErr(err)
+}
+
+func (f *smartFeedback) safeWriteErr(err error) {
+	if f.broken.Load() {
+		return
+	}
+	defer f.recoverHook()
+	f.noteWriteErr(err)
+}
+
+func (f *smartFeedback) safeCaptureTCP() {
+	if f.broken.Load() || f.settled.Load() {
+		return
+	}
+	defer f.recoverHook()
+	f.captureTCP()
+}
+
+// safeClose still releases the connection's bookkeeping after an earlier
+// panic: close only unregisters it.
+func (f *smartFeedback) safeClose() {
+	defer f.recoverHook()
+	f.close()
 }

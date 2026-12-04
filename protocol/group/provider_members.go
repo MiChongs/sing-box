@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing-box/common/smart"
 	E "github.com/sagernet/sing/common/exceptions"
 )
 
@@ -28,7 +29,11 @@ func (c *providerUpdateCheckScheduler) Schedule(check func()) {
 			c.access.Lock()
 			c.pending = false
 			c.access.Unlock()
-			check()
+			// A panicking check is reported and the scheduler keeps running.
+			func() {
+				defer smart.Recover("outbound provider update check")
+				check()
+			}()
 			c.access.Lock()
 			if !c.pending {
 				c.running = false

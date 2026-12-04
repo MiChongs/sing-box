@@ -854,6 +854,7 @@ func (w *ExitWatcher) MaybeProbe(parent context.Context, node string, prober Exi
 func (w *ExitWatcher) startProbe(parent context.Context, prober ExitProber, node string) {
 	go func() {
 		defer w.inflight.Delete(node)
+		defer Recover("smart exit probe")
 
 		done, ok := TryStartExitProbe()
 		if !ok {
@@ -923,6 +924,7 @@ func (w *ExitWatcher) startTargetProbe(parent context.Context, prober TargetExit
 	go func() {
 		defer w.targetInflight.Delete(key)
 		defer done()
+		defer Recover("smart target exit probe")
 
 		if parent == nil {
 			parent = context.Background()

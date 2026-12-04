@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sagernet/sing-box/common/smart"
 	E "github.com/sagernet/sing/common/exceptions"
 )
 
@@ -81,7 +82,10 @@ func (s *Smart) SetRegionMode(raw string) (string, error) {
 	if mode == regionModeDestination {
 		// Start fetching the country database now rather than on the first
 		// connection.
-		go b.countryDatabase()
+		go func() {
+			defer smart.Recover("smart load balance country database")
+			b.countryDatabase()
+		}()
 	}
 	b.setMode(mode)
 	b.regionMemo.Clear()
@@ -138,7 +142,10 @@ func (s *Smart) RedetectRegions(force bool) int {
 	}
 	snap := s.balance.rebuild()
 	started := s.balance.scheduleExitDetection(snap, force)
-	go s.balance.syncSubgroups()
+	go func() {
+		defer smart.Recover("smart[" + s.Tag() + "] subgroup sync")
+		s.balance.syncSubgroups()
+	}()
 	return started
 }
 

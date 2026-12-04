@@ -163,6 +163,7 @@ func (s *Smart) enqueueRegionProbe(run func(ctx context.Context)) bool {
 		defer s.tasks.Done()
 		defer func() { <-regionProbeSlots }()
 		defer cancel()
+		defer smart.Recover("smart[" + s.Tag() + "] region probe")
 		run(ctx)
 	}()
 	return true

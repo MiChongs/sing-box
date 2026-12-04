@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing-box/common/smart"
 	"github.com/sagernet/sing-box/option"
 	E "github.com/sagernet/sing/common/exceptions"
 	M "github.com/sagernet/sing/common/metadata"
@@ -145,7 +146,10 @@ func (b *smartBalance) scheduleExitDetection(snap *regionSnapshot, force bool) i
 			continue
 		}
 		started++
-		go b.runExitProbe(ob)
+		go func() {
+			defer smart.Recover("smart load balance exit probe")
+			b.runExitProbe(ob)
+		}()
 	}
 	if started > 0 {
 		b.s.logger.Debug("smart-loadbalance[", b.s.Tag(), "] probing the exit of ", started, " member(s)")

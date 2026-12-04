@@ -102,6 +102,7 @@ func (p smartProber) StatusProbe(ctx context.Context, rawURL string) (*smart.Pro
 func smartBodySnippet(body io.Reader, limit int, wait time.Duration) []byte {
 	snippet := make(chan []byte, 1)
 	go func() {
+		defer smart.Recover("smart response snippet")
 		data, _ := io.ReadAll(io.LimitReader(body, int64(limit)))
 		snippet <- data
 	}()
@@ -129,6 +130,9 @@ func (p smartProber) ExitProbe(ctx context.Context, wantASN bool) (*smart.ExitPr
 	}
 	if lastErr == nil {
 		lastErr = ctx.Err()
+	}
+	if lastErr == nil {
+		lastErr = errors.New("no exit trace endpoint")
 	}
 	return nil, lastErr
 }

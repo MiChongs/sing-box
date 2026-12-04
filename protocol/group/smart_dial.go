@@ -3,7 +3,9 @@ package group
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -25,8 +27,45 @@ type smartPlan struct {
 	scored    bool // the engine planned it: trials and incumbents apply
 }
 
-// plan picks the members one connection may dial, in order.
-func (s *Smart) plan(meta *smartDialMeta, network string) smartPlan {
+// plan picks the members one connection may dial, in order. A panic in the
+// selection logic is reported and the connection falls back to the members in
+// declaration order, so a Smart bug costs the ranking, not the process.
+func (s *Smart) plan(meta *smartDialMeta, network string) (plan smartPlan) {
+	defer func() {
+		if value := recover(); value != nil {
+			smart.ReportPanic("smart["+s.Tag()+"] selection", value)
+			plan = s.fallbackPlan(network)
+		}
+	}()
+	return s.selectPlan(meta, network)
+}
+
+// fallbackPlan dials the members that support network in declaration order.
+func (s *Smart) fallbackPlan(network string) smartPlan {
+	st := s.state.Load()
+	if st == nil {
+		return smartPlan{}
+	}
+	isUDP := network == N.NetworkUDP
+	var plan smartPlan
+	for i, outbound := range st.outbounds {
+		if len(plan.outbounds) == smartMaxCandidates {
+			break
+		}
+		// The state that made selection panic may be inconsistent itself.
+		if outbound == nil || i >= len(st.nodes) {
+			continue
+		}
+		if isUDP && !s.supportsUDP(outbound) {
+			continue
+		}
+		plan.outbounds = append(plan.outbounds, outbound)
+		plan.nodes = append(plan.nodes, st.nodes[i])
+	}
+	return plan
+}
+
+func (s *Smart) selectPlan(meta *smartDialMeta, network string) smartPlan {
 	st := s.state.Load()
 	if st == nil || len(st.outbounds) == 0 {
 		return smartPlan{}
@@ -211,7 +250,13 @@ func (s *Smart) orderFallbacks(st *smartGroupState, meta *smartDialMeta, indexes
 
 // peekBest is the member a new connection would most likely use, without
 // recording a selection.
-func (s *Smart) peekBest(network string) adapter.Outbound {
+func (s *Smart) peekBest(network string) (best adapter.Outbound) {
+	defer func() {
+		if value := recover(); value != nil {
+			smart.ReportPanic("smart["+s.Tag()+"] preview", value)
+			best = nil
+		}
+	}()
 	st := s.state.Load()
 	if st == nil || len(st.outbounds) == 0 {
 		return nil
@@ -339,6 +384,17 @@ func (s *Smart) dialBatch(ctx context.Context, plan *smartPlan, meta *smartDialM
 		attempt := s.group.Begin(&meta.scoreContext, decision, plan.nodes[i], smart.Now())
 		go func(i int, attempt *smart.Attempt) {
 			start := time.Now()
+			// Every dial must deliver a result: the loop below waits for all.
+			defer func() {
+				if value := recover(); value != nil {
+					member := "member " + strconv.Itoa(i)
+					if outbound := plan.outbounds[i]; outbound != nil {
+						member = outbound.Tag()
+					}
+					smart.ReportPanic("smart["+s.Tag()+"] dial through "+member, value)
+					results <- smartDialResult{index: i, attempt: attempt, latency: time.Since(start), err: E.New("dial through ", member, " panicked: ", fmt.Sprint(value))}
+				}
+			}()
 			conn, packet, err := dial(batchCtx, plan.outbounds[i])
 			results <- smartDialResult{index: i, conn: conn, packet: packet, attempt: attempt, latency: time.Since(start), err: err}
 		}(i, attempt)
@@ -351,7 +407,10 @@ func (s *Smart) dialBatch(ctx context.Context, plan *smartPlan, meta *smartDialM
 				cancel()
 				result.attempt.Setup(result.latency)
 				if remaining := n - received - 1; remaining > 0 {
-					go drainDials(results, remaining)
+					go func() {
+						defer smart.Recover("smart[" + s.Tag() + "] drain dials")
+						drainDials(results, remaining)
+					}()
 				}
 				return result, nil
 			}
@@ -420,7 +479,24 @@ func smartStopRetry(err error) bool {
 	return errors.As(err, &rcode) && rcode == dns.RcodeNameError
 }
 
-func (s *Smart) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+func (s *Smart) DialContext(ctx context.Context, network string, destination M.Socksaddr) (conn net.Conn, err error) {
+	// A panic in the bookkeeping around the dial must not end the process.
+	// Once a member is connected the connection is kept, with whatever
+	// accounting was already attached to it.
+	var established net.Conn
+	defer func() {
+		if value := recover(); value != nil {
+			smart.ReportPanic("smart["+s.Tag()+"] connection setup", value)
+			conn, err = established, nil
+			if established == nil {
+				err = E.New("smart[", s.Tag(), "]: internal error")
+			}
+		}
+	}()
+	return s.dialContext(ctx, network, destination, &established)
+}
+
+func (s *Smart) dialContext(ctx context.Context, network string, destination M.Socksaddr, established *net.Conn) (net.Conn, error) {
 	s.markActive()
 	switch N.NetworkName(network) {
 	case N.NetworkTCP, N.NetworkUDP:
@@ -447,16 +523,33 @@ func (s *Smart) DialContext(ctx context.Context, network string, destination M.S
 	if err != nil {
 		return nil, err
 	}
+	*established = result.conn
 	member := plan.outbounds[result.index]
 	fb := s.newFeedback(member, plan.nodes[result.index], meta, result.attempt, time.Now().Add(-result.latency), result.latency)
 	wrapped := s.wrapConn(result.conn, fb)
+	*established = wrapped
 	conn := s.interruptGroup.NewConn(wrapped, interrupt.IsExternalConnectionFromContext(ctx), interrupt.IsResourceDownloadFromContext(ctx))
+	*established = conn
 	s.conns.setCloser(fb.info, conn)
 	s.dialed(ctx, meta, plan, result.index)
 	return conn, nil
 }
 
-func (s *Smart) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
+func (s *Smart) ListenPacket(ctx context.Context, destination M.Socksaddr) (conn net.PacketConn, err error) {
+	var established net.PacketConn
+	defer func() {
+		if value := recover(); value != nil {
+			smart.ReportPanic("smart["+s.Tag()+"] packet connection setup", value)
+			conn, err = established, nil
+			if established == nil {
+				err = E.New("smart[", s.Tag(), "]: internal error")
+			}
+		}
+	}()
+	return s.listenPacket(ctx, destination, &established)
+}
+
+func (s *Smart) listenPacket(ctx context.Context, destination M.Socksaddr, established *net.PacketConn) (net.PacketConn, error) {
 	s.markActive()
 	if s.disableUDP {
 		return nil, E.New("UDP is disabled for ", s.Tag())
@@ -486,10 +579,13 @@ func (s *Smart) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.
 	if err != nil {
 		return nil, err
 	}
+	*established = result.packet
 	member := plan.outbounds[result.index]
 	fb := s.newFeedback(member, plan.nodes[result.index], meta, result.attempt, time.Now().Add(-result.latency), result.latency)
 	wrapped := &smartPacketConn{PacketConn: result.packet, feedback: fb}
+	*established = wrapped
 	conn := s.interruptGroup.NewPacketConn(wrapped, interrupt.IsExternalConnectionFromContext(ctx), interrupt.IsResourceDownloadFromContext(ctx))
+	*established = conn
 	s.conns.setCloser(fb.info, conn)
 	s.dialed(ctx, meta, plan, result.index)
 	return conn, nil

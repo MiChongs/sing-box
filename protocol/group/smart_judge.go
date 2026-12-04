@@ -398,6 +398,7 @@ func (s *Smart) probeAfterClose(f *smartFeedback, eligible bool) {
 		defer s.tasks.Done()
 		defer done()
 		defer s.throttle.ClearPending(meta.wildcard, tag)
+		defer smart.Recover("smart[" + s.Tag() + "] judge probe")
 		verdict := s.probeVerdict(member, meta.host)
 		if verdict.Action == smart.VerdictIgnore {
 			if verdict.Unproven {
