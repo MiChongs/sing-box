@@ -137,3 +137,36 @@ func BenchmarkSelect25(b *testing.B) {
 		}
 	})
 }
+
+// A filtered candidate view can share no node with the committed pool, which
+// is only rebuilt every poolRefresh; Select must still choose a member of the
+// view instead of indexing with the -1 sentinel.
+func TestSelectViewDisjointFromPool(t *testing.T) {
+	g, cands := newTestGroup(t, 12)
+	ctx := &Context{Network: NetworkTCP, Family: FamilyIPv4, Target: "example.com:443", Site: "example.com"}
+	now := Now()
+	// A committed pool of the first eight members, refreshed just now.
+	pool := &g.pools[ctx.Network&1]
+	pool.access.Lock()
+	for _, candidate := range cands[:8] {
+		pool.ranked = append(pool.ranked, candidate.Node)
+	}
+	pool.limit = len(pool.ranked)
+	pool.refreshedAt = now
+	pool.access.Unlock()
+	// A view of the other four: larger than poolMinMembers, so it is not
+	// served whole, and no larger than the pool, so no rotation is added.
+	view := cands[8:]
+
+	for _, apply := range []bool{false, true} {
+		d := g.Select(ctx, view, apply, now)
+		if len(d.Order) == 0 {
+			t.Fatalf("apply=%v: empty order: %+v", apply, d)
+		}
+		for _, index := range d.Order {
+			if index < 0 || index >= len(view) {
+				t.Fatalf("apply=%v: order index %d out of range: %+v", apply, index, d)
+			}
+		}
+	}
+}
