@@ -94,7 +94,7 @@ require (
 	github.com/anmitsu/go-shlex v0.0.0-20200514113438-38f4b401e2be // indirect
 	github.com/axiomhq/hyperloglog v0.2.6 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
-	github.com/cilium/ebpf v0.22.1-0.20260910105759-60e81073fdc6 // indirect
+	github.com/cilium/ebpf v0.22.1-0.20261119135504-862b60f0fc93 // indirect
 	github.com/clipperhouse/uax29/v2 v2.2.0 // indirect
 	github.com/coreos/go-iptables v0.8.0 // indirect
 	github.com/coreos/go-oidc/v3 v3.17.0 // indirect
@@ -202,7 +202,7 @@ require (
 )
 
 require (
-	github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1
+	github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261204170723-5b35986f5612
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/cloudflare/circl v1.6.1
 	github.com/easytier/easytier/easytier-go v0.0.0-20261001013245-a017dc133c45

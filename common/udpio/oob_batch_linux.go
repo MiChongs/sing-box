@@ -71,58 +71,79 @@ func (w *oobPacketBatchReadWaiter) InitializeReadWaiter(options N.ReadWaitOption
 		w.control[index] = make([]byte, w.oobSize)
 	}
 	w.readFunc = func(fd uintptr) bool {
-		for index := range w.messages {
-			buffer := w.buffers[index]
-			if buffer == nil {
-				buffer = w.options.NewPacketBuffer()
-				w.buffers[index] = buffer
-			}
-			w.names[index] = unix.RawSockaddrAny{}
-			w.iovecs[index] = buffer.Iovec(buffer.FreeLen())
-			w.messages[index] = mmsghdr{}
-			w.messages[index].msgHdr.Name = (*byte)(unsafe.Pointer(&w.names[index]))
-			w.messages[index].msgHdr.Namelen = unix.SizeofSockaddrAny
-			w.messages[index].msgHdr.Iov = &w.iovecs[index]
-			w.messages[index].msgHdr.SetIovlen(1)
-			w.oobs[index] = nil
-			w.messages[index].msgHdr.Control = &w.control[index][0]
-			w.messages[index].msgHdr.SetControllen(len(w.control[index]))
-		}
 		for {
-			var errno syscall.Errno
-			w.readN, errno = recvmmsg(int(fd), w.messages, 0)
-			switch errno {
-			case 0:
-				w.readErr = nil
-			case syscall.EINTR:
-				continue
-			case syscall.EAGAIN:
-				return false
-			default:
-				if errno == syscall.EWOULDBLOCK {
-					return false
+			for index := range w.messages {
+				buffer := w.buffers[index]
+				if buffer == nil {
+					buffer = w.options.NewPacketBuffer()
+					w.buffers[index] = buffer
 				}
-				w.readErr = os.NewSyscallError("recvmmsg", errno)
+				w.names[index] = unix.RawSockaddrAny{}
+				w.iovecs[index] = buffer.Iovec(buffer.FreeLen())
+				w.messages[index] = mmsghdr{}
+				w.messages[index].msgHdr.Name = (*byte)(unsafe.Pointer(&w.names[index]))
+				w.messages[index].msgHdr.Namelen = unix.SizeofSockaddrAny
+				w.messages[index].msgHdr.Iov = &w.iovecs[index]
+				w.messages[index].msgHdr.SetIovlen(1)
+				w.oobs[index] = nil
+				w.messages[index].msgHdr.Control = &w.control[index][0]
+				w.messages[index].msgHdr.SetControllen(len(w.control[index]))
 			}
-			break
-		}
-		if w.readN == 0 && w.readErr == nil {
-			w.readErr = io.EOF
-		}
-		for index := 0; index < w.readN; index++ {
-			message := &w.messages[index]
-			if message.msgHdr.Flags&(unix.MSG_CTRUNC|unix.MSG_TRUNC) != 0 {
-				w.readErr = errors.New("packet payload or ancillary data was truncated")
+			var rawN int
+			for {
+				var errno syscall.Errno
+				rawN, errno = recvmmsg(int(fd), w.messages, 0)
+				switch errno {
+				case 0:
+					w.readErr = nil
+				case syscall.EINTR:
+					continue
+				case syscall.EAGAIN:
+					return false
+				default:
+					if errno == syscall.EWOULDBLOCK {
+						return false
+					}
+					w.readErr = os.NewSyscallError("recvmmsg", errno)
+				}
 				break
 			}
-			buffer := w.buffers[index]
-			buffer.Truncate(int(message.msgLen))
-			w.options.PostReturn(buffer)
-			oobLen := min(int(message.msgHdr.Controllen), len(w.control[index]))
-			w.oobs[index] = w.control[index][:oobLen]
-			w.sources[index] = M.SocksaddrFromRawSockaddrAny(&w.names[index])
+			if w.readErr != nil {
+				w.readN = 0
+				return true
+			}
+			if rawN == 0 {
+				w.readN = 0
+				w.readErr = io.EOF
+				return true
+			}
+			validN := 0
+			for index := 0; index < rawN; index++ {
+				message := &w.messages[index]
+				if message.msgHdr.Flags&(unix.MSG_CTRUNC|unix.MSG_TRUNC) != 0 {
+					w.buffers[index].Release()
+					w.buffers[index] = nil
+					continue
+				}
+				buffer := w.buffers[index]
+				buffer.Truncate(int(message.msgLen))
+				w.options.PostReturn(buffer)
+				oobLen := min(int(message.msgHdr.Controllen), len(w.control[index]))
+				if validN != index {
+					w.buffers[validN] = buffer
+					w.buffers[index] = nil
+				}
+				w.oobs[validN] = w.control[index][:oobLen]
+				w.sources[validN] = M.SocksaddrFromRawSockaddrAny(&w.names[index])
+				validN++
+			}
+			if validN == 0 {
+				w.readN = 0
+				return true
+			}
+			w.readN = validN
+			return true
 		}
-		return true
 	}
 	return false
 }
@@ -131,17 +152,23 @@ func (w *oobPacketBatchReadWaiter) WaitReadOOBPackets() (buffers []*buf.Buffer, 
 	if w.readFunc == nil {
 		return nil, nil, nil, os.ErrInvalid
 	}
-	err = w.rawConn.Read(w.readFunc)
-	if err != nil {
-		w.releaseBuffers()
-		return
-	}
-	if w.readErr != nil {
-		w.releaseBuffers()
-		if w.readErr == io.EOF {
-			return nil, nil, nil, io.EOF
+	for {
+		err = w.rawConn.Read(w.readFunc)
+		if err != nil {
+			w.releaseBuffers()
+			return
 		}
-		return nil, nil, nil, E.Cause(w.readErr, "raw read")
+		if w.readErr != nil {
+			w.releaseBuffers()
+			if w.readErr == io.EOF {
+				return nil, nil, nil, io.EOF
+			}
+			return nil, nil, nil, E.Cause(w.readErr, "raw read")
+		}
+		if w.readN == 0 {
+			continue
+		}
+		break
 	}
 	clear(w.returned)
 	buffers = w.returned[:w.readN]
@@ -169,12 +196,17 @@ func (w *oobPacketBatchReadWaiter) releaseBuffers() {
 }
 
 type oobPacketBatchWriter struct {
-	rawConn  syscall.RawConn
-	ipv6     bool
-	access   sync.Mutex
-	names    []unix.RawSockaddrAny
-	iovecs   []unix.Iovec
-	messages []mmsghdr
+	offload   datagramBatchOffload
+	rawConn   syscall.RawConn
+	ipv6      bool
+	access    sync.Mutex
+	names     []unix.RawSockaddrAny
+	iovecs    []unix.Iovec
+	messages  []mmsghdr
+	pending   []mmsghdr
+	drops     DatagramWriteDrops
+	writeErr  syscall.Errno
+	writeFunc func(uintptr) bool
 }
 
 func newOOBPacketBatchWriter(conn *net.UDPConn, ipv6 bool) (OOBPacketBatchWriter, bool) {
@@ -185,11 +217,13 @@ func newOOBPacketBatchWriter(conn *net.UDPConn, ipv6 bool) (OOBPacketBatchWriter
 	if err != nil {
 		return nil, false
 	}
-	return &oobPacketBatchWriter{rawConn: rawConn, ipv6: ipv6}, true
+	writer := &oobPacketBatchWriter{rawConn: rawConn, ipv6: ipv6}
+	writer.writeFunc = writer.write
+	return writer, true
 }
 
 func (w *oobPacketBatchWriter) WriteOOBPacketBatch(buffers []*buf.Buffer, oobs [][]byte, destinations []M.Socksaddr) error {
-	if len(buffers) == 0 || len(buffers) != len(oobs) || len(buffers) != len(destinations) {
+	if len(buffers) == 0 || (len(oobs) != 0 && len(buffers) != len(oobs)) || len(buffers) != len(destinations) {
 		buf.ReleaseMulti(buffers)
 		return os.ErrInvalid
 	}
@@ -200,6 +234,8 @@ func (w *oobPacketBatchWriter) WriteOOBPacketBatch(buffers []*buf.Buffer, oobs [
 	w.iovecs = growSlice(w.iovecs, len(buffers))
 	w.messages = growSlice(w.messages, len(buffers))
 	defer func() {
+		w.offload.reset()
+		w.pending = nil
 		clear(w.iovecs)
 		clear(w.messages)
 		w.names = w.names[:0]
@@ -221,44 +257,70 @@ func (w *oobPacketBatchWriter) WriteOOBPacketBatch(buffers []*buf.Buffer, oobs [
 			w.messages[index].msgHdr.Iov = &w.iovecs[index]
 			w.messages[index].msgHdr.SetIovlen(1)
 		}
-		if len(oobs[index]) > 0 {
+		if len(oobs) > 0 && len(oobs[index]) > 0 {
 			w.messages[index].msgHdr.Control = &oobs[index][0]
 			w.messages[index].msgHdr.SetControllen(len(oobs[index]))
 		}
 	}
-	pending := w.messages
-	var syscallErr syscall.Errno
-	err := w.rawConn.Write(func(fd uintptr) bool {
-		for len(pending) > 0 {
-			written, errno := sendmmsg(int(fd), pending, 0)
-			switch errno {
-			case 0:
-			case syscall.EINTR:
-				continue
-			case syscall.EAGAIN:
-				return false
-			default:
-				if errno == syscall.EWOULDBLOCK {
-					return false
-				}
-				syscallErr = errno
-				return true
-			}
-			if written == 0 {
-				syscallErr = syscall.EIO
-				return true
-			}
-			pending = pending[written:]
-		}
-		return true
-	})
+	w.pending = w.messages
+	w.drops = DatagramWriteDrops{}
+	w.writeErr = 0
+	err := w.rawConn.Write(w.writeFunc)
 	runtime.KeepAlive(buffers)
 	runtime.KeepAlive(oobs)
 	runtime.KeepAlive(destinations)
-	if syscallErr != 0 {
-		return os.NewSyscallError("sendmmsg", syscallErr)
+	if w.writeErr != 0 {
+		err = os.NewSyscallError("sendmmsg", w.writeErr)
 	}
-	return err
+	if w.drops.Busy == 0 && w.drops.TooLarge == 0 {
+		return err
+	}
+	return errors.Join(&DatagramWriteDrops{Busy: w.drops.Busy, TooLarge: w.drops.TooLarge}, err)
+}
+
+func (w *oobPacketBatchWriter) write(fd uintptr) bool {
+	var done bool
+	w.writeErr, done = writeMMsgBatch(int(fd), &w.pending, &w.drops, w.offload.send)
+	return done
+}
+
+func writeMMsgBatch(fd int, pending *[]mmsghdr, drops *DatagramWriteDrops, send func(int, []mmsghdr, int) (int, syscall.Errno)) (syscall.Errno, bool) {
+	for len(*pending) > 0 {
+		written, errno := send(fd, *pending, 0)
+		if written > 0 {
+			if written > len(*pending) {
+				return syscall.EIO, true
+			}
+			*pending = (*pending)[written:]
+		}
+		switch errno {
+		case 0:
+		case syscall.EINTR:
+			continue
+		case syscall.EAGAIN:
+			return 0, false
+		default:
+			if errno == syscall.EWOULDBLOCK {
+				return 0, false
+			}
+			// sendmmsg returns a successful prefix before exposing an error
+			// on the next call. Only the first pending packet failed.
+			if drops.Add(errno) {
+				*pending = (*pending)[1:]
+				continue
+			}
+			return errno, true
+		}
+		if written <= 0 {
+			return syscall.EIO, true
+		}
+	}
+	return 0, true
+}
+
+// The same sendmmsg path handles ordinary datagrams without ancillary data.
+func (w *oobPacketBatchWriter) WritePacketBatch(buffers []*buf.Buffer, destinations []M.Socksaddr) error {
+	return w.WriteOOBPacketBatch(buffers, nil, destinations)
 }
 
 func growSlice[T any](values []T, size int) []T {

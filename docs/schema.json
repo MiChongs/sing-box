@@ -1173,9 +1173,7 @@
     "DNSRejectRCode": {
       "anyOf": [
         {
-          "type": "integer",
-          "minimum": -1,
-          "maximum": 4095
+          "type": "integer"
         },
         {
           "type": "string",
@@ -7073,9 +7071,6 @@
                 }
               ]
             },
-            "domain_is_ech": {
-              "type": "boolean"
-            },
             "source_ip_cidr": {
               "anyOf": [
                 {
@@ -12702,9 +12697,6 @@
                   }
                 }
               ]
-            },
-            "domain_is_ech": {
-              "type": "boolean"
             },
             "source_ip_cidr": {
               "anyOf": [
@@ -21255,9 +21247,6 @@
                       }
                     }
                   ]
-                },
-                "domain_is_ech": {
-                  "type": "boolean"
                 },
                 "source_ip_cidr": {
                   "anyOf": [

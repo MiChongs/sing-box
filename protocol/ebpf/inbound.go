@@ -11,6 +11,7 @@ import (
 	"time"
 
 	commonEBPF "github.com/MiChongs/sing-ebpf"
+	ebpfRuntime "github.com/MiChongs/sing-ebpf/runtime"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/adapter/inbound"
 	C "github.com/sagernet/sing-box/constant"
@@ -81,26 +82,27 @@ type inboundResources struct {
 }
 
 type inboundWorkers struct {
-	policyWake           chan struct{}
-	policyCancel         context.CancelFunc
-	policyDone           chan struct{}
-	cgroupReleaseWait    sync.WaitGroup
-	cgroupRecoveryAccess sync.Mutex
-	cgroupRecoveryCancel context.CancelFunc
-	cgroupRecoveryDone   chan struct{}
-	cgroupRecoveryEvents chan commonEBPF.UDPReleaseEvent
-	interfaceMonitor     tcInterfaceMonitor
+	policyWake                  chan struct{}
+	policyCancel                context.CancelFunc
+	policyDone                  chan struct{}
+	cgroupReleaseWait           sync.WaitGroup
+	cgroupRecoveryAccess        sync.Mutex
+	cgroupRecoveryScheduler     *ebpfRuntime.UDPRecoveryScheduler
+	cgroupRecoveryExpiryPending bool
+	interfaceMonitor            tcInterfaceMonitor
+	tcAssignmentWake            chan struct{}
+	tcAssignmentJanitorAccess   sync.Mutex
+	tcAssignmentJanitorCancel   context.CancelFunc
+	tcAssignmentJanitorDone     chan struct{}
 	// localTCAwaitingInterface is set while local TC interception has not been
 	// attached yet because no default interface was known at start. The
 	// interface monitor attaches it as soon as one is reported.
-	localTCAwaitingInterface  atomic.Bool
-	tcAssignmentWake          chan struct{}
-	tcAssignmentJanitorAccess sync.Mutex
-	tcAssignmentJanitorCancel context.CancelFunc
-	tcAssignmentJanitorDone   chan struct{}
+	localTCAwaitingInterface atomic.Bool
 }
 
 type inboundDiagnostics struct {
+	diagnosticsCounterSources     map[string]counterSourceIdentity
+	diagnosticsInstanceID         string
 	networkGeneration             uint64
 	udpWarnings                   udpWarningLimiters
 	tcpWarnings                   warningLimiter
@@ -109,6 +111,8 @@ type inboundDiagnostics struct {
 	diagnostics                   tcOutcomeHistory
 	counters                      ebpfCounters
 	tcReturnSweepEntries          atomic.Uint64
+	tcAssignmentSampledPeak       atomic.Uint64
+	tcReturnSampledPeak           atomic.Uint64
 	tcReturnSweepCapacity         atomic.Uint64
 	tcReturnSweepScanned          atomic.Uint64
 	tcReturnSweepRemoved          atomic.Uint64
@@ -138,9 +142,10 @@ type inboundDiagnostics struct {
 	diagnosticsAPIAt     time.Time
 	diagnosticsAPIValue  adapter.EBPFRuntimeDiagnostics
 	// kernelRuntimeAPICache protects expensive global program/map enumeration.
-	kernelRuntimeAPIAccess sync.Mutex
-	kernelRuntimeAPIAt     time.Time
-	kernelRuntimeAPIValue  adapter.EBPFKernelRuntimeDiagnostics
+	kernelRuntimeAPIOnce  sync.Once
+	kernelRuntimeAPIGate  chan struct{}
+	kernelRuntimeAPIAt    time.Time
+	kernelRuntimeAPIValue adapter.EBPFKernelRuntimeDiagnostics
 }
 
 type Inbound struct {
@@ -149,9 +154,7 @@ type Inbound struct {
 	router                    adapter.Router
 	logger                    log.ContextLogger
 	networkManager            adapter.NetworkManager
-	localEnabled              bool
-	localDataPlane            string
-	cgroupPath                string
+	dataPlanes                dataPlanePlan
 	redirectIPv4Prefix        netip.Prefix
 	redirectIPv6Prefix        netip.Prefix
 	selfBypassCgroup          bool
@@ -167,8 +170,6 @@ type Inbound struct {
 	compiledPolicy            commonEBPF.CompiledPolicy
 	androidUIDOptions         *androidUIDOptions
 	sharedOptions             option.EBPFSharedOptions
-	sharedEnabled             bool
-	sharedDataPlane           string
 	sharedIPv6                bool
 	sharedBypassPrivate       bool
 	localBypassPort           []portRange
@@ -197,19 +198,19 @@ type Inbound struct {
 }
 
 func (i *Inbound) localSocketAssignEnabled() bool {
-	return i.localEnabled && i.localDataPlane == localDataPlaneSocketAssign
+	return i.dataPlanes.local == dataPlaneSocketAssign
 }
 func (i *Inbound) socketAssignIPv6Enabled() bool {
 	return i.localSocketAssignEnabled() && i.localIPv6 || i.sharedSocketAssignEnabled() && i.sharedIPv6
 }
 func (i *Inbound) localCgroupEnabled() bool {
-	return i.localEnabled && i.localDataPlane == localDataPlaneCgroup
+	return i.dataPlanes.local == dataPlaneCgroup
 }
 func (i *Inbound) sharedSocketAssignEnabled() bool {
-	return i.sharedEnabled && i.sharedDataPlane == sharedDataPlaneSocketAssign
+	return i.dataPlanes.shared == dataPlaneSocketAssign
 }
 func (i *Inbound) sharedRewriteEnabled() bool {
-	return i.sharedEnabled && i.sharedDataPlane == sharedDataPlanePacketRewrite
+	return i.dataPlanes.shared == dataPlanePacketRewrite
 }
 
 var _ adapter.InterfaceUpdateListener = (*Inbound)(nil)
@@ -219,7 +220,7 @@ func NewInbound(ctx context.Context, router adapter.Router, logger log.ContextLo
 	if err != nil {
 		return nil, err
 	}
-	localEnabled, sharedEnabled := selection.localEnabled, selection.sharedEnabled
+	localEnabled, sharedEnabled := selection.localEnabled(), selection.sharedEnabled()
 	if err = validateLocalOptions(localEnabled, options.Local); err != nil {
 		return nil, err
 	}
@@ -229,7 +230,7 @@ func NewInbound(ctx context.Context, router adapter.Router, logger log.ContextLo
 	if err = validateAndroidUIDOptions(runtime.GOOS, options.Local); err != nil {
 		return nil, err
 	}
-	localDataPlane, cgroupPath, sharedDataPlane := selection.localDataPlane, selection.cgroupPath, selection.sharedDataPlane
+	localDataPlane, sharedDataPlane := selection.local.String(), selection.shared.String()
 	fakeIPICMPReply, err := normalizeFakeIPICMP(options.FakeIPICMP)
 	if err != nil {
 		return nil, E.Cause(err, "parse fakeip_icmp")
@@ -322,9 +323,7 @@ func NewInbound(ctx context.Context, router adapter.Router, logger log.ContextLo
 			platform := service.FromContext[adapter.PlatformInterface](ctx)
 			return platform != nil && platform.UsePlatformConnectionOwnerFinder()
 		}(),
-		localEnabled:   localEnabled,
-		localDataPlane: localDataPlane,
-		cgroupPath:     cgroupPath,
+		dataPlanes: selection,
 		inboundResources: inboundResources{
 			selfBypass:       selfBypass,
 			processInfoCache: newProcessInfoCache(),
@@ -335,8 +334,6 @@ func NewInbound(ctx context.Context, router adapter.Router, logger log.ContextLo
 		sharedDNSMode:       sharedDNSMode,
 		localIPv6:           localEnabled && enabledByDefault(options.Local.IPv6),
 		sharedOptions:       sharedOptions,
-		sharedEnabled:       sharedEnabled,
-		sharedDataPlane:     sharedDataPlane,
 		sharedIPv6:          sharedEnabled && enabledByDefault(options.Shared.IPv6),
 		sharedBypassPrivate: options.Shared.BypassPrivateAddress == nil || *options.Shared.BypassPrivateAddress,
 		localBypassPort:     localBypassPort,
@@ -424,7 +421,7 @@ func NewInbound(ctx context.Context, router adapter.Router, logger log.ContextLo
 	}
 	inbound.udpTimeout = udpTimeout
 	inbound.udpFragment = options.UDPFragment != nil && *options.UDPFragment
-	if inbound.enableUDP && (inbound.localEnabled || inbound.sharedSocketAssignEnabled()) {
+	if inbound.enableUDP && (inbound.dataPlanes.localEnabled() || inbound.sharedSocketAssignEnabled()) {
 		inbound.udpNat = newIdleUDPNATService(inbound, inbound.preparePacketConnection, udpTimeout)
 	}
 	return inbound, nil

@@ -3,6 +3,7 @@
 package ebpf
 
 import (
+	"errors"
 	"net"
 	"net/netip"
 	"strings"
@@ -278,7 +279,7 @@ func (s *internalListenerSet) writeUDP(payload, packetInfo []byte, client netip.
 		return E.New("eBPF UDP redirect listener is unavailable for ", source)
 	}
 	_, _, err := current.UDPConn().WriteMsgUDPAddrPort(payload, packetInfo, client)
-	return err
+	return udpio.DatagramWriteResult(err)
 }
 
 func (s *internalListenerSet) writeUDPBatch(
@@ -293,22 +294,19 @@ func (s *internalListenerSet) writeUDPBatch(
 	}
 	s.access.RLock()
 	defer s.access.RUnlock()
-	type packetGroup struct {
-		buffers      []*buf.Buffer
-		packetInfos  [][]byte
-		destinations []M.Socksaddr
-	}
-	var ipv4Group, ipv6Group packetGroup
+	scratch := acquireUDPListenerBatch()
+	defer releaseUDPListenerBatch(scratch)
+	clientDestination := M.SocksaddrFromNetIP(client)
 	for index, source := range sources {
-		group := &ipv4Group
+		group := &scratch.ipv4
 		if source.Is6() {
-			group = &ipv6Group
+			group = &scratch.ipv6
 		}
 		group.buffers = append(group.buffers, buffers[index])
 		group.packetInfos = append(group.packetInfos, packetInfos[index])
-		group.destinations = append(group.destinations, M.SocksaddrFromNetIP(client))
+		group.destinations = append(group.destinations, clientDestination)
 	}
-	writeGroup := func(group packetGroup, current *listener.Listener, batchWriter udpio.OOBPacketBatchWriter) error {
+	writeGroup := func(group *udpListenerBatchGroup, current *listener.Listener, batchWriter udpio.OOBPacketBatchWriter) error {
 		if len(group.buffers) == 0 {
 			return nil
 		}
@@ -320,18 +318,21 @@ func (s *internalListenerSet) writeUDPBatch(
 			return batchWriter.WriteOOBPacketBatch(group.buffers, group.packetInfos, group.destinations)
 		}
 		defer buf.ReleaseMulti(group.buffers)
+		var drops udpio.DatagramWriteDrops
 		for index, buffer := range group.buffers {
 			if _, _, err := current.UDPConn().WriteMsgUDPAddrPort(buffer.Bytes(), group.packetInfos[index], group.destinations[index].AddrPort()); err != nil {
-				return err
+				if drops.Add(err) {
+					continue
+				}
+				return errors.Join(drops.Err(), err)
 			}
 		}
-		return nil
+		return drops.Err()
 	}
-	if err := writeGroup(ipv4Group, s.udp4, s.udp4Batch); err != nil {
-		buf.ReleaseMulti(ipv6Group.buffers)
-		return err
-	}
-	return writeGroup(ipv6Group, s.udp6, s.udp6Batch)
+	return errors.Join(
+		writeGroup(&scratch.ipv4, s.udp4, s.udp4Batch),
+		writeGroup(&scratch.ipv6, s.udp6, s.udp6Batch),
+	)
 }
 
 func (s *internalListenerSet) String() string {

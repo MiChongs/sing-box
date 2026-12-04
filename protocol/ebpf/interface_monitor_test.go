@@ -154,8 +154,7 @@ func TestInterfaceDriftCheckOnlyTracksTCState(t *testing.T) {
 func TestLocalTCWaitsQuietlyForFirstDefaultInterface(t *testing.T) {
 	logger := &interfaceMonitorTestLogger{}
 	inbound := &Inbound{
-		localEnabled:   true,
-		localDataPlane: localDataPlaneSocketAssign,
+		dataPlanes:     newDataPlanePlan(true, localDataPlaneSocketAssign, false, ""),
 		logger:         logger,
 		networkManager: &testInterfaceNetworkManager{finder: control.NewDefaultInterfaceFinder()},
 	}

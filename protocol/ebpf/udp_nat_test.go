@@ -390,7 +390,7 @@ func TestUDPNATQueueWakesWaitingReader(t *testing.T) {
 	}
 }
 
-func TestUDPNATDiagnosticsReuseCacheMetrics(t *testing.T) {
+func TestUDPNATDiagnosticsTrackCreationAndEviction(t *testing.T) {
 	connections := make(chan udpNATTestConnection, 1025)
 	service := newUDPNATService(
 		&udpNATTestHandler{connections: connections},

@@ -53,7 +53,7 @@ func newOwnerTestRouter(t *testing.T) (*Router, *testOwnerSearcher, adapter.Inbo
 	cache, err := freelru.New[processCacheKey, processCacheEntry](256, maphash.NewHasher[processCacheKey]().Hash32, true)
 	require.NoError(t, err)
 	cache.SetLifetime(200 * time.Millisecond)
-	r := &Router{logger: log.NewNOPFactory().NewLogger("test"), processSearcher: searcher, processCache: cache, processLookupMode: process.LookupOwner}
+	r := &Router{logger: log.NewNOPFactory().NewLogger("test"), needFindProcess: true, processSearcher: searcher, processCache: cache, processLookupMode: process.LookupOwner}
 	return r, searcher, adapter.InboundContext{Network: "udp", Source: M.ParseSocksaddr("127.0.0.1:12345"), Destination: M.ParseSocksaddr("1.1.1.1:53")}
 }
 

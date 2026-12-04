@@ -47,7 +47,9 @@ func TestQLOGTracerTrace(t *testing.T) {
 		require.Contains(t, string(content), `"file_schema":"urn:ietf:params:qlog:file:sequential"`, testCase.perspective)
 		require.Contains(t, string(content), `"vantage_point":{"type":"`+testCase.perspective+`"}`, testCase.perspective)
 		require.Contains(t, string(content), `"group_id":"`+connID.String()+`"`, testCase.perspective)
-		require.Contains(t, string(content), `"event_schemas":["`+qlog.EventSchema+`"]`, testCase.perspective)
+		// The writer lists every registered event schema, which includes
+		// HTTP/3's when that package is linked in.
+		require.Contains(t, string(content), `"event_schemas":["`+qlog.EventSchema+`"`, testCase.perspective)
 	}
 }
 

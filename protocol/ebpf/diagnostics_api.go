@@ -3,6 +3,7 @@
 package ebpf
 
 import (
+	"context"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -27,218 +28,62 @@ func (i *Inbound) EBPFDiagnostics() adapter.EBPFRuntimeDiagnostics {
 }
 
 func diagnosticsForAPI(diagnostics EBPFDiagnostics) adapter.EBPFRuntimeDiagnostics {
-	attachments := make([]adapter.EBPFAttachmentDiagnostics, 0, len(diagnostics.Attachments))
-	for _, attachment := range diagnostics.Attachments {
-		attachments = append(attachments, adapter.EBPFAttachmentDiagnostics{
-			InterfaceName:  attachment.InterfaceName,
-			InterfaceIndex: attachment.InterfaceIndex,
-			Role:           attachment.Role,
-			Framing:        attachment.Framing,
-			Mechanism:      attachment.Mechanism,
-			ICMPEchoReply:  attachment.ICMPEchoReply,
-			Slot:           attachment.Slot,
-		})
-	}
-	result := adapter.EBPFRuntimeDiagnostics{
-		SchemaVersion:                   diagnostics.SchemaVersion,
-		ObservedAt:                      diagnostics.ObservedAt,
-		Tag:                             diagnostics.Tag,
-		State:                           diagnostics.State,
-		LocalEnabled:                    diagnostics.LocalEnabled,
-		LocalDataPlane:                  diagnostics.LocalDataPlane,
-		LocalCgroupAttachMode:           diagnostics.LocalCgroupAttachMode,
-		LocalSelfBypassDecision:         diagnostics.LocalSelfBypassDecision,
-		LocalSelfBypassProducer:         diagnostics.LocalSelfBypassProducer,
-		LocalSelfBypassVisibility:       diagnostics.LocalSelfBypassVisibility,
-		LocalSelfBypassCleanup:          diagnostics.LocalSelfBypassCleanup,
-		LocalSelfBypassReclaim:          diagnostics.LocalSelfBypassReclaim,
-		LocalSelfBypassAttachment:       diagnostics.LocalSelfBypassAttachment,
-		LocalSelfBypassFallbackReason:   diagnostics.LocalSelfBypassFallbackReason,
-		LocalSelfBypassReclaimAttempts:  diagnostics.LocalSelfBypassReclaimAttempts,
-		LocalSelfBypassReclaimedSockets: diagnostics.LocalSelfBypassReclaimedSockets,
-		LocalSelfBypassReclaimFailures:  diagnostics.LocalSelfBypassReclaimFailures,
-		LocalSelfBypassStorageFailures:  diagnostics.LocalSelfBypassStorageFailures,
-		LocalSelfBypassCookieFallbacks:  diagnostics.LocalSelfBypassCookieFallbacks,
-		LocalUDPCleanupMode:             diagnostics.LocalUDPCleanupMode,
-		LocalUDPUserspaceCleanupMode:    diagnostics.LocalUDPUserspaceCleanupMode,
-		LocalUDPStorageMode:             diagnostics.LocalUDPStorageMode,
-		LocalUDPTimeMode:                diagnostics.LocalUDPTimeMode,
-		LocalUDPState:                   diagnostics.LocalUDPState,
-		LocalUDPRecoveryMode:            diagnostics.LocalUDPRecoveryMode,
-		LocalUDPMapPressure:             diagnostics.LocalUDPMapPressure,
-		LocalUDPNetworkGeneration:       diagnostics.LocalUDPNetworkGeneration,
-		LocalUDPReleaseObserver:         diagnostics.LocalUDPReleaseObserver,
-		LocalUDPReleaseFallbackReason:   diagnostics.LocalUDPReleaseFallbackReason,
-		LocalUDPReleaseProgram:          diagnostics.LocalUDPReleaseProgram,
-		SharedEnabled:                   diagnostics.SharedEnabled,
-		SharedDataPlane:                 diagnostics.SharedDataPlane,
-		FakeIPICMPReply:                 diagnostics.FakeIPICMPReply,
-		TCBackendMode:                   diagnostics.TCBackendMode,
-		TCListenerLookupMode:            diagnostics.TCListenerLookupMode,
-		TCAttachmentMode:                diagnostics.TCAttachmentMode,
-		TCDeliveryInterface:             diagnostics.TCDeliveryInterface,
-		TCNetworkNamespace:              diagnostics.TCNetworkNamespace,
-		TCDeliveryInterfaceIndex:        diagnostics.TCDeliveryInterfaceIndex,
-		TCRoutingMark:                   diagnostics.TCRoutingMark,
-		TCRoutingTable:                  diagnostics.TCRoutingTable,
-		TCRoutingPriority:               diagnostics.TCRoutingPriority,
-		TCRoutingSlot:                   diagnostics.TCRoutingSlot,
-		TCAttachmentCount:               diagnostics.TCAttachmentCount,
-		TCRetiredAttachmentCount:        diagnostics.TCRetiredAttachmentCount,
-		TCRetiredDeliveryCount:          diagnostics.TCRetiredDeliveryCount,
-		TCRequiresRebuild:               diagnostics.TCRequiresRebuild,
-		TCHealthStatus:                  diagnostics.TCHealthStatus,
-		TCLastHealthCheckAt:             diagnostics.TCLastHealthCheckAt,
-		TCLastReconcileAt:               diagnostics.TCLastReconcileAt,
-		TCNetworkGeneration:             diagnostics.TCNetworkGeneration,
-		TCReturnSweepEntries:            diagnostics.TCReturnSweepEntries,
-		TCReturnSweepCapacity:           diagnostics.TCReturnSweepCapacity,
-		TCReturnSweepScanned:            diagnostics.TCReturnSweepScanned,
-		TCReturnSweepRemoved:            diagnostics.TCReturnSweepRemoved,
-		TCAssignmentSweepUsageKnown:     diagnostics.TCAssignmentSweepUsageKnown,
-		TCReturnSweepUsageKnown:         diagnostics.TCReturnSweepUsageKnown,
-		TCAssignmentSweepFailureMap:     diagnostics.TCAssignmentSweepFailureMap,
-		TCAssignmentSweepScanned:        diagnostics.TCAssignmentSweepScanned,
-		TCAssignmentSweepRemoved:        diagnostics.TCAssignmentSweepRemoved,
-		TCAssignmentSweepMissing:        diagnostics.TCAssignmentSweepMissing,
-		TCAssignmentSweepSuperseded:     diagnostics.TCAssignmentSweepSuperseded,
-		TCAssignmentSweepInFlight:       diagnostics.TCAssignmentSweepInFlight,
-		TCAssignmentSweepComplete:       diagnostics.TCAssignmentSweepComplete,
-		TCAssignmentSweepEntries:        diagnostics.TCAssignmentSweepEntries,
-		TCAssignmentSweepCapacity:       diagnostics.TCAssignmentSweepCapacity,
-		TCAssignmentSweepPressure:       diagnostics.TCAssignmentSweepPressure,
-		TCAssignmentSweepRuns:           diagnostics.TCAssignmentSweepRuns,
-		TCAssignmentSweepPartial:        diagnostics.TCAssignmentSweepPartial,
-		TCAssignmentSweepFailure:        diagnostics.TCAssignmentSweepFailure,
-		TCAssignmentSweepLastAt:         diagnostics.TCAssignmentSweepLastAt,
-		TCAssignmentSweepPartialAt:      diagnostics.TCAssignmentSweepPartialAt,
-		CgroupRecoveryQueueOverflows:    diagnostics.CgroupRecoveryQueueOverflows,
-		CgroupRecoveryQueueOverflowAt:   diagnostics.CgroupRecoveryQueueOverflowAt,
-		WaitingRoles:                    append([]string(nil), diagnostics.WaitingRoles...),
-		WaitingInterfaces:               append([]string(nil), diagnostics.WaitingInterfaces...),
-		Attachments:                     attachments,
-		LastError:                       diagnostics.LastError,
-		LastErrorAt:                     diagnostics.LastErrorAt,
-		LastRecoveryAt:                  diagnostics.LastRecoveryAt,
-		RecoveryPending:                 diagnostics.RecoveryPending,
-		RecoveryUnrecoverable:           diagnostics.RecoveryUnrecoverable,
-		NextRetryAt:                     diagnostics.NextRetryAt,
-		LocalBypassRuleSet: adapter.EBPFBypassRuleSetDiagnostics{
-			Consistent:            diagnostics.LocalBypassRuleSet.Consistent,
-			Pending:               diagnostics.LocalBypassRuleSet.Pending,
-			PolicyVersion:         diagnostics.LocalBypassRuleSet.PolicyVersion,
-			ExpectedPolicyVersion: diagnostics.LocalBypassRuleSet.ExpectedPolicyVersion,
-			RetryCount:            diagnostics.LocalBypassRuleSet.RetryCount,
-			BackendState:          convertBypassRuleSetBackendState(diagnostics.LocalBypassRuleSet.BackendState),
-			KernelPrefixes:        diagnostics.LocalBypassRuleSet.KernelPrefixes,
-			LearnedAddresses:      diagnostics.LocalBypassRuleSet.LearnedAddresses,
-			UserspaceMatching:     diagnostics.LocalBypassRuleSet.UserspaceMatching,
-			UserspaceBypasses:     diagnostics.LocalBypassRuleSet.UserspaceBypasses,
-		},
-		SharedBypassRuleSet: adapter.EBPFBypassRuleSetDiagnostics{
-			Consistent:            diagnostics.SharedBypassRuleSet.Consistent,
-			Pending:               diagnostics.SharedBypassRuleSet.Pending,
-			PolicyVersion:         diagnostics.SharedBypassRuleSet.PolicyVersion,
-			ExpectedPolicyVersion: diagnostics.SharedBypassRuleSet.ExpectedPolicyVersion,
-			RetryCount:            diagnostics.SharedBypassRuleSet.RetryCount,
-			BackendState:          convertBypassRuleSetBackendState(diagnostics.SharedBypassRuleSet.BackendState),
-			KernelPrefixes:        diagnostics.SharedBypassRuleSet.KernelPrefixes,
-			LearnedAddresses:      diagnostics.SharedBypassRuleSet.LearnedAddresses,
-			UserspaceMatching:     diagnostics.SharedBypassRuleSet.UserspaceMatching,
-			UserspaceBypasses:     diagnostics.SharedBypassRuleSet.UserspaceBypasses,
-		},
-		PolicyEpoch: adapter.EBPFPolicyEpochDiagnostics{
-			LocalConfirmed:  diagnostics.PolicyEpoch.LocalConfirmed,
-			LocalExpected:   diagnostics.PolicyEpoch.LocalExpected,
-			SharedConfirmed: diagnostics.PolicyEpoch.SharedConfirmed,
-			SharedExpected:  diagnostics.PolicyEpoch.SharedExpected,
-			Converged:       diagnostics.PolicyEpoch.Converged,
-		},
-		UDPSessionCount: diagnostics.UDPSessionCount,
-		UDPNAT: adapter.EBPFUDPNATDiagnostics{
-			ActiveSessions:                 diagnostics.UDPNAT.ActiveSessions,
-			CreatedSessions:                diagnostics.UDPNAT.CreatedSessions,
-			CapacityEvictions:              diagnostics.UDPNAT.CapacityEvictions,
-			QueueDrops:                     diagnostics.UDPNAT.QueueDrops,
-			SocketReleaseEvents:            diagnostics.UDPNAT.SocketReleaseEvents,
-			SocketReleaseMatched:           diagnostics.UDPNAT.SocketReleaseMatched,
-			PendingReleaseCapacityRejected: diagnostics.UDPNAT.PendingReleaseCapacityRejected,
-			ReleaseNotificationDrops:       diagnostics.UDPNAT.ReleaseNotificationDrops,
-			RedirectAdmissionFailures:      diagnostics.UDPNAT.RedirectAdmissionFailures,
-			UDPTokenAdmissionFailures:      diagnostics.UDPNAT.UDPTokenAdmissionFailures,
-			UDPTokenReverseFailures:        diagnostics.UDPNAT.UDPTokenReverseFailures,
-			UDPPeerAdmissionFailures:       diagnostics.UDPNAT.UDPPeerAdmissionFailures,
-			TCPPeerAdmissionFailures:       diagnostics.UDPNAT.TCPPeerAdmissionFailures,
-			UDPRecoveryAdmissionFailures:   diagnostics.UDPNAT.UDPRecoveryAdmissionFailures,
-		},
-		UDPReplySockets: adapter.EBPFUDPReplySocketDiagnostics{
-			Count:            diagnostics.UDPReplySockets.Count,
-			Peak:             diagnostics.UDPReplySockets.Peak,
-			Evicted:          diagnostics.UDPReplySockets.Evicted,
-			CapacityRejected: diagnostics.UDPReplySockets.CapacityRejected,
-		},
-		Counters: adapter.EBPFCounters{
-			AssignmentLookupFailures:      diagnostics.Counters.AssignmentLookupFailures,
-			TCSocketLookupFailures:        diagnostics.Counters.TCSocketLookupFailures,
-			TCSKAssignFailures:            diagnostics.Counters.TCSKAssignFailures,
-			TCAssignmentUpdateFailures:    diagnostics.Counters.TCAssignmentUpdateFailures,
-			TCReturnUpdateFailures:        diagnostics.Counters.TCReturnUpdateFailures,
-			TCReturnConflicts:             diagnostics.Counters.TCReturnConflicts,
-			TCReturnLookupFailures:        diagnostics.Counters.TCReturnLookupFailures,
-			TCLocalFragmentPasses:         diagnostics.Counters.TCLocalFragmentPasses,
-			TCSharedFragmentPasses:        diagnostics.Counters.TCSharedFragmentPasses,
-			TokenReservationFailures:      diagnostics.Counters.TokenReservationFailures,
-			RewriteFailures:               diagnostics.Counters.RewriteFailures,
-			SharedIngressFragmentPasses:   diagnostics.Counters.SharedIngressFragmentPasses,
-			SharedEgressFragmentPasses:    diagnostics.Counters.SharedEgressFragmentPasses,
-			SharedReconcileFailures:       diagnostics.Counters.SharedReconcileFailures,
-			RecoveryAttempts:              diagnostics.Counters.RecoveryAttempts,
-			RecoverySuccesses:             diagnostics.Counters.RecoverySuccesses,
-			RecoveryFailures:              diagnostics.Counters.RecoveryFailures,
-			FakeIPICMPReplies:             diagnostics.Counters.FakeIPICMPReplies,
-			FakeIPICMPPassThrough:         diagnostics.Counters.FakeIPICMPPassThrough,
-			FakeIPICMPRewriteFailureDrops: diagnostics.Counters.FakeIPICMPRewriteFailureDrops,
-		},
-	}
-	result.LocalSelfBypassReclaimLastAt = diagnostics.LocalSelfBypassReclaimLastAt
+	result := adapter.EBPFRuntimeDiagnostics(diagnostics)
+	result.CounterSamples = append([]adapter.EBPFCounterSample(nil), diagnostics.CounterSamples...)
+	result.WaitingRoles = append([]string(nil), diagnostics.WaitingRoles...)
+	result.WaitingInterfaces = append([]string(nil), diagnostics.WaitingInterfaces...)
+	result.Attachments = append([]adapter.EBPFAttachmentDiagnostics(nil), diagnostics.Attachments...)
+	result.SelfBypass.FallbackAttempts = append([]adapter.EBPFSelfBypassFallbackAttempt(nil), diagnostics.SelfBypass.FallbackAttempts...)
+	result.Local.BypassRuleSet = cloneBypassRuleSetDiagnostics(diagnostics.Local.BypassRuleSet)
+	result.Shared.BypassRuleSet = cloneBypassRuleSetDiagnostics(diagnostics.Shared.BypassRuleSet)
 	return result
 }
 
-func convertBypassRuleSetBackendState(states map[string]BypassRuleSetBackendState) map[string]adapter.EBPFBypassRuleSetBackendState {
-	converted := make(map[string]adapter.EBPFBypassRuleSetBackendState, len(states))
+func cloneBypassRuleSetDiagnostics(diagnostics adapter.EBPFBypassRuleSetDiagnostics) adapter.EBPFBypassRuleSetDiagnostics {
+	states := diagnostics.BackendState
+	diagnostics.BackendState = make(map[string]adapter.EBPFBypassRuleSetBackendState, len(states))
 	for name, state := range states {
-		converted[name] = adapter.EBPFBypassRuleSetBackendState{Version: state.Version, Known: state.Known}
+		diagnostics.BackendState[name] = state
 	}
-	return converted
+	return diagnostics
 }
 
-func (i *Inbound) EBPFKernelRuntime() adapter.EBPFKernelRuntimeDiagnostics {
+func (i *Inbound) EBPFKernelRuntime(ctx context.Context) adapter.EBPFKernelRuntimeDiagnostics {
+	i.kernelRuntimeAPIOnce.Do(func() { i.kernelRuntimeAPIGate = make(chan struct{}, 1) })
+	select {
+	case i.kernelRuntimeAPIGate <- struct{}{}:
+		defer func() { <-i.kernelRuntimeAPIGate }()
+	case <-ctx.Done():
+		return kernelRuntimeForAPI(time.Now(), commonEBPF.RuntimeState{MapOccupancy: commonEBPF.MapOccupancyReport{Status: "unknown", Error: ctx.Err().Error()}})
+	}
 	now := time.Now()
-	i.kernelRuntimeAPIAccess.Lock()
-	defer i.kernelRuntimeAPIAccess.Unlock()
+	if err := ctx.Err(); err != nil {
+		return kernelRuntimeForAPI(now, commonEBPF.RuntimeState{MapOccupancy: commonEBPF.MapOccupancyReport{Status: "unknown", Error: err.Error()}})
+	}
 	if !i.kernelRuntimeAPIAt.IsZero() && now.Sub(i.kernelRuntimeAPIAt) < 5*time.Second {
 		return i.kernelRuntimeAPIValue
 	}
 	// Snapshot handles while lifecycle ownership is stable, then enumerate only
 	// those IDs outside the lifecycle lock.
 	i.lifecycleAccess.Lock()
-	owners := []commonEBPF.RuntimeResources{
-		i.cgroupBackendInstance().RuntimeResources(),
-		i.tcBackend().RuntimeResources(),
-		i.selfBypass.RuntimeResources(),
+	owners := []kernelRuntimeOwner{
+		i.cgroupBackendInstance(),
+		i.tcBackend(),
+		i.selfBypass,
 	}
-	if tracker, ok := i.processTracker.(interface {
-		RuntimeResources() commonEBPF.RuntimeResources
-	}); ok {
-		owners = append(owners, tracker.RuntimeResources())
+	if tracker, ok := i.processTracker.(kernelRuntimeOwner); ok {
+		owners = append(owners, tracker)
 	}
 	if shared := i.sharedRewriteInstance(); shared != nil {
-		owners = append(owners, shared.sharedBackendInstance().RuntimeResources())
+		owners = append(owners, shared.sharedBackendInstance())
 	}
 	i.lifecycleAccess.Unlock()
-	diagnostics := kernelRuntimeForAPI(now, commonEBPF.InspectRuntimeResources(owners...))
-	i.kernelRuntimeAPIAt = now
-	i.kernelRuntimeAPIValue = diagnostics
+	diagnostics := kernelRuntimeForAPI(now, inspectKernelRuntimeOwners(ctx, owners...))
+	// A caller cancelling a scan must not poison the cache for other callers.
+	if ctx.Err() == nil {
+		i.kernelRuntimeAPIAt = time.Now()
+		i.kernelRuntimeAPIValue = diagnostics
+	}
 	return diagnostics
 }
 
@@ -259,6 +104,10 @@ func kernelRuntimeForAPI(observedAt time.Time, runtimeState commonEBPF.RuntimeSt
 	}
 	maps := make([]adapter.EBPFMapDiagnostics, 0, len(runtimeState.MapOccupancy.Maps))
 	for _, item := range runtimeState.MapOccupancy.Maps {
+		var breakdown []adapter.EBPFMapEntryCount
+		for _, count := range item.EntryBreakdown {
+			breakdown = append(breakdown, adapter.EBPFMapEntryCount{Kind: count.Kind, Entries: count.Entries})
+		}
 		maps = append(maps, adapter.EBPFMapDiagnostics{
 			ID:                uint32(item.ID),
 			Name:              item.Name,
@@ -275,6 +124,9 @@ func kernelRuntimeForAPI(observedAt time.Time, runtimeState commonEBPF.RuntimeSt
 			OccupancyMode:     item.OccupancyMode,
 			EvictionMode:      item.EvictionMode,
 			AdmissionCritical: item.AdmissionCritical,
+			AllocationMode:    item.AllocationMode,
+			OccupancyReason:   item.OccupancyReason,
+			EntryBreakdown:    breakdown,
 		})
 	}
 	diagnostics := adapter.EBPFKernelRuntimeDiagnostics{

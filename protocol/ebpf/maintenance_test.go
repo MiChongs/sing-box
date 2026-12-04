@@ -3,42 +3,10 @@
 package ebpf
 
 import (
-	"errors"
 	"testing"
-	"time"
 
 	commonEBPF "github.com/MiChongs/sing-ebpf"
 )
-
-func TestTCMaintenanceCoalescesEventsAndContinuesPartialScans(t *testing.T) {
-	now := time.Unix(1, 0)
-	schedule := maintenanceSchedule{config: tcAssignmentMaintenanceSchedule}
-	if schedule.delay(now) != 0 || schedule.finish(now, true, false, nil) != 0 {
-		t.Fatal("normal completed sweep should wait for activity or watchdog")
-	}
-	for n := 1; n < 50; n++ {
-		elapsed := time.Duration(n) * 100 * time.Millisecond
-		if got := schedule.delay(now.Add(elapsed)); got != tcAssignmentMaintenanceSchedule.cooldown-elapsed {
-			t.Fatalf("wake %d postponed deadline: %v", n, got)
-		}
-	}
-	now = now.Add(tcAssignmentMaintenanceSchedule.cooldown)
-	if schedule.delay(now) != 0 {
-		t.Fatal("pending event was not released")
-	}
-	if got := schedule.finish(now, false, false, nil); got != tcAssignmentMaintenanceSchedule.continuation {
-		t.Fatalf("partial scan delay = %v", got)
-	}
-	if got := schedule.finish(now, true, true, nil); got != tcAssignmentMaintenanceSchedule.pressure {
-		t.Fatalf("pressure delay = %v", got)
-	}
-	if schedule.finish(now, false, true, errors.New("scan failed")) != tcAssignmentMaintenanceSchedule.cooldown || schedule.delay(now) != tcAssignmentMaintenanceSchedule.cooldown {
-		t.Fatal("scan failure must not cause a short-delay retry loop")
-	}
-	if schedule.finish(now, false, true, errors.New("scan failed")) != 2*tcAssignmentMaintenanceSchedule.cooldown {
-		t.Fatal("repeated failure must back off")
-	}
-}
 
 func TestTCAssignmentPressureHysteresis(t *testing.T) {
 	usage := commonEBPF.MapUsage{Entries: 70, Capacity: 100}
@@ -82,5 +50,15 @@ func TestTCSweepReportsIndependentMapValidity(t *testing.T) {
 	}
 	if name, _ := i.tcAssignmentSweepFailureMap.Load().(string); name != "sb_tc_return" {
 		t.Fatalf("failure map = %q", name)
+	}
+	if i.tcAssignmentSampledPeak.Load() != 8 || i.tcReturnSampledPeak.Load() != 40 {
+		t.Fatal("failed scan changed the last known peak")
+	}
+	i.recordTCAssignmentSweep(commonEBPF.TCFlowSweepResult{
+		Usage: commonEBPF.MapUsage{Entries: 1, Capacity: 64}, UsageKnown: true,
+		ReturnUsage: commonEBPF.MapUsage{Entries: 2, Capacity: 64}, ReturnUsageKnown: true, Complete: true,
+	})
+	if i.tcAssignmentSampledPeak.Load() != 8 || i.tcReturnSampledPeak.Load() != 40 {
+		t.Fatal("lower occupancy erased lifetime sampled peaks")
 	}
 }

@@ -80,10 +80,7 @@ func (i *Inbound) NewConnection(
 			_ = conn.Close()
 			return
 		}
-		metadata.Inbound = i.Tag()
-		metadata.InboundType = i.Type()
-		metadata.Source = M.SocksaddrFromNet(conn.RemoteAddr())
-		metadata.Destination = M.SocksaddrFromNetIP(original.Destination)
+		metadata = i.routeMetadata(metadata, M.SocksaddrFromNet(conn.RemoteAddr()), M.SocksaddrFromNetIP(original.Destination))
 		metadata.ProcessInfo = i.lookupProcessInfo(original.SocketCookie)
 		metadata.PreRouteBypass = i.preRouteBypass(false)
 		i.router.RouteConnectionEx(ctx, conn, metadata, onClose)
@@ -174,12 +171,7 @@ func (i *Inbound) NewPacketConnectionEx(
 	destination M.Socksaddr,
 	onClose N.CloseHandlerFunc,
 ) {
-	metadata := adapter.InboundContext{
-		Inbound:     i.Tag(),
-		InboundType: i.Type(),
-		Source:      source,
-		Destination: destination,
-	}
+	metadata := i.routeMetadata(adapter.InboundContext{}, source, destination)
 	key, keyLoaded := udpSessionKeyFromContext(ctx)
 	if clientState, loaded := i.udpClientTable.load(key); keyLoaded && loaded {
 		metadata.SourceMACAddress = clientState.sourceMACAddress()

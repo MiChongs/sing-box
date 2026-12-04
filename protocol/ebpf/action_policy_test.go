@@ -213,7 +213,7 @@ func TestBuildActionPolicyCombinesFakeIPAndBypassExclude(t *testing.T) {
 	inbound := &Inbound{
 		enableTCP:          true,
 		enableUDP:          true,
-		localEnabled:       true,
+		dataPlanes:         newDataPlanePlan(true, localDataPlaneCgroup, false, ""),
 		fakeIPIPv4Prefix:   fakeIP,
 		localBypassExclude: []netip.Prefix{tailnet},
 	}

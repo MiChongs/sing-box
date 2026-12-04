@@ -76,8 +76,8 @@ github.com/MiChongs/easytier-go v0.0.0-20261028041007-78dad22f2199 h1:LTm3OgH2LG
 github.com/MiChongs/easytier-go v0.0.0-20261028041007-78dad22f2199/go.mod h1:MPFKH5Kj+a68XNS0889cpghOVbp+/xVG7Lo/AgW1WFY=
 github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f h1:OPThfT9BW7WY0y5D+Jf1gg/71+TIuuNOlM4qlf+Zzw8=
 github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f/go.mod h1:hP0oegIQCDy+k9VmhDFeoZPOc36cAhyQj4YDcxjdUJE=
-github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1 h1:NvdFvNH5XIUMfDzm9sK2/6yhjLxKFVORVWuzgTTWWYM=
-github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1/go.mod h1:ntR5Vhm81LfzT6WhG5JmXDun8qGthvXpHQOKK7OfrVs=
+github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261204170723-5b35986f5612 h1:mcmsBX0dwM6F5AcD5rTgiaevMxuEndhBsMLiPWi/df4=
+github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261204170723-5b35986f5612/go.mod h1:0T0iwpc+Y0aH2PsYswFDurdYsE+bRjC95GCIKccf7YA=
 github.com/MiChongs/sing-quic v0.0.0-20261204163302-d7c76dc4dd9b h1:OvMGIHRH26umQNiAFp+KMk97JRnBEbEm9+Uj01ODGYY=
 github.com/MiChongs/sing-quic v0.0.0-20261204163302-d7c76dc4dd9b/go.mod h1:lxGVRrGAVwT13IPidGogSTr8G9vTn0QvqPutZN+rDXQ=
 github.com/MiChongs/utls v0.0.0-20261204161730-77cc72a5b3e6 h1:t5ywvofoEQvrSzTTcFl5xIunWXIlkQOP6TLdHdnPYkc=
@@ -113,8 +113,8 @@ github.com/cenkalti/backoff/v4 v4.3.0/go.mod h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyY
 github.com/census-instrumentation/opencensus-proto v0.2.1/go.mod h1:f6KPmirojxKA12rnyqOA5BBL4O983OfeGPqjHWSTneU=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
-github.com/cilium/ebpf v0.22.1-0.20260910105759-60e81073fdc6 h1:BdLBpmxO6ShIDtGwvPrTeEBF1YUXbtADExQa+J7jKnE=
-github.com/cilium/ebpf v0.22.1-0.20260910105759-60e81073fdc6/go.mod h1:aEqGNOYbSL1ezCvpK7qm/O9C8RTzU/aNYHycwduDkrU=
+github.com/cilium/ebpf v0.22.1-0.20261119135504-862b60f0fc93 h1:7CpQqLdfDFHlUw98AM9EEB6hipN6TbQhthcvPnhZ+60=
+github.com/cilium/ebpf v0.22.1-0.20261119135504-862b60f0fc93/go.mod h1:JmDYJoWoea0J83kbswML62P1Zgo1hyxVN9zZLu424y0=
 github.com/client9/misspell v0.3.4/go.mod h1:qj6jICC3Q7zFZvVWo7KLAzC3yx5G7kyvSDkc90ppPyw=
 github.com/clipperhouse/uax29/v2 v2.2.0 h1:ChwIKnQN3kcZteTXMgb1wztSgaU+ZemkgWdohwgs8tY=
 github.com/clipperhouse/uax29/v2 v2.2.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=

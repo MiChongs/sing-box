@@ -63,7 +63,7 @@ func (d *DefaultDialer) dialParallelInterface(ctx context.Context, dialer net.Di
 			select {
 			case results <- dialResult{Conn: conn, primary: primary}:
 			case <-returned:
-				_ = bindEBPFSelfBypassConnLifecycle(d.networkManager, conn).Close()
+				_ = conn.Close()
 			}
 		}
 	}
@@ -154,7 +154,7 @@ func (d *DefaultDialer) dialParallelInterfaceFastFallback(ctx context.Context, d
 				if primary && N.NetworkName(network) == N.NetworkTCP && time.Since(startAt) <= fallbackDelay {
 					resetFastFallback(time.Time{})
 				}
-				_ = bindEBPFSelfBypassConnLifecycle(d.networkManager, conn).Close()
+				_ = conn.Close()
 			}
 		}
 	}
@@ -177,25 +177,6 @@ func (d *DefaultDialer) dialParallelInterfaceFastFallback(ctx context.Context, d
 		}
 	}
 	return nil, false, E.Errors(errors...)
-}
-
-// appendDialerControl adds fn to whichever hook the dialer uses. net.Dialer
-// ignores Control once ControlContext is set by eBPF self-bypass.
-func appendDialerControl(dialer *net.Dialer, fn control.Func) {
-	if fn == nil {
-		return
-	}
-	if dialer.ControlContext != nil {
-		baseContext := dialer.ControlContext
-		dialer.ControlContext = func(ctx context.Context, network, address string, rawConn syscall.RawConn) error {
-			if err := fn(network, address, rawConn); err != nil {
-				return err
-			}
-			return baseContext(ctx, network, address, rawConn)
-		}
-		return
-	}
-	dialer.Control = control.Append(dialer.Control, fn)
 }
 
 func (d *DefaultDialer) dialInterface(ctx context.Context, dialer net.Dialer, network string, destination M.Socksaddr, destinationAddresses []netip.Addr, iif adapter.NetworkInterface, defaultInterface *control.Interface, fallbackDelay time.Duration) (net.Conn, error) {
@@ -238,6 +219,25 @@ func (d *interfaceDialer) DialContext(ctx context.Context, network string, desti
 
 func (d *interfaceDialer) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
 	return nil, os.ErrInvalid
+}
+
+// appendDialerControl adds fn to whichever hook the dialer uses. net.Dialer
+// ignores Control once ControlContext is set by eBPF self-bypass.
+func appendDialerControl(dialer *net.Dialer, fn control.Func) {
+	if fn == nil {
+		return
+	}
+	if dialer.ControlContext != nil {
+		baseContext := dialer.ControlContext
+		dialer.ControlContext = func(ctx context.Context, network, address string, rawConn syscall.RawConn) error {
+			if err := fn(network, address, rawConn); err != nil {
+				return err
+			}
+			return baseContext(ctx, network, address, rawConn)
+		}
+		return
+	}
+	dialer.Control = control.Append(dialer.Control, fn)
 }
 
 func (d *DefaultDialer) serialInterfaceControl(strategy C.NetworkStrategy) control.Func {

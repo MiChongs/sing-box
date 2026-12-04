@@ -144,7 +144,20 @@ positively identified sing-box state.
 
 ### Interpreting `sing-box api ebpf`
 
-Schema 21 separates lightweight status from deep inspection. Use
+Schema 31 groups runtime state into `local`, `shared`, `selfBypass`, `tc`, `udp`,
+`recovery`, and `policy`. Clients and servers must use the same schema; missing
+groups do not mean disabled features or zero counters. Field paths below use
+the API's JSON names. Standalone diagnostic output uses snake_case field names.
+
+`udp.nat.sendBusyDrops` counts reply datagrams dropped after `ENOBUFS` or
+`ENOMEM`; `udp.nat.sendTooLargeDrops` counts replies rejected with `EMSGSIZE`.
+These are packet losses, separate from receive queue drops and session setup
+failures. The remaining packets and session can continue. Compare counter
+deltas and check MTU or socket pressure if they keep increasing. Successful
+uplink or downlink activity refreshes the NAT idle timeout; wholly failed
+sends do not keep a session alive.
+
+Lightweight status is separate from deep inspection. Use
 `sing-box api ebpf --deep` or the dashboard's **Inspect owned maps** action.
 Each inbound has its own `kernelRuntime`; the top-level section is a
 de-duplicated union, not an inbound's health. Deep snapshots are request-driven
@@ -152,10 +165,36 @@ and cached for up to five seconds.
 
 Assignment and return-route occupancy are separate. Unknown/partial usage is
 not zero; the last complete count is historical until another full scan.
-`tcAssignmentSweepFailureMap` identifies the failing map.
+`tc.assignment.failureMap` identifies the failing map.
 `not_applicable` maps do not contribute pressure. Configured policy capacity
 is not runtime saturation. Return publication failures, conflicting owners
 and missing routes have separate counters; compare deltas, not lifetime totals.
+
+`recovery.currentIssue` reports an outstanding runtime condition. `recovery.lastError` and
+`recovery.lastErrorAt` retain the most recent warning after recovery and do not prove
+that the condition is still active. The dashboard displays these as history.
+Changing between lightweight and deep collection is not a recovery event.
+
+`tc.assignment.sampledPeak` and `tc.returns.sampledPeak` are lifetime maxima of
+known occupancy samples from existing maintenance scans. They do not add a
+scan and may miss brief peaks. They are not continuous high-water marks.
+
+Map `allocationMode` separates dynamic allocation from preallocated capacity;
+it is not a byte-accurate memory estimate. `occupancyReason` explains why a
+count is unavailable or inapplicable. In particular, `SK_STORAGE` entries
+follow socket lifetime and cannot be enumerated; this does not indicate a
+full map. Shared socket metadata includes an `entryBreakdown` for self-bypass,
+policy and combined flags, collected only during deep inspection. Concurrent
+entry removal can make the breakdown smaller than the observed key count.
+
+TC return lookup failures are classified as flow missing, network-generation
+mismatch, fragment missing, or fragment expired. The aggregate counter is the
+sum of those classes. Generation mismatches can accompany a handover; compare
+deltas and network generation before treating them as a persistent failure.
+Process-owner and policy-metadata update failures are separate admission
+signals. Self-bypass fallback attempts explain rejected candidates, not a
+failure of the effective path. Counter rates in the dashboard use the elapsed
+time between observations and do not represent the fraction of packets lost.
 
 The top-level state is an operational summary:
 
@@ -163,45 +202,45 @@ The top-level state is an operational summary:
 | --- | --- | --- |
 | `normal` | Every configured path is attached and no recovery is pending. | Compare counters before and after one controlled flow. |
 | `waiting_for_interface` | A configured TC path has no eligible interface. | Check default/downstream interface selection; this is not itself a failed recovery. |
-| `recovering` | A retry is scheduled after a recoverable topology or policy failure. | Preserve `last_error`, `next_retry_at`, and a later snapshot. |
+| `recovering` | A retry is scheduled after a recoverable topology or policy failure. | Preserve `recovery.lastError`, `recovery.nextRetryAt`, and a later snapshot. |
 | `needs_attention` | Reconciliation or policy rollback cannot safely continue. | Preserve diagnostics, then restart the inbound to rebuild state. |
 
 Read attachment entries as the source of truth for the mechanism actually in
 use. A configured path without a corresponding attachment may legitimately be
 waiting for an interface; a cgroup attachment has no network-interface filter.
 
-For local `cgroup`, an empty `local_cgroup_attach_mode` with state
+For local `cgroup`, an empty `local.cgroupAttachMode` with state
 `needs_attention` means that the cgroup backend is absent or closed; it is not
 a request to wait for a network interface. For local `socket_assign`,
 `waiting_for_interface` still means that no eligible default interface is
 currently attached.
 
 For local cgroup, also record the effective runtime fields returned by the API:
-`local_cgroup_attach_mode` (`link_create`, `legacy_multi`,
-`legacy_exclusive`, `legacy_netd_replace`, or `mixed`), `local_udp_cleanup_mode`,
-`local_udp_userspace_cleanup_mode`, `local_udp_storage_mode`, and
-`local_udp_time_mode`. These describe the path actually selected after vendor
+`local.cgroupAttachMode` (`link_create`, `legacy_multi`,
+`legacy_exclusive`, `legacy_netd_replace`, or `mixed`), `udp.cleanupMode`,
+`udp.userspaceCleanupMode`, `udp.storageMode`, and
+`udp.timeMode`. These describe the path actually selected after vendor
 kernel and security-policy fallbacks; they are not capability guesses.
 
 The UDP socket-release path is reported separately:
 
-- `local_udp_release_program` is the socket-release program in use:
+- `udp.releaseProgram` is the socket-release program in use:
   `sb_ebpf_rel_notify` notifies userspace of each release, `sb_ebpf_rel` only
   cleans kernel state. It is absent when the kernel offers no socket-release
   hook.
-- `local_udp_release_observer` is true when release notifications reach
+- `udp.releaseObserver` is true when release notifications reach
   userspace.
-- `local_udp_release_fallback_reason` names why they do not:
+- `udp.releaseFallbackReason` names why they do not:
   `socket_release_unsupported`, `ringbuf_unsupported`,
   `ringbuf_map_load_failed`, `ringbuf_reader_unavailable`, or
   `release_notification_program_load_failed`.
 
-`local_udp_storage_mode` is `socket_storage` when the cgroup backend can bind
+`udp.storageMode` is `socket_storage` when the cgroup backend can bind
 connected TCP/UDP peer state to `BPF_MAP_TYPE_SK_STORAGE` and the socket-release
 hook is active. On kernels without both capabilities it is `lru`; this is the
 bounded compatibility path.
 
-When local socket assignment or shared `socket_assign` is enabled, the API also reports `tc_*`
+When local socket assignment or shared `socket_assign` is enabled, the API also reports `tc`
 runtime fields: the effective `tcx`/`clsact`/`mixed` attachment mechanism,
 `sockmap`/`direct` TCP listener lookup, delivery interface and ifindex, policy
 the routing mark/table/priority and TC routing slot, active and retired resource counts, health state,
@@ -227,27 +266,49 @@ interpreting a single large number:
   intentionally allowed through, not that the parser silently lost it;
 - shared ingress/egress pass counters cover all explicit pass exits and help
   reveal asymmetric bypass or reply-path behavior;
-- UDP `capacity_evictions`, `queue_drops`, pending-release rejection, and
-  release-notification drops are distinct pressure signals. They do not all
-  mean that the BPF assignment map is missing;
+- UDP `capacity_evictions`, `queue_drops`, and pending-release rejection are
+  distinct pressure signals. For cgroup UDP recovery,
+  `cgroup_recovery_ringbuf_drops` means the kernel ring buffer rejected a
+  release event, while `cgroup_recovery_queue_overflows` means sing-box read
+  the event but its bounded userspace scheduler queue was full. Both paths are
+  covered by a bounded recovery sweep; neither alone means that the BPF
+  assignment map is missing;
 - map occupancy is collected only on an explicit diagnostic request. A map with
-  `pressure: not_applicable` has a fixed layout that is not safely iterable;
+  `pressure: not_applicable` has no meaningful enumerable occupancy;
   `category: configured_policy` identifies a policy-sized map whose capacity
   comes from the compiled policy; `pressure: configured` is retained as the
   corresponding neutral result. `occupancy_mode` describes how the count was
   obtained, while `eviction_mode` and `admission_critical` describe whether
   entries may be reclaimed and whether full capacity can reject new flows.
-  `recovery_failed` means key iteration itself failed. Do not interpret any of
-  these states as zero occupancy. The overall status reflects measured
-  occupancy (`warning` or `degraded`) and becomes `degraded` when key iteration
-  failed; `not_applicable` and `configured` maps do not change it. A top-level
-  `error` means map enumeration or inspection was denied before all maps could
-  be observed.
+  `pressure: managed` means an LRU cache may normally remain near capacity and
+  is not admission pressure. `category: unknown` and `pressure: unknown` mean
+  the resource owner did not provide enough metadata to interpret capacity;
+  an iteration failure uses `unavailable`. Do not interpret any of these
+  states as zero occupancy. A top-level `error` means owner snapshot or
+  inspection failed before all maps could be observed.
 
-Program/map enumeration uses the `sb_` naming convention and can see another
-visible sing-ebpf process in the same kernel. Per-inbound attachments, policy
-state, userspace sessions, and counters remain the correct instance-specific
-evidence.
+Per-inbound diagnostics use resource IDs and semantic metadata supplied by the
+running sing-ebpf owners; map names are labels, not classification keys. The
+host-wide probe still uses the `sb_` naming convention and can see another
+visible sing-ebpf process in the same kernel.
+
+`instance_id` identifies the lifetime of an inbound. Compare cumulative counters
+only between samples with the same non-empty ID. `counter_samples` reports
+availability, collection time, and errors for each active kernel-counter source.
+Each source also has an `instance_id`, which changes if interface reconciliation
+replaces its backend. When a source is unavailable, its numeric fields are not
+valid zeroes. Do not derive a delta or rate across a failed sample or a changed
+source instance. A collection failure does not by
+itself prove that the data plane has failed.
+
+Deep inspection shares a two-second time budget and a 262,144-entry work budget
+across an inbound's maps. The API request also carries cancellation across
+inbounds. Socket metadata uses batch lookup where supported and falls back to
+bounded per-key reads on older kernels. Cancelled, failed, or unfinished scans
+report `occupancy_mode: partial_scan` and `pressure: unavailable`; their partial
+counts do not establish occupancy percentages or recovery. These limits apply
+between kernel operations; an executing syscall cannot be interrupted by the
+diagnostic context. Deep results may be cached for five seconds.
 
 ## Startup and attachment failures
 
