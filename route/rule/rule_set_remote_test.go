@@ -82,7 +82,7 @@ func TestAbstractRuleSetMetadataConcurrentAccess(t *testing.T) {
 		defer close(writerDone)
 		for i := range 1000 {
 			ruleSet.access.Lock()
-			ruleSet.ruleCount = uint64(i)
+			ruleSet.content.Store(&ruleSetContent{ruleCount: uint64(i)})
 			ruleSet.lastUpdated = ruleSet.lastUpdated.Add(1)
 			ruleSet.access.Unlock()
 		}
@@ -90,6 +90,37 @@ func TestAbstractRuleSetMetadataConcurrentAccess(t *testing.T) {
 	for range 1000 {
 		ruleSet.RuleCount()
 		ruleSet.UpdatedTime()
+		ruleSet.Metadata()
+		require.Empty(t, ruleSet.String())
+		ruleSet.Cleanup()
 	}
 	<-writerDone
+}
+
+func TestInlineRuleSetFormatAndCleanupKeepsRuleCount(t *testing.T) {
+	t.Parallel()
+
+	ruleSet, err := NewLocalRuleSet(context.Background(), logger.NOP(), "inline-test", option.RuleSet{
+		Type: constant.RuleSetTypeInline,
+		InlineOptions: option.PlainRuleSet{
+			Rules: []option.HeadlessRule{{
+				Type: constant.RuleTypeDefault,
+				DefaultOptions: option.DefaultHeadlessRule{
+					Domain: []string{"example.com", "example.org"},
+				},
+			}},
+		},
+	})
+	require.NoError(t, err)
+	defer ruleSet.Close()
+
+	require.Equal(t, constant.RuleSetTypeInline, ruleSet.Type())
+	require.Equal(t, constant.RuleSetFormatSource, ruleSet.Format())
+	require.Equal(t, uint64(2), ruleSet.RuleCount())
+	require.NotEmpty(t, ruleSet.String())
+
+	// Unreferenced rule-set Cleanup releases match data while keeping display ruleCount.
+	ruleSet.Cleanup()
+	require.Equal(t, uint64(2), ruleSet.RuleCount())
+	require.Empty(t, ruleSet.String())
 }

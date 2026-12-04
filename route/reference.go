@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -12,12 +13,18 @@ import (
 	"github.com/sagernet/sing-box/experimental/clashmode"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
+	F "github.com/sagernet/sing/common/format"
 	"github.com/sagernet/sing/common/observable"
 	"github.com/sagernet/sing/service"
 	"github.com/sagernet/sing/service/pause"
 )
 
 var _ adapter.LifecycleService = (*ReferenceManager)(nil)
+
+type domainResolverKey struct {
+	tag      string
+	endpoint bool
+}
 
 type ReferenceManager struct {
 	ctx                    context.Context
@@ -26,6 +33,8 @@ type ReferenceManager struct {
 	dnsRules               []dnsReferenceRule
 	staticOutbounds        []string
 	staticTransports       []string
+	domainResolversAccess  sync.RWMutex
+	domainResolvers        map[domainResolverKey][]string
 	subscriber             *observable.Subscriber[struct{}]
 	pauseManager           pause.Manager
 	devicePaused           atomic.Bool
@@ -38,14 +47,34 @@ func NewReferenceManager(ctx context.Context, logger log.ContextLogger, options 
 		staticOutbounds  []string
 		staticTransports []string
 	)
-	if options.NTP != nil && options.NTP.Enabled && options.NTP.Detour != "" {
+	if options.NTP != nil && options.NTP.Enabled {
 		staticOutbounds = append(staticOutbounds, options.NTP.Detour)
+		staticTransports = append(staticTransports, domainResolverServer(options.NTP.DialerOptions))
 	}
-	for _, outboundOptions := range options.Outbounds {
-		staticTransports = appendDomainResolver(staticTransports, outboundOptions.Options)
+	domainResolvers := make(map[domainResolverKey][]string)
+	for i, outboundOptions := range options.Outbounds {
+		if resolvers := appendDomainResolver(nil, outboundOptions.Options); len(resolvers) > 0 {
+			tag := outboundOptions.Tag
+			if tag == "" {
+				tag = F.ToString(i)
+			}
+			domainResolvers[domainResolverKey{tag: tag}] = resolvers
+		}
 	}
-	for _, endpointOptions := range options.Endpoints {
-		staticTransports = appendDomainResolver(staticTransports, endpointOptions.Options)
+	for i, endpointOptions := range options.Endpoints {
+		if resolvers := appendDomainResolver(nil, endpointOptions.Options); len(resolvers) > 0 {
+			tag := endpointOptions.Tag
+			if tag == "" {
+				tag = F.ToString(i)
+			}
+			domainResolvers[domainResolverKey{tag: tag, endpoint: true}] = resolvers
+		}
+	}
+	for _, inboundOptions := range options.Inbounds {
+		hysteria2Options, isHysteria2 := inboundOptions.Options.(*option.Hysteria2InboundOptions)
+		if isHysteria2 && hysteria2Options.Realm != nil && hysteria2Options.Realm.STUNDomainResolver != nil {
+			staticTransports = append(staticTransports, hysteria2Options.Realm.STUNDomainResolver.Server)
+		}
 	}
 	var (
 		rules    []option.Rule
@@ -64,8 +93,16 @@ func NewReferenceManager(ctx context.Context, logger log.ContextLogger, options 
 		dnsRules:         compileDNSReferenceRules(dnsRules),
 		staticOutbounds:  staticOutbounds,
 		staticTransports: staticTransports,
+		domainResolvers:  domainResolvers,
 		pauseManager:     service.FromContext[pause.Manager](ctx),
 	}
+}
+
+func domainResolverServer(dialerOptions option.DialerOptions) string {
+	if dialerOptions.DomainResolver == nil {
+		return ""
+	}
+	return dialerOptions.DomainResolver.Server
 }
 
 func appendDomainResolver(transports []string, rawOptions any) []string {
@@ -98,15 +135,18 @@ func (m *ReferenceManager) Start(stage adapter.StartStage, scope *adapter.Scope)
 	if stage != adapter.StartStateStarted {
 		return nil
 	}
-	m.subscriber = observable.NewSubscriber[struct{}](1)
-	scope.Add(m.subscriber.Close)
+	subscriber := observable.NewSubscriber[struct{}](1)
+	m.domainResolversAccess.Lock()
+	m.subscriber = subscriber
+	m.domainResolversAccess.Unlock()
+	scope.Add(subscriber.Close)
 	history := service.PtrFromContext[urltest.HistoryStorage](m.ctx)
 	if history != nil {
-		history.AddUpdateHook(m.subscriber)
+		history.AddUpdateHook(subscriber)
 	}
 	clashMode := service.PtrFromContext[clashmode.Manager](m.ctx)
 	if clashMode != nil {
-		clashMode.AddUpdateHook(m.subscriber)
+		clashMode.AddUpdateHook(subscriber)
 	}
 	if m.pauseManager != nil {
 		m.devicePaused.Store(m.pauseManager.IsDevicePaused())
@@ -123,7 +163,7 @@ func (m *ReferenceManager) Start(stage adapter.StartStage, scope *adapter.Scope)
 			default:
 				return
 			}
-			m.subscriber.Emit(struct{}{})
+			subscriber.Emit(struct{}{})
 		})
 		scope.Add(func() error {
 			m.pauseManager.UnregisterCallback(pauseCallback)
@@ -158,6 +198,7 @@ func (m *ReferenceManager) update() {
 	transportManager := service.FromContext[adapter.DNSTransportManager](m.ctx)
 	networkManager := service.FromContext[adapter.NetworkManager](m.ctx)
 	httpClientManager := service.FromContext[adapter.HTTPClientManager](m.ctx)
+	certificateProviderManager := service.FromContext[adapter.CertificateProviderManager](m.ctx)
 
 	// Runtime rules retain configuration order. Disabled rules must not shadow
 	// later rules or the default outbound/transport during reference collection.
@@ -171,7 +212,7 @@ func (m *ReferenceManager) update() {
 	}
 	transportQueue := slices.Clone(m.staticTransports)
 	outboundQueue := slices.Clone(m.staticOutbounds)
-	if !collectDNSRuleReferences(dnsRules, mode, &transportQueue) {
+	if !collectDNSRuleReferences(dnsRules, mode, &outboundQueue, &transportQueue) {
 		defaultTransport := transportManager.Default()
 		if defaultTransport != nil {
 			transportQueue = append(transportQueue, defaultTransport.Tag())
@@ -193,43 +234,48 @@ func (m *ReferenceManager) update() {
 		}
 		outboundQueue = append(outboundQueue, endpoint.Tag())
 	}
+	referrers := []any{httpClientManager}
 	for _, inbound := range inboundManager.Inbounds() {
-		referrer, isReferrer := inbound.(adapter.Referrer)
-		if isReferrer {
-			outboundQueue = append(outboundQueue, referrer.References()...)
-		}
+		referrers = append(referrers, inbound)
 	}
 	for _, boxService := range serviceManager.Services() {
-		referrer, isReferrer := boxService.(adapter.Referrer)
-		if isReferrer {
-			outboundQueue = append(outboundQueue, referrer.References()...)
-		}
+		referrers = append(referrers, boxService)
 	}
-	referrer, isReferrer := httpClientManager.(adapter.Referrer)
-	if isReferrer {
-		outboundQueue = append(outboundQueue, referrer.References()...)
+	for _, certificateProvider := range certificateProviderManager.CertificateProviders() {
+		referrers = append(referrers, certificateProvider)
+	}
+	for _, referrer := range referrers {
+		referrer, isReferrer := referrer.(adapter.Referrer)
+		if isReferrer {
+			outbounds, dnsServers := referrer.References()
+			outboundQueue = append(outboundQueue, outbounds...)
+			transportQueue = append(transportQueue, dnsServers...)
+		}
 	}
 
 	referencedTransports := make(map[string]bool)
-	for len(transportQueue) > 0 {
-		tag := transportQueue[0]
-		transportQueue = transportQueue[1:]
-		if tag == "" || referencedTransports[tag] {
-			continue
-		}
-		transport, loaded := transportManager.Transport(tag)
-		if !loaded {
-			continue
-		}
-		referencedTransports[tag] = true
-		transportQueue = append(transportQueue, transport.Dependencies()...)
-		transportReferrer, isTransportReferrer := transport.(adapter.Referrer)
-		if isTransportReferrer {
-			outboundQueue = append(outboundQueue, transportReferrer.References()...)
-		}
-	}
 	referencedOutbounds := make(map[string]bool)
-	for len(outboundQueue) > 0 {
+	for len(transportQueue) > 0 || len(outboundQueue) > 0 {
+		if len(transportQueue) > 0 {
+			tag := transportQueue[0]
+			transportQueue = transportQueue[1:]
+			if tag == "" || referencedTransports[tag] {
+				continue
+			}
+			transport, loaded := transportManager.Transport(tag)
+			if !loaded {
+				continue
+			}
+			referencedTransports[tag] = true
+			transportQueue = append(transportQueue, transport.Dependencies()...)
+			transportReferrer, isTransportReferrer := transport.(adapter.Referrer)
+			if isTransportReferrer {
+				outbounds, dnsServers := transportReferrer.References()
+				outboundQueue = append(outboundQueue, outbounds...)
+				transportQueue = append(transportQueue, dnsServers...)
+			}
+			continue
+		}
 		tag := outboundQueue[0]
 		outboundQueue = outboundQueue[1:]
 		if tag == "" || referencedOutbounds[tag] {
@@ -240,9 +286,16 @@ func (m *ReferenceManager) update() {
 			continue
 		}
 		referencedOutbounds[tag] = true
+		_, isEndpoint := outbound.(adapter.Endpoint)
+		m.domainResolversAccess.RLock()
+		domainResolvers := m.domainResolvers[domainResolverKey{tag: tag, endpoint: isEndpoint}]
+		m.domainResolversAccess.RUnlock()
+		transportQueue = append(transportQueue, domainResolvers...)
 		outboundReferrer, isOutboundReferrer := outbound.(adapter.Referrer)
 		if isOutboundReferrer {
-			outboundQueue = append(outboundQueue, outboundReferrer.References()...)
+			outbounds, dnsServers := outboundReferrer.References()
+			outboundQueue = append(outboundQueue, outbounds...)
+			transportQueue = append(transportQueue, dnsServers...)
 		} else {
 			outboundQueue = append(outboundQueue, outbound.Dependencies()...)
 		}
@@ -328,6 +381,10 @@ func (m *ReferenceManager) applyKeepIdle(keepIdle map[any]bool, target idleTarge
 	keepIdle[target.value] = target.keep
 	previous, tracked := m.keepIdle[target.value]
 	if tracked && previous == target.keep {
+		_, isOnDemandEndpoint := target.value.(adapter.OnDemandEndpoint)
+		if !target.keep && isOnDemandEndpoint {
+			target.keeper.SetKeepIdleConnections(false)
+		}
 		return
 	}
 	if !target.keep {

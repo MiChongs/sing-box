@@ -174,9 +174,9 @@ func TestResolveDialerTCPConcurrent(t *testing.T) {
 	})
 }
 
-// Route-resolved addresses reach outbounds through DialSerialNetwork, which
-// hands TCP to the ones that dial address lists themselves.
-func TestDialSerialNetworkParallelDialer(t *testing.T) {
+// Route-resolved addresses reach outbounds through N.DialSerial, which hands
+// TCP to the ones that dial address lists themselves.
+func TestDialSerialParallelDialer(t *testing.T) {
 	hanging, connecting := netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2")
 	concurrent, err := NewTCPConcurrent(log.NewNOPFactory().NewLogger("tcp-concurrent"), &option.TCPConcurrentOptions{Enabled: true})
 	require.NoError(t, err)
@@ -185,15 +185,20 @@ func TestDialSerialNetworkParallelDialer(t *testing.T) {
 		policy:                 TCPConcurrentPolicy{instance: concurrent},
 	}
 	destination := M.ParseSocksaddrHostPort("concurrent.test", 443)
-	conn, err := DialSerialNetwork(context.Background(), outbound, N.NetworkTCP, destination, []netip.Addr{hanging, connecting}, nil, nil, nil, 0)
+	conn, err := N.DialSerial(context.Background(), outbound, N.NetworkTCP, destination, []netip.Addr{hanging, connecting})
 	require.NoError(t, err)
 	require.Equal(t, connecting, conn.(*concurrentTestConn).address)
 	require.Len(t, outbound.lists, 1)
 
-	udpOutbound := &concurrentTestParallelOutbound{concurrentTestOutbound: concurrentTestOutbound{dialer: &concurrentTestHangDialer{}}}
-	_, err = DialSerialNetwork(context.Background(), udpOutbound, N.NetworkUDP, destination, []netip.Addr{connecting}, nil, nil, nil, 0)
+	// UDP reaches the outbound too, which dials it address by address since
+	// tcp_concurrent only races TCP.
+	udpOutbound := &concurrentTestParallelOutbound{
+		concurrentTestOutbound: concurrentTestOutbound{dialer: &concurrentTestHangDialer{hang: hanging}},
+		policy:                 TCPConcurrentPolicy{instance: concurrent},
+	}
+	conn, err = N.DialSerial(context.Background(), udpOutbound, N.NetworkUDP, destination, []netip.Addr{connecting, hanging})
 	require.NoError(t, err)
-	require.Empty(t, udpOutbound.lists, "UDP keeps dialing address by address")
+	require.Equal(t, connecting, conn.(*concurrentTestConn).address)
 }
 
 func TestDialEach(t *testing.T) {

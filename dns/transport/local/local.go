@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"strconv"
 	"sync"
 	"sync/atomic"
 
@@ -14,11 +15,13 @@ import (
 	"github.com/sagernet/sing-box/dns/transport/mdns"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-tun"
 	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/logger"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
+	"github.com/sagernet/sing/service"
 
 	mDNS "github.com/miekg/dns"
 )
@@ -41,6 +44,7 @@ type Transport struct {
 	preferredResolver *PreferredDomainResolver
 	dialer            N.Dialer
 	preferGo          bool
+	interfaceMonitor  tun.DefaultInterfaceMonitor
 	resolved          ResolvedResolver
 	mdnsTransport     adapter.DNSTransport
 	mdnsScope         *adapter.Scope
@@ -72,6 +76,7 @@ func NewTransport(ctx context.Context, logger log.ContextLogger, tag string, opt
 		preferredResolver: preferredResolver,
 		dialer:            transportDialer,
 		preferGo:          options.PreferGo,
+		interfaceMonitor:  service.FromContext[adapter.NetworkManager](ctx).InterfaceMonitor(),
 		configSource:      systemconfig.NewSource(ctx),
 	}, nil
 }
@@ -82,7 +87,8 @@ func (t *Transport) Start(stage adapter.StartStage, scope *adapter.Scope) error 
 	case adapter.StartStateInitialize:
 		scope.Add(t.configSource.Close)
 		if !t.preferGo {
-			resolvedResolver, err := NewResolvedResolver(t.ctx, t.logger)
+			// resolved 不可用时总是回退到 resolv.conf，不限于隐式默认服务器。
+			resolvedResolver, err := newResolvedResolver(t.ctx, t.logger, true)
 			if err == nil {
 				scope.Add(resolvedResolver.Close)
 				err = resolvedResolver.Start()
@@ -143,7 +149,14 @@ func (t *Transport) PreferredDomain(domain string) bool {
 	return t.preferredResolver.PreferredDomain(domain)
 }
 
+func (t *Transport) useSystemResolver() bool {
+	return C.IsDarwin && (!t.preferGo || C.IsIos || (t.interfaceMonitor != nil && len(t.interfaceMonitor.MyInterfaces()) > 0))
+}
+
 func (t *Transport) ServerAddresses() []netip.Addr {
+	if t.useSystemResolver() {
+		return nil
+	}
 	systemConfig := t.configSource.Configuration()
 	if t.resolved != nil && systemConfig.SystemdResolved && !t.resolved.Fallback() {
 		return t.resolved.ServerAddresses()
@@ -154,10 +167,26 @@ func (t *Transport) ServerAddresses() []netip.Addr {
 }
 
 func (t *Transport) SearchDomains() []string {
-	return t.configSource.Configuration().Search
+	if t.useSystemResolver() {
+		return nil
+	}
+	systemConfig := t.configSource.Configuration()
+	if t.resolved != nil && systemConfig.SystemdResolved && !t.resolved.Fallback() {
+		return t.resolved.SearchDomains()
+	}
+	return systemConfig.Search
 }
 
 func (t *Transport) Environment() []string {
+	if t.useSystemResolver() {
+		if t.interfaceMonitor != nil {
+			defaultInterface := t.interfaceMonitor.DefaultInterface()
+			if defaultInterface != nil {
+				return []string{defaultInterface.Name, strconv.Itoa(defaultInterface.Index)}
+			}
+		}
+		return nil
+	}
 	systemConfig := t.configSource.Configuration()
 	if t.resolved != nil && systemConfig.SystemdResolved {
 		if t.resolved.Fallback() {
@@ -194,11 +223,11 @@ func (t *Transport) ExchangeAsync(ctx context.Context, message *mDNS.Msg, callba
 		callback(response, nil)
 		return
 	}
+	if t.useSystemResolver() || C.IsDarwin && mdns.IsLocalDomain(question.Name) {
+		t.systemExchangeAsync(ctx, message, callback)
+		return
+	}
 	if mdns.IsLocalDomain(question.Name) {
-		if C.IsDarwin {
-			t.systemExchangeAsync(ctx, message, callback)
-			return
-		}
 		t.mdnsTransport.ExchangeAsync(ctx, message, callback)
 		return
 	}

@@ -3,12 +3,15 @@ package rule
 import (
 	"bytes"
 	"context"
+	"crypto/md5"
 	"crypto/sha256"
 	"errors"
 	"io"
 	"io/fs"
 	"net/http"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -21,7 +24,6 @@ import (
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	E "github.com/sagernet/sing/common/exceptions"
-	F "github.com/sagernet/sing/common/format"
 	"github.com/sagernet/sing/common/logger"
 	"github.com/sagernet/sing/service"
 	"github.com/sagernet/sing/service/filemanager"
@@ -95,10 +97,6 @@ func NewRemoteRuleSet(ctx context.Context, logger logger.ContextLogger, tag stri
 	}, nil
 }
 
-func (s *RemoteRuleSet) String() string {
-	return strings.Join(F.MapToString(s.loadRules()), " ")
-}
-
 func (s *RemoteRuleSet) StartContext(ctx context.Context, startContext *adapter.HTTPStartContext) error {
 	s.cacheFile = service.FromContext[adapter.CacheFile](s.ctx)
 	transport, err := s.resolveTransport()
@@ -116,10 +114,11 @@ func (s *RemoteRuleSet) StartContext(ctx context.Context, startContext *adapter.
 	}
 	var loadedFromInitialPath bool
 	if !loadedFromCache && s.initialPath != "" {
-		var content []byte
-		content, err = filemanager.ReadFile(s.ctx, s.initialPath)
+		file, openErr := filemanager.Open(s.ctx, s.initialPath)
+		err = openErr
 		if err == nil {
-			err = s.loadBytes(content, s)
+			err = s.loadReader(file, s)
+			_ = file.Close()
 		}
 		if err != nil {
 			s.logger.Warn(E.Cause(err, "load initial rule-set from ", s.initialPath))
@@ -148,8 +147,8 @@ func (s *RemoteRuleSet) update() {
 	err := s.fetch(ctx, false)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "fetch rule-set ", s.tag, ": ", err)
-	} else if s.refs.Load() == 0 {
-		s.dropRules()
+	} else {
+		s.Cleanup()
 	}
 }
 
@@ -157,9 +156,8 @@ func (s *RemoteRuleSet) Update(ctx context.Context) error {
 	err := s.fetch(log.ContextWithNewID(ctx), false)
 	if err != nil {
 		return err
-	} else if s.refs.Load() == 0 {
-		s.dropRules()
 	}
+	s.Cleanup()
 	return nil
 }
 
@@ -213,21 +211,22 @@ func (s *RemoteRuleSet) fetch(ctx context.Context, isStart bool) error {
 	if len(content) > ruleSetMaxResponseBytes {
 		return E.New("rule-set response too large: ", len(content), " > ", ruleSetMaxResponseBytes)
 	}
-	err = s.loadBytes(content, s)
+	prepared, err := s.prepareBytes(content)
 	if err != nil {
 		return err
 	}
+	if s.path != "" {
+		if err = s.saveCacheFile(content); err != nil {
+			return E.Cause(err, "save rule-set cache file")
+		}
+	}
+	s.publishContent(prepared, s)
 	eTagHeader := response.Header.Get("Etag")
 	if eTagHeader != "" {
 		s.lastEtag = eTagHeader
 	}
 	lastUpdated := time.Now()
 	s.setUpdatedTime(lastUpdated)
-	if s.path != "" {
-		if err = s.saveCacheFile(content); err != nil {
-			return E.Cause(err, "save rule-set cache file")
-		}
-	}
 	if s.cacheFile != nil {
 		savedRuleSet := &adapter.SavedBinary{
 			LastUpdated: lastUpdated,
@@ -303,20 +302,22 @@ func (s *RemoteRuleSet) loadCacheFile() (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		content, err = io.ReadAll(file)
-		if err != nil {
-			file.Close()
-			return false, err
-		}
+		defer file.Close()
 		info, err := file.Stat()
-		closeErr := file.Close()
 		if err != nil {
 			return false, err
 		}
-		if closeErr != nil {
-			return false, closeErr
+		hasher := md5.New()
+		if _, err = io.Copy(hasher, file); err != nil {
+			return false, err
 		}
-		fileHash := hash.MakeHash(content)
+		var fileHash hash.HashType
+		if err = fileHash.UnmarshalBinary(hasher.Sum(nil)); err != nil {
+			return false, err
+		}
+		if _, err = file.Seek(0, io.SeekStart); err != nil {
+			return false, err
+		}
 		if savedSet != nil && s.hash.Equal(fileHash) && !urlChanged {
 			lastUpdated = savedSet.LastUpdated
 			lastEtag = savedSet.LastEtag
@@ -329,15 +330,18 @@ func (s *RemoteRuleSet) loadCacheFile() (bool, error) {
 			s.hash = fileHash
 			staleRecord = savedSet != nil
 		}
+		if err = s.loadReader(file, s); err != nil {
+			return false, err
+		}
 	} else if savedSet != nil && len(savedSet.Content) > 0 {
 		content = savedSet.Content
 		lastUpdated = savedSet.LastUpdated
 		lastEtag = savedSet.LastEtag
+		if err := s.loadBytes(content, s); err != nil {
+			return false, err
+		}
 	} else {
 		return false, nil
-	}
-	if err := s.loadBytes(content, s); err != nil {
-		return false, err
 	}
 	s.setUpdatedTime(lastUpdated)
 	s.lastEtag = lastEtag
@@ -375,16 +379,74 @@ func (s *RemoteRuleSet) saveCacheFile(content []byte) error {
 	if err != nil {
 		return err
 	}
-	err = filemanager.WriteFile(s.ctx, s.path, content, 0o666)
-	if err != nil {
+	targetPath := filemanager.BasePath(s.ctx, s.path)
+	lstatInfo, lstatErr := os.Lstat(targetPath)
+	if lstatErr == nil && lstatInfo.Mode()&os.ModeSymlink != 0 {
+		if err = filemanager.WriteFile(s.ctx, s.path, content, 0o666); err != nil {
+			return err
+		}
+		s.hash = hash.MakeHash(content)
+		return nil
+	}
+	mode := os.FileMode(0o666)
+	preserveMode := false
+	if lstatErr == nil && lstatInfo.Mode().IsRegular() {
+		mode = lstatInfo.Mode().Perm()
+		preserveMode = true
+	}
+	var (
+		tmpPath string
+		tmpFile *os.File
+	)
+	baseName := filepath.Base(s.path)
+	stamp := time.Now().UnixNano()
+	for attempt := 0; attempt < 16; attempt++ {
+		candidate := filepath.Join(dir, "."+baseName+"."+strconv.FormatInt(stamp+int64(attempt), 36)+".tmp")
+		tmpFile, err = filemanager.OpenFile(s.ctx, candidate, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+		if err == nil {
+			tmpPath = candidate
+			break
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return err
+		}
+	}
+	if tmpFile == nil {
 		return err
 	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = filemanager.Remove(s.ctx, tmpPath)
+		}
+	}()
+	if preserveMode {
+		if err = tmpFile.Chmod(mode); err != nil {
+			_ = tmpFile.Close()
+			return err
+		}
+	}
+	_, writeErr := tmpFile.Write(content)
+	closeErr := tmpFile.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err = filemanager.Chown(s.ctx, tmpPath); err != nil {
+		return err
+	}
+	if err = filemanager.Rename(s.ctx, tmpPath, s.path); err != nil {
+		return err
+	}
+	cleanup = false
 	s.hash = hash.MakeHash(content)
 	return nil
 }
 
 func (s *RemoteRuleSet) Close() error {
-	s.clearRules()
+	s.clearContent()
 	s.cancel()
 	return nil
 }

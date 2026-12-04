@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 
 	"github.com/sagernet/quic-go"
@@ -20,7 +21,7 @@ import (
 	"github.com/sagernet/sing-box/dns/transport"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
-	qtls "github.com/sagernet/sing-quic"
+	sQUIC "github.com/sagernet/sing-quic"
 	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/buf"
 	E "github.com/sagernet/sing/common/exceptions"
@@ -45,7 +46,7 @@ type HTTP3Transport struct {
 	method          string
 	headers         http.Header
 	serverAddr      M.Socksaddr
-	tlsConfig       *tls.STDConfig
+	tlsConfig       tls.Config
 	transportAccess sync.Mutex
 	transport       *http3.Transport
 }
@@ -57,12 +58,19 @@ func NewHTTP3(ctx context.Context, logger log.ContextLogger, tag string, options
 	}
 	tlsOptions := common.PtrValueOrDefault(options.TLS)
 	tlsOptions.Enabled = true
-	tlsConfig, err := tls.NewClient(ctx, logger, options.Server, tlsOptions)
+	tlsConfig, err := tls.NewClientWithOptions(tls.ClientOptions{
+		Context:        ctx,
+		Logger:         logger,
+		ServerAddress:  options.Server,
+		Options:        tlsOptions,
+		DomainResolver: options.DomainResolver,
+		DirectResolver: true,
+	})
 	if err != nil {
 		return nil, err
 	}
 	tlsConfig.SetNextProtos([]string{http3.NextProtoH3})
-	stdConfig, err := tlsConfig.STDConfig()
+	_, err = tlsConfig.STDConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -90,9 +98,20 @@ func NewHTTP3(ctx context.Context, logger log.ContextLogger, tag string, options
 	if path == "" {
 		path = "/dns-query"
 	}
-	err = badhttp.URLSetPath(&destinationURL, path)
+	pathPart, rawQuery, hasQuery := strings.Cut(path, "?")
+	err = badhttp.URLSetPath(&destinationURL, pathPart)
 	if err != nil {
 		return nil, err
+	}
+	if hasQuery {
+		if strings.EqualFold(options.Method, http.MethodGet) {
+			if _, err = url.ParseQuery(rawQuery); err != nil {
+				return nil, E.Cause(err, "parse path query")
+			}
+		} else if _, err = url.QueryUnescape(rawQuery); err != nil {
+			return nil, E.Cause(err, "parse path query")
+		}
+		destinationURL.RawQuery = rawQuery
 	}
 	serverAddr := options.DNSServerAddressOptions.Build()
 	if serverAddr.Port == 0 {
@@ -112,7 +131,7 @@ func NewHTTP3(ctx context.Context, logger log.ContextLogger, tag string, options
 		method:           options.Method,
 		headers:          headers,
 		serverAddr:       serverAddr,
-		tlsConfig:        stdConfig,
+		tlsConfig:        tlsConfig,
 	}
 	t.transport = t.newTransport()
 	return t, nil
@@ -120,12 +139,15 @@ func NewHTTP3(ctx context.Context, logger log.ContextLogger, tag string, options
 
 func (t *HTTP3Transport) newTransport() *http3.Transport {
 	return &http3.Transport{
+		QUICConfig: &quic.Config{
+			InitialPacketSize: 1200,
+		},
 		Dial: func(ctx context.Context, _ string, _ *tls.STDConfig, cfg *quic.Config) (*quic.Conn, error) {
 			conn, dialErr := t.dialer.DialContext(ctx, N.NetworkUDP, t.serverAddr)
 			if dialErr != nil {
 				return nil, dialErr
 			}
-			quicConn, dialErr := quic.DialEarlyConn(ctx, conn, t.tlsConfig, qtls.ConfigWithGSO(qtls.ConfigWithGSO(cfg, t.dialer), conn))
+			quicConn, dialErr := sQUIC.DialEarly(ctx, conn, t.tlsConfig, sQUIC.ConfigWithGSO(sQUIC.ConfigWithGSO(cfg, t.dialer), conn), nil)
 			if dialErr != nil {
 				conn.Close()
 				return nil, dialErr
@@ -161,7 +183,7 @@ func (t *HTTP3Transport) Reset() {
 }
 
 func (t *HTTP3Transport) Exchange(ctx context.Context, message *mDNS.Msg) (*mDNS.Msg, error) {
-	exMessage := *message
+	exMessage := message.Copy()
 	exMessage.Id = 0
 	exMessage.Compress = true
 	requestBuffer := buf.NewSize(1 + message.Len())

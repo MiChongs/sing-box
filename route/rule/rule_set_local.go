@@ -3,7 +3,6 @@ package rule
 import (
 	"context"
 	"errors"
-	"io"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -40,6 +39,7 @@ func NewLocalRuleSet(ctx context.Context, logger logger.ContextLogger, tag strin
 		},
 	}
 	if options.Type == C.RuleSetTypeInline {
+		ruleSet.format = C.RuleSetFormatSource
 		if len(options.InlineOptions.Rules) == 0 {
 			return nil, E.New("empty inline rule-set")
 		}
@@ -103,11 +103,7 @@ func (s *LocalRuleSet) reloadFile(path string) error {
 		return err
 	}
 	defer file.Close()
-	content, err := io.ReadAll(file)
-	if err != nil {
-		return err
-	}
-	err = s.loadBytes(content, s)
+	err = s.loadReader(file, s)
 	if err != nil {
 		return err
 	}
@@ -153,6 +149,6 @@ func (s *LocalRuleSet) PostStart() error {
 }
 
 func (s *LocalRuleSet) Close() error {
-	s.clearRules()
+	s.clearContent()
 	return common.Close(common.PtrOrNil(s.watcher))
 }

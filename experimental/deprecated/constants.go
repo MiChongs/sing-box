@@ -85,7 +85,7 @@ var OptionLegacyDomainStrategyOptions = Note{
 	DeprecatedVersion: "1.12.0",
 	ScheduledVersion:  "1.14.0",
 	EnvName:           "LEGACY_DOMAIN_STRATEGY_OPTIONS",
-	MigrationLink:     "https://sing-box.sagernet.org/migration/#migrate-domain-strategy-options",
+	MigrationLink:     "https://sing-box.sagernet.org/migration/#migrate-outbound-domain-strategy-option-to-domain-resolver",
 }
 
 var OptionInlineACME = Note{
@@ -129,7 +129,7 @@ var OptionLegacyDNSRuleStrategy = Note{
 	DeprecatedVersion: "1.14.0",
 	ScheduledVersion:  "1.16.0",
 	EnvName:           "LEGACY_DNS_RULE_STRATEGY",
-	MigrationLink:     "https://sing-box.sagernet.org/migration/#migrate-dns-rule-action-strategy-to-rule-items",
+	MigrationLink:     "https://sing-box.sagernet.org/migration/#migrate-address-filter-fields-to-response-matching",
 }
 
 var OptionIndependentDNSCache = Note{
@@ -147,7 +147,7 @@ var OptionStoreRDRC = Note{
 	DeprecatedVersion: "1.14.0",
 	ScheduledVersion:  "1.16.0",
 	EnvName:           "STORE_RDRC",
-	MigrationLink:     "https://sing-box.sagernet.org/migration/#migrate-store-rdrc",
+	MigrationLink:     "https://sing-box.sagernet.org/migration/#migrate-store_rdrc",
 }
 
 var OptionLegacyClashAPIExternalUIDownloadDetour = Note{
@@ -183,6 +183,14 @@ var OptionTunStack = Note{
 	MigrationLink:     "https://sing-box.sagernet.org/migration/#migrate-tun-stack",
 }
 
+var OptionLegacyRouteOptionsFallbackDelay = Note{
+	Name:              "legacy-route-options-fallback-delay",
+	Description:       "numeric `fallback_delay` in route rule actions",
+	DeprecatedVersion: "1.15.0",
+	ScheduledVersion:  "1.17.0",
+	EnvName:           "LEGACY_ROUTE_OPTIONS_FALLBACK_DELAY",
+}
+
 var Options = []Note{
 	OptionOutboundDNSRuleItem,
 	OptionMissingDomainResolver,
@@ -198,4 +206,5 @@ var Options = []Note{
 	OptionLegacyProviderDownloadDetour,
 	OptionImplicitDefaultHTTPClient,
 	OptionTunStack,
+	OptionLegacyRouteOptionsFallbackDelay,
 }

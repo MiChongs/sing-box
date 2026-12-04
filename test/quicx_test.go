@@ -1146,7 +1146,7 @@ func startQUICXTestRawEndpointWithWindow(t *testing.T, ctx context.Context, stre
 	}
 	packetConn, err := net.ListenPacket("udp", "127.0.0.1:0")
 	require.NoError(t, err)
-	listener, err := qtls.ListenEarlyWithOptions(packetConn, serverTLS, quicConfig, qtls.ListenOptions{})
+	listener, err := qtls.ListenEarly(packetConn, serverTLS, quicConfig, qtls.ListenOptions{})
 	require.NoError(t, err)
 	endpoint := &quicxTestRawEndpoint{
 		address: M.SocksaddrFromNet(packetConn.LocalAddr()),
@@ -1235,7 +1235,7 @@ func dialRawQUICX(t *testing.T, ctx context.Context, serverAddress M.Socksaddr, 
 	clientTLS := newQUICXTestClientTLS(t, ctx)
 	udpConn, err := net.Dial("udp", serverAddress.String())
 	require.NoError(t, err)
-	conn, err := qtls.DialEarly(ctx, udpConn, clientTLS, quicConfig)
+	conn, err := qtls.DialEarly(ctx, udpConn, clientTLS, quicConfig, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		conn.CloseWithError(0, "")

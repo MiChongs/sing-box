@@ -43,19 +43,20 @@ type DBusResolvedResolver struct {
 	networkMonitor    tun.NetworkUpdateMonitor
 	networkCallback   *list.Element[tun.NetworkUpdateCallback]
 	systemBus         *dbus.Conn
+	allowFallback     bool
 	savedServerSet    atomic.Pointer[resolvedServerSet]
 	updateAccess      sync.Mutex
 	updateCancel      context.CancelFunc
 	updateRunAccess   sync.Mutex
 	closed            bool
 	closeOnce         sync.Once
-	signalChan        chan *dbus.Signal
 }
 
 type resolvedServerSet struct {
 	specifications  []resolvedScopeSpecification
 	scopes          []*resolvedScope
 	serverAddresses []netip.Addr
+	searchDomains   []string
 	signature       []string
 	fallbackErr     error
 	serverScope     *adapter.Scope
@@ -98,6 +99,7 @@ type resolvedScopeSpecification struct {
 	interfaceName  string
 	dnsOverTLSMode string
 	domains        []string
+	search         []string
 	defaultRoute   bool
 	fallback       bool
 	servers        []resolvedServerSpecification
@@ -136,7 +138,7 @@ type resolvedManagerServer struct {
 	serverName     string
 }
 
-func NewResolvedResolver(ctx context.Context, logger logger.ContextLogger) (ResolvedResolver, error) {
+func newResolvedResolver(ctx context.Context, logger logger.ContextLogger, allowFallback bool) (ResolvedResolver, error) {
 	networkManager := service.FromContext[adapter.NetworkManager](ctx)
 	interfaceMonitor := networkManager.InterfaceMonitor()
 	if interfaceMonitor == nil {
@@ -154,6 +156,7 @@ func NewResolvedResolver(ctx context.Context, logger logger.ContextLogger) (Reso
 		interfaceMonitor: interfaceMonitor,
 		networkMonitor:   networkManager.NetworkMonitor(),
 		systemBus:        systemBus,
+		allowFallback:    allowFallback,
 	}, nil
 }
 
@@ -162,30 +165,30 @@ func (t *DBusResolvedResolver) Start() error {
 	if t.networkMonitor != nil {
 		t.networkCallback = t.networkMonitor.RegisterCallback(t.postUpdateStatus)
 	}
-	err := t.systemBus.BusObject().AddMatchSignal(
-		"org.freedesktop.DBus",
-		"NameOwnerChanged",
+	err := t.systemBus.AddMatchSignal(
 		dbus.WithMatchSender("org.freedesktop.DBus"),
+		dbus.WithMatchInterface("org.freedesktop.DBus"),
+		dbus.WithMatchMember("NameOwnerChanged"),
 		dbus.WithMatchArg(0, "org.freedesktop.resolve1"),
-	).Err
+	)
 	if err != nil {
 		t.Close()
 		return E.Cause(err, "configure resolved restart listener")
 	}
-	err = t.systemBus.BusObject().AddMatchSignal(
-		"org.freedesktop.DBus.Properties",
-		"PropertiesChanged",
+	err = t.systemBus.AddMatchSignal(
 		dbus.WithMatchSender("org.freedesktop.resolve1"),
+		dbus.WithMatchInterface("org.freedesktop.DBus.Properties"),
+		dbus.WithMatchMember("PropertiesChanged"),
 		dbus.WithMatchArg(0, "org.freedesktop.resolve1.Manager"),
-	).Err
+	)
 	if err != nil {
 		t.Close()
 		return E.Cause(err, "configure resolved properties listener")
 	}
-	t.signalChan = make(chan *dbus.Signal, 16)
-	t.systemBus.Signal(t.signalChan)
+	signalChan := make(chan *dbus.Signal, 1)
+	t.systemBus.Signal(signalChan)
+	go t.loopUpdateStatus(signalChan)
 	t.updateStatus(t.ctx)
-	go t.loopUpdateStatus()
 	return nil
 }
 
@@ -246,6 +249,14 @@ func (t *DBusResolvedResolver) ServerAddresses() []netip.Addr {
 		return nil
 	}
 	return serverSet.serverAddresses
+}
+
+func (t *DBusResolvedResolver) SearchDomains() []string {
+	serverSet := t.savedServerSet.Load()
+	if serverSet == nil {
+		return nil
+	}
+	return serverSet.searchDomains
 }
 
 func (t *DBusResolvedResolver) Fallback() bool {
@@ -405,8 +416,8 @@ func (s *resolvedScope) match(name string) int {
 	return resolvedScopeMaybe
 }
 
-func (t *DBusResolvedResolver) loopUpdateStatus() {
-	for signal := range t.signalChan {
+func (t *DBusResolvedResolver) loopUpdateStatus(signalChan <-chan *dbus.Signal) {
+	for signal := range signalChan {
 		switch signal.Name {
 		case "org.freedesktop.DBus.NameOwnerChanged":
 			if len(signal.Body) != 3 {
@@ -468,7 +479,7 @@ func (t *DBusResolvedResolver) updateStatus(ctx context.Context) error {
 			return nil
 		}
 		serverSet, err = t.createResolvedServerSet(scopeSpecifications)
-	} else if isResolvedUnavailableError(err) {
+	} else if t.allowFallback && isResolvedUnavailableError(err) {
 		serverSet = &resolvedServerSet{fallbackErr: fmt.Errorf("%w: %w", errResolvedUnavailable, err)}
 		err = nil
 	}
@@ -599,13 +610,17 @@ func (t *DBusResolvedResolver) checkResolved(ctx context.Context) ([]resolvedSco
 	}
 	for _, domain := range managerDomains {
 		domainName := mDNS.Fqdn(domain.Domain)
-		if domain.InterfaceIndex == 0 {
-			globalScope.domains = append(globalScope.domains, domainName)
-			continue
+		scope := &globalScope
+		if domain.InterfaceIndex != 0 {
+			scopeIndex, loaded := linkScopeIndexes[domain.InterfaceIndex]
+			if !loaded || scopeIndex < 0 {
+				continue
+			}
+			scope = &linkScopes[scopeIndex]
 		}
-		scopeIndex, loaded := linkScopeIndexes[domain.InterfaceIndex]
-		if loaded && scopeIndex >= 0 {
-			linkScopes[scopeIndex].domains = append(linkScopes[scopeIndex].domains, domainName)
+		scope.domains = append(scope.domains, domainName)
+		if !domain.RoutingOnly && domainName != "." {
+			scope.search = append(scope.search, domainName)
 		}
 	}
 	if len(globalScope.servers) == 0 && !slices.ContainsFunc(linkScopes, func(it resolvedScopeSpecification) bool {
@@ -636,6 +651,7 @@ func (s resolvedScopeSpecification) equal(other resolvedScopeSpecification) bool
 	return s.interfaceName == other.interfaceName &&
 		s.dnsOverTLSMode == other.dnsOverTLSMode &&
 		slices.Equal(s.domains, other.domains) &&
+		slices.Equal(s.search, other.search) &&
 		s.defaultRoute == other.defaultRoute &&
 		s.fallback == other.fallback &&
 		slices.Equal(s.servers, other.servers)
@@ -653,11 +669,14 @@ func (t *DBusResolvedResolver) createResolvedServerSet(scopeSpecifications []res
 			return nil, createErr
 		}
 		serverSet.scopes = append(serverSet.scopes, scope)
+		serverSet.searchDomains = append(serverSet.searchDomains, scopeSpecification.search...)
 		for _, serverSpecification := range scopeSpecification.servers {
 			serverSet.serverAddresses = append(serverSet.serverAddresses, serverSpecification.address)
 			serverSet.signature = append(serverSet.signature, scopeSpecification.interfaceName+"/"+M.SocksaddrFrom(serverSpecification.address, serverSpecification.port).String())
 		}
 	}
+	serverSet.searchDomains = common.Uniq(serverSet.searchDomains)
+	serverSet.signature = append(serverSet.signature, serverSet.searchDomains...)
 	return serverSet, nil
 }
 
@@ -874,7 +893,7 @@ func shouldUpdateResolvedServerSet(signal *dbus.Signal) bool {
 	}
 	for propertyName := range changedProperties {
 		switch propertyName {
-		case "DNS", "DNSEx", "DNSOverTLS":
+		case "DNS", "DNSEx", "DNSOverTLS", "Domains", "FallbackDNS":
 			return true
 		}
 	}
@@ -884,7 +903,7 @@ func shouldUpdateResolvedServerSet(signal *dbus.Signal) bool {
 	}
 	for _, propertyName := range invalidatedProperties {
 		switch propertyName {
-		case "DNS", "DNSEx", "DNSOverTLS":
+		case "DNS", "DNSEx", "DNSOverTLS", "Domains", "FallbackDNS":
 			return true
 		}
 	}

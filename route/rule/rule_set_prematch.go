@@ -11,12 +11,9 @@ import (
 var _ adapter.RuleSetPreMatchPlanner = (*abstractRuleSet)(nil)
 
 func (s *abstractRuleSet) PreMatchPlan() adapter.RuleSetPreMatchPlan {
-	s.access.RLock()
-	rules := s.rules
-	metadata := s.metadata
-	s.access.RUnlock()
-	plan := buildPreMatchPlan(rules)
-	plan.NeedProcess = metadata.ContainsProcessRule
+	content := s.loadContent()
+	plan := buildPreMatchPlan(content.rules)
+	plan.NeedProcess = content.metadata.ContainsProcessRule
 	return plan
 }
 

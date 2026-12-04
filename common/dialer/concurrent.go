@@ -505,15 +505,16 @@ func DialConcurrent(ctx context.Context, policy TCPConcurrentPolicy, dialer N.Di
 	return N.DialParallel(ctx, dialer, network, destination, destinationAddresses, preferIPv6, fallbackDelay)
 }
 
-// DialConcurrentNetwork is DialConcurrent for dialers with network strategies;
-// each attempt dials its address like DialSerialNetwork.
-func DialConcurrentNetwork(ctx context.Context, policy TCPConcurrentPolicy, dialer ParallelInterfaceDialer, network string, destination M.Socksaddr, destinationAddresses []netip.Addr, preferIPv6 bool, strategy *C.NetworkStrategy, interfaceType []C.InterfaceType, fallbackInterfaceType []C.InterfaceType, fallbackDelay time.Duration) (net.Conn, error) {
+// DialConcurrentNetwork is DialConcurrent for dialers that race address
+// families and network interfaces themselves; each attempt dials one address
+// through DialParallelNetwork.
+func DialConcurrentNetwork(ctx context.Context, policy TCPConcurrentPolicy, dialer ParallelNetworkDialer, network string, destination M.Socksaddr, destinationAddresses []netip.Addr, strategy *C.NetworkStrategy, fallbackDelay time.Duration) (net.Conn, error) {
 	if policy.applies(network, destinationAddresses) {
-		return policy.instance.Dial(ctx, destination, destinationAddresses, preferIPv6, func(ctx context.Context, address netip.Addr) (net.Conn, error) {
-			return DialSerialNetwork(ctx, dialer, network, destination, []netip.Addr{address}, strategy, interfaceType, fallbackInterfaceType, fallbackDelay)
+		return policy.instance.Dial(ctx, destination, destinationAddresses, destinationAddresses[0].Is6(), func(ctx context.Context, address netip.Addr) (net.Conn, error) {
+			return dialer.DialParallelNetwork(ctx, network, destination, []netip.Addr{address}, strategy, fallbackDelay)
 		})
 	}
-	return DialParallelNetwork(ctx, dialer, network, destination, destinationAddresses, preferIPv6, strategy, interfaceType, fallbackInterfaceType, fallbackDelay)
+	return dialer.DialParallelNetwork(ctx, network, destination, destinationAddresses, strategy, fallbackDelay)
 }
 
 // DialSerialConcurrent dials through dns.tcp_concurrent when policy applies,

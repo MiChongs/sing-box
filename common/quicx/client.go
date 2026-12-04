@@ -212,7 +212,7 @@ func (c *Client) offerNew(ctx context.Context) (*clientQUICConnection, error) {
 		return nil, err
 	}
 	remote := M.SocksaddrFromNet(udpConn.RemoteAddr())
-	quicConn, err := qtls.DialEarly(ctx, udpConn, tlsConfig, c.quicConfig)
+	quicConn, err := qtls.DialEarly(ctx, udpConn, tlsConfig, c.quicConfig, nil)
 	if err != nil {
 		udpConn.Close()
 		c.logger.Error("QUICX dial failed: stage=handshake transport=quic server=", c.serverAddr, " remote=", remote, " elapsed=", dialElapsed(dialStart), " error=", err)

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号 (不含 v 前缀, 例如 1.15.0-alpha.13-xiaobaf14g.1)'
+        description: '版本号 (不含 v 前缀, 例如 1.15.0-alpha.16-xiaobaf14g.1)'
         required: true
         type: string
       prerelease:
@@ -40,7 +40,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: '1.27.1'
+  GO_VERSION: '1.27.4'
   # 预装 NDK 没有 r28+ 时才下载这个版本。
   NDK_VERSION: r28c
   # 图形客户端源码：reF1nd 客户端的 MiChongs fork，已合入上游同版本的客户端改动。

@@ -121,7 +121,7 @@ func inspectCertQUIC(ctx context.Context, host string, portStr string, port uint
 		HandshakeIdleTimeout: toolsCertTimeout,
 	}
 
-	qConn, err := qtls.Dial(ctx, udpConn, tlsConfig, quicConfig)
+	qConn, err := qtls.Dial(ctx, udpConn, tlsConfig, quicConfig, nil)
 	if err != nil {
 		return nil, "", E.Cause(err, "quic dial")
 	}

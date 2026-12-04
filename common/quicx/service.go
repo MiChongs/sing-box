@@ -186,7 +186,7 @@ func (s *Service[U]) lookupUser(password string) (U, bool) {
 }
 
 func (s *Service[U]) Start(conn net.PacketConn) error {
-	listener, err := qtls.ListenEarlyWithOptions(conn, s.tlsConfig, s.quicConfig, qtls.ListenOptions{
+	listener, err := qtls.ListenEarly(conn, s.tlsConfig, s.quicConfig, qtls.ListenOptions{
 		StatelessReset: true,
 	})
 	if err != nil {

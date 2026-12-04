@@ -168,7 +168,7 @@ type dispatchDriver struct {
 }
 
 func newDispatchDriver(t *testing.T, outbound *Outbound, writeback *localWriteback) *dispatchDriver {
-	dispatcher := tun.NewForwardDispatcher(&preMatchHandler{outbound: outbound}, writeback, logger.NOP(), tun.UDPNatOptions{}, 0)
+	dispatcher := tun.NewForwardDispatcher(&preMatchHandler{outbound: outbound}, writeback, logger.NOP(), 0, tun.UDPNatOptions{}, 0)
 	t.Cleanup(dispatcher.Close)
 	driver := &dispatchDriver{resumed: make(chan struct{}, 64)}
 	driver.stage = dispatcher.NewStage(nil, func() { driver.resumed <- struct{}{} })

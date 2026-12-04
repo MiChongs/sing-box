@@ -69,14 +69,15 @@ func startRuntimeTestManager(t *testing.T) (*Manager, *runtimeTestRegistry, *ada
 	registry := &runtimeTestRegistry{created: make(map[string][]*runtimeTestOutbound)}
 	endpointManager := endpoint.NewManager(nil)
 	manager := NewManager(registry, endpointManager, "")
-	manager.Initialize(func() (adapter.Outbound, error) {
-		return newRuntimeTestOutbound(C.TypeDirect), nil
-	})
 	scope := adapter.NewScope(context.Background(), logger.NOP())
 	t.Cleanup(func() {
 		require.NoError(t, scope.Close())
 	})
 	require.NoError(t, manager.Create(context.Background(), nil, logger.NOP(), "static", "test", nil))
+	// The box initializes the manager once every configured outbound exists.
+	require.NoError(t, manager.Initialize(func() (adapter.Outbound, error) {
+		return newRuntimeTestOutbound(C.TypeDirect), nil
+	}))
 	require.NoError(t, manager.Start(adapter.StartStateInitialize, scope))
 	// The box initializes endpoints before the outbound start stage, which
 	// starts lifecycle outbounds through the endpoint manager.

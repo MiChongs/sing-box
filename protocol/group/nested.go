@@ -79,12 +79,12 @@ func (n *Nested) Dependencies() []string {
 	return dependencies
 }
 
-func (n *Nested) References() []string {
-	references := n.Selector.References()
+func (n *Nested) References() ([]string, []string) {
+	references, dnsServers := n.Selector.References()
 	if n.detour != "" && !slices.Contains(references, n.detour) {
 		references = append(references, n.detour)
 	}
-	return references
+	return references, dnsServers
 }
 
 func (n *Nested) shadowTag(rawTag string) string {

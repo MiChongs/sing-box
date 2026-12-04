@@ -29,21 +29,23 @@ func startNestedTestManager(t *testing.T) (context.Context, *nestedTestManager, 
 	manager := outbound.NewManager(registry, endpointManager, "")
 	ctx := service.ContextWith[adapter.OutboundManager](context.Background(), manager)
 	ctx = service.ContextWith[adapter.OutboundRegistry](ctx, registry)
-	manager.Initialize(func() (adapter.Outbound, error) {
-		return direct.NewOutbound(ctx, nil, log.NewNOPFactory().Logger(), "direct", option.DirectOutboundOptions{})
-	})
 	scope := adapter.NewScope(ctx, logger.NOP())
 	t.Cleanup(func() { scope.Close() })
-	return ctx, &nestedTestManager{Manager: manager, endpoint: endpointManager}, scope
+	return ctx, &nestedTestManager{Manager: manager, endpoint: endpointManager, ctx: ctx}, scope
 }
 
 type nestedTestManager struct {
 	*outbound.Manager
 	endpoint *endpoint.Manager
+	ctx      context.Context
 }
 
 func (m *nestedTestManager) startAll(t *testing.T, scope *adapter.Scope) {
 	t.Helper()
+	// The box initializes the manager once every configured outbound exists.
+	require.NoError(t, m.Manager.Initialize(func() (adapter.Outbound, error) {
+		return direct.NewOutbound(m.ctx, nil, log.NewNOPFactory().Logger(), "direct", option.DirectOutboundOptions{})
+	}))
 	for _, stage := range adapter.ListStartStages {
 		require.NoError(t, m.Manager.Start(stage, scope))
 		if stage == adapter.StartStateInitialize {

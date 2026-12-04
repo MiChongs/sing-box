@@ -118,10 +118,12 @@ func NewURLTest(ctx context.Context, router adapter.Router, logger log.ContextLo
 		icon:            options.Icon,
 		expectedStatus:  expectedStatus,
 	}
-	for i, tag := range outbound.tags {
-		if slices.Contains(outbound.tags[:i], tag) {
+	tagSet := make(map[string]struct{}, len(outbound.tags))
+	for _, tag := range outbound.tags {
+		if _, loaded := tagSet[tag]; loaded {
 			return nil, E.New("duplicate tag: ", tag)
 		}
+		tagSet[tag] = struct{}{}
 	}
 	if options.Fallback.Enabled {
 		outbound.fallback = URLTestFallback{
@@ -220,10 +222,10 @@ func (s *URLTest) AttachConnection(closer io.Closer) func() {
 	return s.group.interruptGroup.Add(closer, true)
 }
 
-func (s *URLTest) References() []string {
+func (s *URLTest) References() ([]string, []string) {
 	group := s.group
 	if group == nil {
-		return nil
+		return nil, nil
 	}
 	route := group.currentRoute()
 	var references []string
@@ -232,7 +234,7 @@ func (s *URLTest) References() []string {
 			references = append(references, outbound.Tag())
 		}
 	}
-	return references
+	return references, nil
 }
 
 func (s *URLTest) SelectPreMatchOutbound(metadata *adapter.InboundContext, selectOutbound func(adapter.Outbound) (adapter.Outbound, adapter.PreMatchAction)) (adapter.Outbound, adapter.PreMatchAction) {
@@ -363,7 +365,9 @@ func (s *URLTest) DialContext(ctx context.Context, network string, destination M
 	}
 
 	s.logger.ErrorContext(ctx, err)
-	s.group.onOutboundFailed(outbound, normNet)
+	if !E.IsClosedOrCanceled(err) {
+		s.group.onOutboundFailed(outbound, normNet)
+	}
 	return nil, err
 }
 
@@ -381,7 +385,9 @@ func (s *URLTest) ListenPacket(ctx context.Context, destination M.Socksaddr) (ne
 	}
 
 	s.logger.ErrorContext(ctx, err)
-	s.group.onOutboundFailed(outbound, N.NetworkUDP)
+	if !E.IsClosedOrCanceled(err) {
+		s.group.onOutboundFailed(outbound, N.NetworkUDP)
+	}
 	return nil, err
 }
 

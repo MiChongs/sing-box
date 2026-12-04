@@ -33,6 +33,11 @@ type fallbackTestResolver struct {
 	fallback  bool
 	calls     atomic.Int32
 	addresses []netip.Addr
+	search    []string
+}
+
+func (r *fallbackTestResolver) SearchDomains() []string {
+	return r.search
 }
 
 func (r *fallbackTestResolver) ServerAddresses() []netip.Addr { return r.addresses }
@@ -134,7 +139,7 @@ func TestLocalResolvedFallback(t *testing.T) {
 func TestLocalResolvedFallbackConfiguration(t *testing.T) {
 	resolvedAddress := netip.MustParseAddr("192.0.2.53")
 	fallbackAddress := netip.MustParseAddr("198.51.100.53")
-	resolver := &fallbackTestResolver{addresses: []netip.Addr{resolvedAddress}}
+	resolver := &fallbackTestResolver{addresses: []netip.Addr{resolvedAddress}, search: []string{"resolved.test."}}
 	transport := fallbackTestTransport(t, resolver, M.SocksaddrFrom(fallbackAddress, 53))
 	config := transport.configSource.(*fallbackTestConfig).config
 	config.Search = []string{"example.test."}
@@ -143,8 +148,13 @@ func TestLocalResolvedFallbackConfiguration(t *testing.T) {
 		if got := transport.ServerAddresses(); !slices.Equal(got, []netip.Addr{want}) {
 			t.Fatalf("DNS server addresses = %v, want %v", got, want)
 		}
-		if got := transport.SearchDomains(); !slices.Equal(got, config.Search) {
-			t.Fatalf("search domains = %v, want %v", got, config.Search)
+		// Search domains follow the same source as the server addresses.
+		wantSearch := config.Search
+		if want == resolvedAddress {
+			wantSearch = resolver.search
+		}
+		if got := transport.SearchDomains(); !slices.Equal(got, wantSearch) {
+			t.Fatalf("search domains = %v, want %v", got, wantSearch)
 		}
 	}
 	check(resolvedAddress)

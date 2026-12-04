@@ -1173,7 +1173,9 @@
     "DNSRejectRCode": {
       "anyOf": [
         {
-          "type": "integer"
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 4095
         },
         {
           "type": "string",
@@ -7071,6 +7073,9 @@
                 }
               ]
             },
+            "domain_is_ech": {
+              "type": "boolean"
+            },
             "source_ip_cidr": {
               "anyOf": [
                 {
@@ -10619,18 +10624,6 @@
                 }
               ]
             },
-            "auto_redirect_tproxy_mark": {
-              "anyOf": [
-                {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 4294967295
-                },
-                {
-                  "type": "string"
-                }
-              ]
-            },
             "auto_redirect_nfqueue": {
               "type": "integer",
               "minimum": 0,
@@ -12709,6 +12702,9 @@
                   }
                 }
               ]
+            },
+            "domain_is_ech": {
+              "type": "boolean"
             },
             "source_ip_cidr": {
               "anyOf": [
@@ -21260,6 +21256,9 @@
                     }
                   ]
                 },
+                "domain_is_ech": {
+                  "type": "boolean"
+                },
                 "source_ip_cidr": {
                   "anyOf": [
                     {
@@ -21723,9 +21722,7 @@
               ]
             },
             "fallback_delay": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 4294967295
+              "$ref": "#/$defs/Duration"
             },
             "udp_disable_domain_unmapping": {
               "type": "boolean"
@@ -21783,9 +21780,7 @@
               ]
             },
             "fallback_delay": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 4294967295
+              "$ref": "#/$defs/Duration"
             },
             "udp_disable_domain_unmapping": {
               "type": "boolean"
@@ -21850,9 +21845,7 @@
               ]
             },
             "fallback_delay": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 4294967295
+              "$ref": "#/$defs/Duration"
             },
             "udp_disable_domain_unmapping": {
               "type": "boolean"

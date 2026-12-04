@@ -33,7 +33,14 @@ func (r *platformAutoRedirect) Start() error {
 	if len(r.inbound.tunOptions.Inet6Address) > 0 {
 		listenAddress = netip.IPv6Unspecified()
 	}
-	redirectServer := tun.NewRedirectServer(r.inbound.ctx, handler, r.inbound.logger, listenAddress)
+	redirectServer := tun.NewRedirectServer(
+		r.inbound.ctx,
+		handler,
+		r.inbound.logger,
+		listenAddress,
+		&r.inbound.tunOptions,
+		r.inbound.networkManager.InterfaceFinder(),
+	)
 	if listenAddress.Is6() {
 		redirectServer.SetExternalTransparent()
 	}
@@ -92,5 +99,5 @@ func (r *platformAutoRedirect) Close() error {
 	r.sessionAccess.Lock()
 	session := r.session
 	r.sessionAccess.Unlock()
-	return common.Close(session, common.PtrOrNil(r.redirectServer))
+	return common.Close(common.PtrOrNil(r.redirectServer), session)
 }

@@ -140,19 +140,25 @@ func compileDNSRuleCondition(rule option.DNSRule) staticCondition {
 }
 
 type routeReferenceRule struct {
-	condition staticCondition
-	action    *option.RuleAction
+	condition   staticCondition
+	action      *option.RuleAction
+	preferredBy []string
+	transports  []string
 }
 
 type dnsReferenceRule struct {
-	condition staticCondition
-	action    *option.DNSRuleAction
+	condition   staticCondition
+	action      *option.DNSRuleAction
+	preferredBy []string
+	transports  []string
 }
 
 func compileRouteReferenceRules(rules []option.Rule) []routeReferenceRule {
 	compiled := make([]routeReferenceRule, len(rules))
 	for i := range rules {
 		compiled[i].condition = compileRuleCondition(rules[i])
+		collectRulePreferredBy(rules[i], &compiled[i].preferredBy)
+		compiled[i].transports = appendRuleTransports(nil, rules[i])
 		switch rules[i].Type {
 		case C.RuleTypeDefault:
 			compiled[i].action = &rules[i].DefaultOptions.RuleAction
@@ -169,6 +175,8 @@ func compileDNSReferenceRules(rules []option.DNSRule) []dnsReferenceRule {
 	compiled := make([]dnsReferenceRule, len(rules))
 	for i := range rules {
 		compiled[i].condition = compileDNSRuleCondition(rules[i])
+		collectDNSRulePreferredBy(rules[i], &compiled[i].preferredBy)
+		compiled[i].transports = appendDNSRuleTransports(nil, rules[i])
 		switch rules[i].Type {
 		case C.RuleTypeDefault:
 			compiled[i].action = &rules[i].DefaultOptions.DNSRuleAction
@@ -187,6 +195,8 @@ func collectRuleReferences(rules []routeReferenceRule, mode string, manager adap
 		if match == staticMatchNever {
 			continue
 		}
+		*outbounds = append(*outbounds, rules[i].preferredBy...)
+		*transports = append(*transports, rules[i].transports...)
 		action := rules[i].action
 		var final bool
 		switch action.Action {
@@ -210,12 +220,14 @@ func collectRuleReferences(rules []routeReferenceRule, mode string, manager adap
 	return false
 }
 
-func collectDNSRuleReferences(rules []dnsReferenceRule, mode string, transports *[]string) (shadowed bool) {
+func collectDNSRuleReferences(rules []dnsReferenceRule, mode string, outbounds *[]string, transports *[]string) (shadowed bool) {
 	for i := range rules {
 		match := rules[i].condition.evaluate(mode)
 		if match == staticMatchNever {
 			continue
 		}
+		*outbounds = append(*outbounds, rules[i].preferredBy...)
+		*transports = append(*transports, rules[i].transports...)
 		action := rules[i].action
 		var final bool
 		switch action.Action {
@@ -232,4 +244,60 @@ func collectDNSRuleReferences(rules []dnsReferenceRule, mode string, transports 
 		}
 	}
 	return false
+}
+
+func collectRulePreferredBy(rule option.Rule, outbounds *[]string) {
+	switch rule.Type {
+	case C.RuleTypeDefault:
+		*outbounds = append(*outbounds, rule.DefaultOptions.PreferredBy...)
+	case C.RuleTypeLogical:
+		for _, subRule := range rule.LogicalOptions.Rules {
+			collectRulePreferredBy(subRule, outbounds)
+		}
+	}
+}
+
+func collectDNSRulePreferredBy(rule option.DNSRule, outbounds *[]string) {
+	switch rule.Type {
+	case C.RuleTypeDefault:
+		*outbounds = append(*outbounds, rule.DefaultOptions.PreferredBy...)
+	case C.RuleTypeLogical:
+		for _, subRule := range rule.LogicalOptions.Rules {
+			collectDNSRulePreferredBy(subRule, outbounds)
+		}
+	}
+}
+
+func appendRuleTransports(transports []string, rule option.Rule) []string {
+	switch rule.Type {
+	case C.RuleTypeDefault:
+		if rule.DefaultOptions.DNSServerAddress != nil {
+			transports = append(transports, rule.DefaultOptions.DNSServerAddress.Keys()...)
+		}
+		if rule.DefaultOptions.DNSSearchDomain != nil {
+			transports = append(transports, rule.DefaultOptions.DNSSearchDomain.Keys()...)
+		}
+	case C.RuleTypeLogical:
+		for _, subRule := range rule.LogicalOptions.Rules {
+			transports = appendRuleTransports(transports, subRule)
+		}
+	}
+	return transports
+}
+
+func appendDNSRuleTransports(transports []string, rule option.DNSRule) []string {
+	switch rule.Type {
+	case C.RuleTypeDefault:
+		if rule.DefaultOptions.DNSServerAddress != nil {
+			transports = append(transports, rule.DefaultOptions.DNSServerAddress.Keys()...)
+		}
+		if rule.DefaultOptions.DNSSearchDomain != nil {
+			transports = append(transports, rule.DefaultOptions.DNSSearchDomain.Keys()...)
+		}
+	case C.RuleTypeLogical:
+		for _, subRule := range rule.LogicalOptions.Rules {
+			transports = appendDNSRuleTransports(transports, subRule)
+		}
+	}
+	return transports
 }

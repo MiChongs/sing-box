@@ -15,7 +15,8 @@ import (
 	"time"
 
 	"github.com/sagernet/quic-go"
-	"github.com/sagernet/quic-go/qlog"
+	// Registers the QUIC event schema the qlog writer records.
+	_ "github.com/sagernet/quic-go/qlog"
 	"github.com/sagernet/quic-go/qlogwriter"
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/logger"
@@ -66,7 +67,7 @@ func newQLOGTracer(instanceLogger logger.Logger, directory string, maxSize int64
 			instanceLogger.Error(E.Cause(err, "create qlog file ", path))
 			return nil
 		}
-		trace := qlogwriter.NewConnectionFileSeq(file, isClient, connID, []string{qlog.EventSchema})
+		trace := qlogwriter.NewConnectionFileSeq(file, isClient, connID)
 		go trace.Run()
 		return trace
 	}, nil

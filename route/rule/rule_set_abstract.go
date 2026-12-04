@@ -3,7 +3,7 @@ package rule
 import (
 	"bytes"
 	"context"
-	"strings"
+	"io"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -14,13 +14,14 @@ import (
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
-	F "github.com/sagernet/sing/common/format"
 	"github.com/sagernet/sing/common/json"
 	"github.com/sagernet/sing/common/logger"
 	"github.com/sagernet/sing/common/x/list"
 
 	"go4.org/netipx"
 )
+
+var emptyRuleSetContent ruleSetContent
 
 type abstractRuleSet struct {
 	ctx         context.Context
@@ -30,11 +31,7 @@ type abstractRuleSet struct {
 	sType       string
 	path        string
 	format      string
-	rules       []adapter.HeadlessRule
-	ruleCount   uint64
-	behavior    string
-	counted     bool // ruleCount / behavior 是否已按当前 rules 计算
-	metadata    adapter.RuleSetMetadata
+	content     atomic.Pointer[ruleSetContent]
 	lastUpdated time.Time
 	callbacks   list.List[adapter.RuleSetUpdateCallback]
 	refs        atomic.Int32
@@ -53,40 +50,12 @@ func (s *abstractRuleSet) Format() string {
 }
 
 func (s *abstractRuleSet) RuleCount() uint64 {
-	s.access.Lock()
-	defer s.access.Unlock()
-	s.countRules()
-	return s.ruleCount
+	return s.loadContent().RuleCount()
 }
 
 // Behavior 返回 mihomo 口径的 rule-provider behavior（Domain / IPCIDR / Classical）。
 func (s *abstractRuleSet) Behavior() string {
-	s.access.Lock()
-	defer s.access.Unlock()
-	s.countRules()
-	return s.behavior
-}
-
-// countRules 需持有写锁。二进制规则集计数要展开压缩结构，故只在首次查询时计算。
-func (s *abstractRuleSet) countRules() {
-	if s.counted {
-		return
-	}
-	var ruleCount uint64
-	for _, rule := range s.rules {
-		ruleCount += rule.RuleCount()
-	}
-	s.ruleCount = ruleCount
-	s.behavior = ruleSetBehavior(s.rules)
-	s.counted = true
-}
-
-// dropRules 释放未被引用规则集的规则，释放前先算好计数，Clash API 仍能展示真实条目数。
-func (s *abstractRuleSet) dropRules() {
-	s.access.Lock()
-	defer s.access.Unlock()
-	s.countRules()
-	s.rules = nil
+	return s.loadContent().Behavior()
 }
 
 func (s *abstractRuleSet) UpdatedTime() time.Time {
@@ -102,33 +71,15 @@ func (s *abstractRuleSet) setUpdatedTime(updatedAt time.Time) {
 }
 
 func (s *abstractRuleSet) String() string {
-	return strings.Join(F.MapToString(s.loadRules()), " ")
-}
-
-// loadRules 取当前规则切片。重载和释放只整体替换 s.rules，不修改旧切片，
-// 读锁下拿到的快照可以在锁外继续使用。
-func (s *abstractRuleSet) loadRules() []adapter.HeadlessRule {
-	s.access.RLock()
-	defer s.access.RUnlock()
-	return s.rules
-}
-
-func (s *abstractRuleSet) clearRules() {
-	s.access.Lock()
-	defer s.access.Unlock()
-	s.rules = nil
+	return s.loadContent().String()
 }
 
 func (s *abstractRuleSet) Metadata() adapter.RuleSetMetadata {
-	s.access.RLock()
-	defer s.access.RUnlock()
-	return s.metadata
+	return s.loadContent().metadata
 }
 
 func (s *abstractRuleSet) ExtractIPSet() []*netipx.IPSet {
-	s.access.RLock()
-	defer s.access.RUnlock()
-	return common.FlatMap(s.rules, extractIPSetFromRule)
+	return common.FlatMap(s.loadContent().rules, extractIPSetFromRule)
 }
 
 func (s *abstractRuleSet) IncRef() {
@@ -143,7 +94,16 @@ func (s *abstractRuleSet) DecRef() {
 
 func (s *abstractRuleSet) Cleanup() {
 	if s.refs.Load() == 0 {
-		s.dropRules()
+		s.clearContent()
+	}
+}
+
+// clearContent 释放未被引用规则集的规则，释放前先算好计数，Clash API 仍能展示真实条目数。
+func (s *abstractRuleSet) clearContent() {
+	s.access.Lock()
+	defer s.access.Unlock()
+	if content := s.content.Load(); content != nil {
+		s.content.Store(content.withoutRules())
 	}
 }
 
@@ -160,62 +120,128 @@ func (s *abstractRuleSet) UnregisterCallback(element *list.Element[adapter.RuleS
 }
 
 func (s *abstractRuleSet) loadBytes(content []byte, ruleset adapter.RuleSet) error {
+	prepared, err := s.prepareBytes(content)
+	if err != nil {
+		return err
+	}
+	s.publishContent(prepared, ruleset)
+	return nil
+}
+
+func (s *abstractRuleSet) prepareBytes(content []byte) (*ruleSetContent, error) {
 	var (
 		ruleSet option.PlainRuleSetCompat
 		err     error
 	)
 	switch s.format {
-	case C.RuleSetFormatSource:
+	case C.RuleSetFormatSource, "":
+		ruleSet, err = json.UnmarshalExtended[option.PlainRuleSetCompat](content)
+		if err != nil {
+			return nil, err
+		}
+	case C.RuleSetFormatBinary:
+		ruleSet, err = srs.Read(bytes.NewReader(content), false)
+		if err != nil {
+			return nil, err
+		}
+	default:
+		return nil, E.New("unknown rule-set format: ", s.format)
+	}
+	return s.prepareRuleSet(ruleSet)
+}
+
+func (s *abstractRuleSet) loadReader(reader io.Reader, ruleset adapter.RuleSet) error {
+	var (
+		ruleSet option.PlainRuleSetCompat
+		err     error
+	)
+	switch s.format {
+	case C.RuleSetFormatSource, "":
+		content, err := io.ReadAll(reader)
+		if err != nil {
+			return err
+		}
 		ruleSet, err = json.UnmarshalExtended[option.PlainRuleSetCompat](content)
 		if err != nil {
 			return err
 		}
 	case C.RuleSetFormatBinary:
-		ruleSet, err = srs.Read(bytes.NewReader(content), false)
+		ruleSet, err = srs.Read(reader, false)
 		if err != nil {
 			return err
 		}
 	default:
 		return E.New("unknown rule-set format: ", s.format)
 	}
-	plainRuleSet, err := mmapRuleSet(s.ctx, s.logger, s.tag, ruleSet).Upgrade()
+	return s.loadRuleSet(ruleSet, ruleset)
+}
+
+func (s *abstractRuleSet) loadRuleSet(ruleSet option.PlainRuleSetCompat, ruleset adapter.RuleSet) error {
+	prepared, err := s.prepareRuleSet(ruleSet)
 	if err != nil {
 		return err
 	}
-	return s.reloadRules(plainRuleSet.Rules, ruleset)
+	s.publishContent(prepared, ruleset)
+	return nil
+}
+
+func (s *abstractRuleSet) prepareRuleSet(ruleSet option.PlainRuleSetCompat) (*ruleSetContent, error) {
+	ruleSet, err := mmapRuleSet(s.ctx, s.logger, s.tag, ruleSet)
+	if err != nil {
+		return nil, err
+	}
+	plainRuleSet, err := ruleSet.Upgrade()
+	if err != nil {
+		return nil, err
+	}
+	return s.prepareRules(plainRuleSet.Rules)
 }
 
 func (s *abstractRuleSet) reloadRules(headlessRules []option.HeadlessRule, ruleSet adapter.RuleSet) error {
+	prepared, err := s.prepareRules(headlessRules)
+	if err != nil {
+		return err
+	}
+	s.publishContent(prepared, ruleSet)
+	return nil
+}
+
+func (s *abstractRuleSet) prepareRules(headlessRules []option.HeadlessRule) (*ruleSetContent, error) {
 	rules := make([]adapter.HeadlessRule, len(headlessRules))
 	var err error
 	for i, ruleOptions := range headlessRules {
 		rule, err := NewHeadlessRule(s.ctx, ruleOptions)
 		if err != nil {
-			return E.Cause(err, "parse rule_set.rules.[", i, "]")
+			return nil, E.Cause(err, "parse rule_set.rules.[", i, "]")
 		}
 		rules[i] = rule
 	}
 	metadata := buildRuleSetMetadata(headlessRules)
 	err = validateRuleSetMetadataUpdate(s.ctx, s.tag, metadata)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return &ruleSetContent{rules: rules, metadata: metadata}, nil
+}
+
+func (s *abstractRuleSet) publishContent(content *ruleSetContent, ruleSet adapter.RuleSet) {
 	s.access.Lock()
-	s.rules = rules
-	s.counted = false
-	s.metadata = metadata
+	s.content.Store(content)
 	callbacks := s.callbacks.Array()
 	s.access.Unlock()
 	for _, callback := range callbacks {
 		callback(ruleSet)
 	}
-	return nil
 }
 
 func (s *abstractRuleSet) Match(metadata *adapter.InboundContext) bool {
-	return matchAnyHeadlessRule(s.loadRules(), metadata)
+	return s.loadContent().Match(metadata)
 }
 
-func (s *abstractRuleSet) mergeableRule() *DefaultHeadlessRule {
-	return mergeableRuleIn(s.loadRules())
+func (s *abstractRuleSet) loadContent() *ruleSetContent {
+	content := s.content.Load()
+	if content == nil {
+		return &emptyRuleSetContent
+	}
+	return content
 }

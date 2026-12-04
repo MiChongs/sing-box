@@ -202,12 +202,12 @@ func (s *LoadBalance) All() []string {
 	return all
 }
 
-func (s *LoadBalance) References() []string {
+func (s *LoadBalance) References() ([]string, []string) {
 	if s.group == nil {
-		return s.Dependencies()
+		return s.Dependencies(), nil
 	}
 	// Any candidate may be selected, including members supplied by providers.
-	return s.All()
+	return s.All(), nil
 }
 
 func (s *LoadBalance) SelectPreMatchOutbound(metadata *adapter.InboundContext, selectOutbound func(adapter.Outbound) (adapter.Outbound, adapter.PreMatchAction)) (adapter.Outbound, adapter.PreMatchAction) {

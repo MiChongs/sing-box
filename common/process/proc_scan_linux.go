@@ -17,6 +17,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var procExeDeletedSuffix = []byte(" (deleted)")
+
 const (
 	procDirentBufferSize = 32 << 10
 	// linux_dirent64: d_ino(8) d_off(8) d_reclen(2) d_type(1) d_name.
@@ -171,10 +173,13 @@ func (s *procScanner) scanProcess(procFD int, pid []byte, pidZ *byte, uid uint32
 		}
 		return err
 	}
+	// The kernel marks the link of an executable replaced or removed after
+	// the process started; the process still runs that program.
+	exe := bytes.TrimSuffix(s.exe[:exeLength], procExeDeletedSuffix)
 	// Owner lookups drop zygote paths on Android, so the all-users fallback
 	// skips the descriptors of application processes and system_server,
 	// which hold most sockets on the device.
-	if uid == processPathsAllUsers && C.IsAndroid && isAndroidZygoteProcess(s.exe[:exeLength]) {
+	if uid == processPathsAllUsers && C.IsAndroid && isAndroidZygoteProcess(exe) {
 		return nil
 	}
 	fdFD, err := openatDirectory(processFD, &procFDName[0])
@@ -198,7 +203,7 @@ func (s *procScanner) scanProcess(procFD int, pid []byte, pidZ *byte, uid uint32
 			return nil
 		}
 		if list < 0 {
-			list = int(s.builder.addList(s.pathList(s.exe[:exeLength])))
+			list = int(s.builder.addList(s.pathList(exe)))
 		}
 		s.builder.add(inode, uint32(list))
 		return nil

@@ -100,7 +100,7 @@ func TestRuleSetRuleCountSurvivesCleanup(t *testing.T) {
 	ruleSet := newRuleCountTestRuleSet(C.RuleSetFormatBinary)
 	require.NoError(t, ruleSet.loadBytes(ruleCountTestBinary(t, ruleCountTestSource, nil), ruleSet))
 	ruleSet.Cleanup()
-	require.Nil(t, ruleSet.rules)
+	require.Nil(t, ruleSet.loadContent().rules)
 	require.Equal(t, uint64(ruleCountTestExpected), ruleSet.RuleCount())
 
 	require.NoError(t, ruleSet.loadBytes(ruleCountTestBinary(t, `{"version":5,"rules":[{"domain":["a.com"]}]}`, nil), ruleSet))

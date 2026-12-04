@@ -44,7 +44,8 @@ func TestStoreResetPreservesReservationsAfterUncleanRestart(t *testing.T) {
 				}
 				t.Cleanup(closeCache)
 				ctx := service.ContextWith[adapter.CacheFile](context.Background(), cache)
-				store := fakeip.NewStore(ctx, logger.NOP(), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("fc00::/18"))
+				store, err := fakeip.NewStore(ctx, logger.NOP(), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("fc00::/18"))
+				require.NoError(t, err)
 				require.NoError(t, store.Start())
 				return cache, store, closeCache
 			}

@@ -59,7 +59,7 @@ func buildH3Transport(dialer N.Dialer, serverAddr M.Socksaddr, tlsConfig boxtls.
 			if err != nil {
 				return nil, err
 			}
-			quicConn, err := qtls.Dial(ctx, udpConn, dialTLSConfig, quicConfig)
+			quicConn, err := qtls.Dial(ctx, udpConn, dialTLSConfig, quicConfig, nil)
 			if err != nil {
 				_ = udpConn.Close()
 				return nil, err
@@ -94,7 +94,7 @@ func (s *Server) serveH3(packetConn net.PacketConn) error {
 		MaxIdleTimeout:          ConnIdleTimeout,
 		MaxIncomingStreams:      1 << 60,
 		DisablePathMTUDiscovery: disablePathMTUDiscovery(),
-	})
+	}, qtls.ListenOptions{})
 	if err != nil {
 		return err
 	}

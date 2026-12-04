@@ -29,13 +29,17 @@ func TestLoadBalanceReferencesProviderCandidates(t *testing.T) {
 		providers:    map[string]adapter.Provider{provider.tag: provider},
 		providerTags: []string{provider.tag},
 	}
-	require.Equal(t, []string{static.Tag()}, loadBalance.References())
+	outbounds, dnsServers := loadBalance.References()
+	require.Equal(t, []string{static.Tag()}, outbounds)
+	require.Empty(t, dnsServers)
 	loadBalance.group = &LoadBalanceGroup{history: history}
 	for _, tag := range []string{"provider/first", "provider/replacement"} {
 		provider.outbounds = []adapter.Outbound{&preMatchTestOutbound{tag: tag}}
 		require.NoError(t, loadBalance.onProviderUpdated(provider.tag))
 		// No health history is present: untested candidates still count as references.
-		require.Equal(t, []string{static.Tag(), tag}, loadBalance.References())
+		outbounds, dnsServers = loadBalance.References()
+		require.Equal(t, []string{static.Tag(), tag}, outbounds)
+		require.Empty(t, dnsServers)
 		select {
 		case <-updates:
 		case <-time.After(time.Second):

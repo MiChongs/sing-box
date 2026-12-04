@@ -41,6 +41,8 @@ func TestFlowDomainResolveOptionsDuringFirstDial(t *testing.T) {
 		Strategy:     C.DomainStrategyIPv4Only,
 		Timeout:      3 * time.Second,
 		DisableCache: true,
+		// Resolver lookups for dialing never feed the reverse mapping.
+		DisableReverseMapping: true,
 	}
 	require.Equal(t, expected, outbound.FlowDomainResolveOptions())
 	// Exercise an L3 resolver read concurrently with the first L4 dial, which

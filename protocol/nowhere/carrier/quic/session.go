@@ -175,7 +175,7 @@ func (s *Session) dialAndAuth(ctx context.Context) error {
 		cfgCopy.EnableDatagrams = true
 		quicConfig = &cfgCopy
 	}
-	qconn, err := qtls.Dial(ctx, udpConn, tlsConfig, quicConfig)
+	qconn, err := qtls.Dial(ctx, udpConn, tlsConfig, quicConfig, nil)
 	if err != nil {
 		_ = udpConn.Close()
 		if errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.ECONNREFUSED) {

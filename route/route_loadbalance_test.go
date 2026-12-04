@@ -74,7 +74,7 @@ func TestResolveLoadBalanceChainAndTrackerSnapshot(t *testing.T) {
 			require.Equal(t, "second", nextChain[2].Tag())
 			require.Equal(t, []string{"first", "balance", "outer"}, snapshot.Chain)
 
-			router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, string](time.Minute)}
+			router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, quicSniffResult](time.Minute)}
 			defer router.quicSniffCache.Close()
 			packet := &quicClosePacketConn{}
 			completions := 0
@@ -85,7 +85,7 @@ func TestResolveLoadBalanceChainAndTrackerSnapshot(t *testing.T) {
 			require.Equal(t, 1, completions)
 			host, found := router.lookupQUICSniff(metadata.Source, metadata.Destination)
 			require.True(t, found)
-			require.Equal(t, metadata.SniffHost, host)
+			require.Equal(t, metadata.SniffHost, host.host)
 		})
 	}
 }

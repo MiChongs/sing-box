@@ -11,7 +11,7 @@ import (
 	M "github.com/sagernet/sing/common/metadata"
 )
 
-func NewResolvedResolver(ctx context.Context, logger logger.ContextLogger) (ResolvedResolver, error) {
+func newResolvedResolver(_ context.Context, _ logger.ContextLogger, _ bool) (ResolvedResolver, error) {
 	return nil, os.ErrInvalid
 }
 

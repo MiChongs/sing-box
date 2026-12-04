@@ -20,15 +20,15 @@ import (
 )
 
 func TestRouterQUICSniffCacheCloseWithoutParent(t *testing.T) {
-	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, string](time.Minute)}
+	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, quicSniffResult](time.Minute)}
 	t.Cleanup(router.quicSniffCache.Close)
 	metadata := quicCloseMetadata()
 	onClose := router.wrapQUICSniffIdleCache(metadata, nil)
 	require.NotNil(t, onClose)
 	onClose(nil)
-	host, loaded := router.lookupQUICSniff(metadata.Source, metadata.Destination)
+	cachedSniff, loaded := router.lookupQUICSniff(metadata.Source, metadata.Destination)
 	require.True(t, loaded)
-	require.Equal(t, metadata.SniffHost, host)
+	require.Equal(t, metadata.SniffHost, cachedSniff.host)
 }
 
 func TestRouterQUICSniffCacheInterrupt(t *testing.T) {
@@ -42,7 +42,7 @@ func TestRouterQUICSniffCacheInterrupt(t *testing.T) {
 		{name: "closed cache", withParent: true, closedCache: true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, string](time.Minute)}
+			router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, quicSniffResult](time.Minute)}
 			t.Cleanup(router.quicSniffCache.Close)
 			metadata := quicCloseMetadata()
 			outer := &quicCloseGroup{group: interrupt.NewGroup()}
@@ -74,17 +74,17 @@ func TestRouterQUICSniffCacheInterrupt(t *testing.T) {
 			if testCase.withParent {
 				require.Equal(t, 1, parentCalls)
 			}
-			host, loaded := router.lookupQUICSniff(metadata.Source, metadata.Destination)
+			cachedSniff, loaded := router.lookupQUICSniff(metadata.Source, metadata.Destination)
 			require.Equal(t, !testCase.closedCache, loaded)
 			if loaded {
-				require.Equal(t, metadata.SniffHost, host)
+				require.Equal(t, metadata.SniffHost, cachedSniff.host)
 			}
 		})
 	}
 }
 
 func TestRouterQUICSniffCacheHandshakeResponseFailure(t *testing.T) {
-	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, string](time.Minute)}
+	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, quicSniffResult](time.Minute)}
 	t.Cleanup(router.quicSniffCache.Close)
 	metadata := quicCloseMetadata()
 	group := &quicCloseGroup{group: interrupt.NewGroup()}
@@ -98,9 +98,9 @@ func TestRouterQUICSniffCacheHandshakeResponseFailure(t *testing.T) {
 		require.Equal(t, 1, conn.closes)
 		require.Equal(t, 1, remote.closes)
 		require.Equal(t, 1, group.removals)
-		host, loaded := router.lookupQUICSniff(metadata.Source, metadata.Destination)
+		cachedSniff, loaded := router.lookupQUICSniff(metadata.Source, metadata.Destination)
 		require.True(t, loaded)
-		require.Equal(t, metadata.SniffHost, host)
+		require.Equal(t, metadata.SniffHost, cachedSniff.host)
 	}))
 	manager := NewConnectionManager(context.Background(), logger.NOP())
 	manager.NewPacketConnection(context.Background(), &quicCloseDialer{remote: remote}, conn, metadata, onClose)
@@ -173,47 +173,47 @@ func (d *quicCloseDialer) ListenPacket(context.Context, M.Socksaddr) (net.Packet
 }
 
 func TestRouterQUICSniffCacheRefreshAndExpiry(t *testing.T) {
-	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, string](200 * time.Millisecond)}
+	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, quicSniffResult](200 * time.Millisecond)}
 	t.Cleanup(router.quicSniffCache.Close)
 	source := M.ParseSocksaddr("127.0.0.1:10000")
 	destination := M.ParseSocksaddr("1.1.1.1:443")
-	router.cacheQUICSniff(source, destination, "old.example")
+	router.cacheQUICSniff(source, destination, quicSniffResult{host: "old.example"})
 	time.Sleep(120 * time.Millisecond)
-	router.cacheQUICSniff(source, destination, "new.example")
+	router.cacheQUICSniff(source, destination, quicSniffResult{host: "new.example"})
 	time.Sleep(120 * time.Millisecond)
-	host, loaded := router.lookupQUICSniff(source, destination)
+	cachedSniff, loaded := router.lookupQUICSniff(source, destination)
 	require.True(t, loaded)
-	require.Equal(t, "new.example", host)
+	require.Equal(t, "new.example", cachedSniff.host)
 	require.Eventually(t, func() bool {
 		return router.quicSniffCache.Len() == 0
 	}, 2*time.Second, 10*time.Millisecond)
 }
 
 func TestRouterQUICSniffCacheLookupRefreshesTTL(t *testing.T) {
-	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, string](200 * time.Millisecond)}
+	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, quicSniffResult](200 * time.Millisecond)}
 	t.Cleanup(router.quicSniffCache.Close)
 	source := M.ParseSocksaddr("127.0.0.1:10000")
 	destination := M.ParseSocksaddr("1.1.1.1:443")
-	router.cacheQUICSniff(source, destination, "example.com")
+	router.cacheQUICSniff(source, destination, quicSniffResult{host: "example.com"})
 	time.Sleep(120 * time.Millisecond)
-	host, loaded := router.lookupQUICSniff(source, destination)
+	cachedSniff, loaded := router.lookupQUICSniff(source, destination)
 	require.True(t, loaded)
-	require.Equal(t, "example.com", host)
+	require.Equal(t, "example.com", cachedSniff.host)
 	time.Sleep(120 * time.Millisecond)
-	host, loaded = router.lookupQUICSniff(source, destination)
+	cachedSniff, loaded = router.lookupQUICSniff(source, destination)
 	require.True(t, loaded)
-	require.Equal(t, "example.com", host)
+	require.Equal(t, "example.com", cachedSniff.host)
 	require.Eventually(t, func() bool {
 		return router.quicSniffCache.Len() == 0
 	}, 2*time.Second, 10*time.Millisecond)
 }
 
 func TestRouterQUICSniffCacheRefreshesOnCloseAfterOriginalExpiry(t *testing.T) {
-	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, string](20 * time.Millisecond)}
+	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, quicSniffResult](20 * time.Millisecond)}
 	t.Cleanup(router.quicSniffCache.Close)
 	source := M.ParseSocksaddr("127.0.0.1:10000")
 	destination := M.ParseSocksaddr("1.1.1.1:443")
-	router.cacheQUICSniff(source, destination, "example.com")
+	router.cacheQUICSniff(source, destination, quicSniffResult{host: "example.com"})
 	require.Eventually(t, func() bool {
 		return router.quicSniffCache.Len() == 0
 	}, time.Second, 10*time.Millisecond)
@@ -228,17 +228,17 @@ func TestRouterQUICSniffCacheRefreshesOnCloseAfterOriginalExpiry(t *testing.T) {
 	})
 	onClose(nil)
 	require.True(t, closed)
-	host, loaded := router.lookupQUICSniff(source, destination)
+	cachedSniff, loaded := router.lookupQUICSniff(source, destination)
 	require.True(t, loaded)
-	require.Equal(t, "example.com", host)
+	require.Equal(t, "example.com", cachedSniff.host)
 }
 
 func TestRouterQUICSniffCacheCloseKeepsNewerHost(t *testing.T) {
-	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, string](time.Second)}
+	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, quicSniffResult](time.Second)}
 	t.Cleanup(router.quicSniffCache.Close)
 	source := M.ParseSocksaddr("127.0.0.1:10000")
 	destination := M.ParseSocksaddr("1.1.1.1:443")
-	router.cacheQUICSniff(source, destination, "new.example")
+	router.cacheQUICSniff(source, destination, quicSniffResult{host: "new.example"})
 	onClose := router.wrapQUICSniffIdleCache(adapter.InboundContext{
 		Protocol:    C.ProtocolQUIC,
 		Source:      source,
@@ -246,13 +246,13 @@ func TestRouterQUICSniffCacheCloseKeepsNewerHost(t *testing.T) {
 		SniffHost:   "old.example",
 	}, func(error) {})
 	onClose(nil)
-	host, loaded := router.lookupQUICSniff(source, destination)
+	cachedSniff, loaded := router.lookupQUICSniff(source, destination)
 	require.True(t, loaded)
-	require.Equal(t, "new.example", host)
+	require.Equal(t, "new.example", cachedSniff.host)
 }
 
 func TestRouterQUICSniffCacheCloseUsesOriginalDestinationAfterOverride(t *testing.T) {
-	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, string](time.Second)}
+	router := &Router{quicSniffCache: expiringmap.New[quicSniffCacheKey, quicSniffResult](time.Second)}
 	t.Cleanup(router.quicSniffCache.Close)
 	source := M.ParseSocksaddr("127.0.0.1:10000")
 	originDestination := M.ParseSocksaddr("1.1.1.1:443")
@@ -265,7 +265,7 @@ func TestRouterQUICSniffCacheCloseUsesOriginalDestinationAfterOverride(t *testin
 		SniffHost:         "example.com",
 	}, func(error) {})
 	onClose(nil)
-	host, loaded := router.lookupQUICSniff(source, originDestination)
+	cachedSniff, loaded := router.lookupQUICSniff(source, originDestination)
 	require.True(t, loaded)
-	require.Equal(t, "example.com", host)
+	require.Equal(t, "example.com", cachedSniff.host)
 }

@@ -29,8 +29,11 @@ func QUICClientConfig(config Config) (Config, error) {
 		}
 		return &ECHClientConfig{
 			ECHCapableConfig: innerConfig.(ECHCapableConfig),
+			ctx:              typedConfig.ctx,
 			dnsRouter:        typedConfig.dnsRouter,
+			domainResolver:   typedConfig.domainResolver,
 			queryServerName:  typedConfig.queryServerName,
+			state:            typedConfig.state,
 		}, nil
 	}
 	_, err := config.STDConfig()
@@ -41,18 +44,11 @@ func QUICClientConfig(config Config) (Config, error) {
 }
 
 // QUICDialConfig 返回单次 QUIC 拨号使用的配置。ECH 配置来自 DNS 时，TCP 握手由
-// ClientHandshake 按需刷新，QUIC 握手绕过了它，这里补上刷新并返回独立副本，
-// 避免与并发刷新竞争。
+// ClientHandshake 按需刷新，QUIC 握手绕过了它，这里补上刷新并返回独立副本。
 func QUICDialConfig(ctx context.Context, config Config) (Config, error) {
 	echConfig, isECH := config.(*ECHClientConfig)
 	if !isECH {
 		return config, nil
 	}
-	echConfig.access.Lock()
-	defer echConfig.access.Unlock()
-	err := echConfig.fetchECHConfigList(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return echConfig.ECHCapableConfig.Clone(), nil
+	return echConfig.handshakeConfig(ctx)
 }

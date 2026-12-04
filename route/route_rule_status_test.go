@@ -38,11 +38,11 @@ func TestDisabledRuleReferenceReachability(t *testing.T) {
 	var outbounds, transports []string
 	require.True(t, collectRuleReferences(enabledRuleOptions(compileRouteReferenceRules(routeOptions), runtime), "", manager, &outbounds, &transports))
 	require.Equal(t, []string{"fallback"}, outbounds)
-	require.True(t, collectDNSRuleReferences(enabledRuleOptions(compileDNSReferenceRules(dnsOptions), runtime), "", &transports))
+	require.True(t, collectDNSRuleReferences(enabledRuleOptions(compileDNSReferenceRules(dnsOptions), runtime), "", &outbounds, &transports))
 	require.Equal(t, []string{"fallback"}, transports)
 	runtime[1].disabled = true
 	require.False(t, collectRuleReferences(enabledRuleOptions(compileRouteReferenceRules(routeOptions), runtime), "", manager, &outbounds, &transports))
-	require.False(t, collectDNSRuleReferences(enabledRuleOptions(compileDNSReferenceRules(dnsOptions), runtime), "", &transports))
+	require.False(t, collectDNSRuleReferences(enabledRuleOptions(compileDNSReferenceRules(dnsOptions), runtime), "", &outbounds, &transports))
 	runtime[0].disabled = false
 	outbounds = nil
 	require.True(t, collectRuleReferences(enabledRuleOptions(compileRouteReferenceRules(routeOptions), runtime), "", manager, &outbounds, &transports))
