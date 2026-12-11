@@ -9,13 +9,13 @@ replace (
 	github.com/metacubex/utls => github.com/MiChongs/utls v0.0.0-20261204161730-77cc72a5b3e6
 	github.com/metacubex/wazero => github.com/MiChongs/wazero v0.0.0-20261028034105-3ae26daa8d18
 	github.com/sagernet/quic-go => github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f
-	github.com/sagernet/sing => github.com/reF1nd/sing v0.9.7-0.20261203041428-95936825570f
+	github.com/sagernet/sing => github.com/reF1nd/sing v0.9.7-0.20261206123019-d77c46804c5b
 	github.com/sagernet/sing-anytls => github.com/reF1nd/sing-anytls v0.0.0-20261203092544-35fb4d9a68e8
 	github.com/sagernet/sing-box => ../
-	github.com/sagernet/sing-quic => github.com/MiChongs/sing-quic v0.0.0-20261204163302-d7c76dc4dd9b
+	github.com/sagernet/sing-quic => github.com/MiChongs/sing-quic v0.0.0-20261211120808-c78c5794c157
 	github.com/sagernet/sing-snell => github.com/reF1nd/sing-snell v0.0.0-20261203075542-b932e92962e3
-	github.com/sagernet/sing-tun => github.com/reF1nd/sing-tun v0.9.7-0.20261203075605-535ac0f1897b
-	github.com/sagernet/tailscale => github.com/reF1nd/tailscale v1.106.1-sing-box-1.15-mod.1.0.20261126083945-24a740396f88
+	github.com/sagernet/sing-tun => github.com/reF1nd/sing-tun v0.9.7-0.20261211033215-5619dd5e529c
+	github.com/sagernet/tailscale => github.com/reF1nd/tailscale v1.106.3-sing-box-1.15-mod.1.0.20261204143253-d8e0fd9281c1
 	github.com/sagernet/wireguard-go => github.com/reF1nd/wireguard-go v0.0.8-0.20261126060006-feba8217c4a5
 )
 
@@ -26,14 +26,14 @@ require (
 	github.com/gofrs/uuid/v5 v5.5.1
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/sagernet/quic-go v0.66.0-sing-box-mod.1.0.20261130042949-65dfae751cb1
-	github.com/sagernet/sing v0.9.7-0.20261130041551-abc96ebc087c
+	github.com/sagernet/sing v0.9.7-0.20261206004715-de294b3b5cc2
 	github.com/sagernet/sing-openvpn v0.1.1-0.20261125120933-28a40b4ceb1f
-	github.com/sagernet/sing-quic v0.7.2-0.20261130062013-fc401f541d5e
+	github.com/sagernet/sing-quic v0.7.2-0.20261207120018-5d931954bd65
 	github.com/sagernet/sing-shadowsocks v0.2.9-0.20260929204512-65740e0f0e3e
 	github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261130040933-46f0d2cda3d6
 	github.com/sagernet/sing-snell v0.0.0-20261130040758-408285b2f496
-	github.com/sagernet/sing-tun v0.9.7-0.20261130054406-f1dd9d4d8bb9
-	github.com/sagernet/tailscale v1.106.1-sing-box-1.15-mod.1
+	github.com/sagernet/sing-tun v0.9.7-0.20261210153315-5f062b671157
+	github.com/sagernet/tailscale v1.106.3-sing-box-1.15-mod.1
 	github.com/spyzhov/ajson v0.9.4
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/goleak v1.3.0
@@ -73,7 +73,7 @@ require (
 	github.com/distribution/reference v0.5.0 // indirect
 	github.com/docker/go-units v0.5.0 // indirect
 	github.com/easytier/easytier/easytier-go v0.0.0-20261001013245-a017dc133c45 // indirect
-	github.com/ebitengine/purego v0.10.0 // indirect
+	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/felixge/httpsnoop v1.0.4 // indirect
 	github.com/florianl/go-nfqueue/v2 v2.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
@@ -144,38 +144,38 @@ require (
 	github.com/safchain/ethtool v0.7.0 // indirect
 	github.com/sagernet/bbolt v0.0.0-20261124060517-2ab7bd6d2bff // indirect
 	github.com/sagernet/cors v1.2.1 // indirect
-	github.com/sagernet/cronet-go v0.0.0-20261126083600-ccefd17767e7 // indirect
+	github.com/sagernet/cronet-go v0.0.0-20261204182903-e7c850b35976 // indirect
 	github.com/sagernet/cronet-go/all v0.0.0-20261126083600-ccefd17767e7 // indirect
-	github.com/sagernet/cronet-go/lib/android_386 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/android_amd64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/android_arm v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/android_arm64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/darwin_amd64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/darwin_arm64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/ios_amd64_simulator v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/ios_arm64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/ios_arm64_simulator v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_386 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_386_musl v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_amd64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_amd64_musl v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_arm v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_arm64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_arm64_musl v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_arm_musl v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_loong64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_loong64_musl v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_mips64le v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_mipsle v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_mipsle_musl v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_riscv64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/linux_riscv64_musl v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/tvos_amd64_simulator v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/tvos_arm64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/tvos_arm64_simulator v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/windows_amd64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/cronet-go/lib/windows_arm64 v0.0.0-20261126082848-2767273ce7ab // indirect
-	github.com/sagernet/fswatch v0.1.2 // indirect
+	github.com/sagernet/cronet-go/lib/android_386 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/android_amd64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/android_arm v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/android_arm64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/darwin_amd64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/darwin_arm64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/ios_amd64_simulator v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/ios_arm64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/ios_arm64_simulator v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_386 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_386_musl v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_amd64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_amd64_musl v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_arm v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_arm64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_arm64_musl v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_arm_musl v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_loong64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_loong64_musl v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_mips64le v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_mipsle v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_mipsle_musl v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_riscv64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/linux_riscv64_musl v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/tvos_amd64_simulator v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/tvos_arm64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/tvos_arm64_simulator v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/windows_amd64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/cronet-go/lib/windows_arm64 v0.0.0-20261204182903-e7c850b35976 // indirect
+	github.com/sagernet/fswatch v0.1.3-0.20261206004412-0f3da2cc8c36 // indirect
 	github.com/sagernet/gliderssh v0.3.4-0.20261023092853-e0cad6d28647 // indirect
 	github.com/sagernet/gvisor v0.0.0-20250822052253-5558536cf237 // indirect
 	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077 // indirect
@@ -183,9 +183,9 @@ require (
 	github.com/sagernet/sing-anytls v0.0.0-20261130041010-3d7db6ab4eb1 // indirect
 	github.com/sagernet/sing-cloudflared v0.1.4-0.20261130041832-2a193a6e353e // indirect
 	github.com/sagernet/sing-mux v0.3.10-0.20261130041448-9cdc0254e52b // indirect
-	github.com/sagernet/sing-openconnect v0.1.1-0.20261130041732-acaff5a92919 // indirect
+	github.com/sagernet/sing-openconnect v0.1.1-0.20261203142752-e51fea22dc3c // indirect
 	github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db // indirect
-	github.com/sagernet/sing-usbip v0.0.0-20260817040617-28bd42667eca // indirect
+	github.com/sagernet/sing-usbip v0.0.0-20261207105222-acdb2783a594 // indirect
 	github.com/sagernet/sing-vmess v0.2.9-0.20261130040717-f97239c0f17e // indirect
 	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
 	github.com/sagernet/wireguard-go v0.0.8-0.20261126003404-5825d8004736 // indirect

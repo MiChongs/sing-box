@@ -13,24 +13,18 @@ import (
 	F "github.com/sagernet/sing/common/format"
 )
 
-type Searcher interface {
-	FindProcessInfo(ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort) (*adapter.ConnectionOwner, error)
-	ResetCache()
-	Close() error
-}
-
-// LookupMode controls whether executable paths are required or best effort.
-type LookupMode uint8
+type FindLevel uint8
 
 const (
-	LookupFull LookupMode = iota
-	// LookupOwner preserves UID/package attribution and only uses cached paths
-	// for applications. Native processes receive a budgeted path lookup.
-	LookupOwner
+	FindLevelNone FindLevel = iota
+	FindLevelOwner
+	FindLevelPath
 )
 
-type ModeSearcher interface {
-	FindProcessInfoMode(ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort, mode LookupMode) (*adapter.ConnectionOwner, error)
+type Searcher interface {
+	FindProcessInfo(ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort, level FindLevel) (*adapter.ConnectionOwner, error)
+	ResetCache()
+	Close() error
 }
 
 var ErrNotFound = E.New("process not found")
@@ -40,18 +34,8 @@ type Config struct {
 	PackageManager tun.PackageManager
 }
 
-func FindProcessInfo(searcher Searcher, ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort) (*adapter.ConnectionOwner, error) {
-	return FindProcessInfoMode(searcher, ctx, network, source, destination, LookupFull)
-}
-
-func FindProcessInfoMode(searcher Searcher, ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort, mode LookupMode) (*adapter.ConnectionOwner, error) {
-	var info *adapter.ConnectionOwner
-	var err error
-	if modeSearcher, ok := searcher.(ModeSearcher); ok {
-		info, err = modeSearcher.FindProcessInfoMode(ctx, network, source, destination, mode)
-	} else {
-		info, err = searcher.FindProcessInfo(ctx, network, source, destination)
-	}
+func FindProcessInfo(searcher Searcher, ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort, level FindLevel) (*adapter.ConnectionOwner, error) {
+	info, err := searcher.FindProcessInfo(ctx, network, source, destination, level)
 	if err != nil {
 		return nil, err
 	}

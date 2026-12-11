@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	C "github.com/sagernet/sing-box/constant"
 )
 
 const (
@@ -37,23 +39,34 @@ type processPathScan struct {
 // Snapshots cache positive matches only. An inode absent from an old snapshot
 // may be a newly created socket, so required lookups must refresh that scope.
 // Negative entries refer only to an inode explicitly searched by a caller.
+// Scans of one scope are shared and spaced out, and at most one procfs walk
+// runs at a time across all scopes.
 type processPathCache struct {
 	access       sync.Mutex
 	snapshots    map[uint32]processPathSnapshot
 	misses       map[processPathKey]time.Time
 	scans        map[uint32]*processPathScan
+	running      map[uint32]*processPathScan
 	scanStarts   map[uint32]time.Time
 	ctx          context.Context
 	cancel       context.CancelFunc
 	generation   uint64
 	closed       bool
+	isAndroid    bool
+	scanSlot     chan struct{}
 	now          func() time.Time
 	scanInterval time.Duration
 	build        func(context.Context, uint32) (processPathIndex, error)
+	onJoinScan   func(pending bool)
 }
 
 func newProcessPathCache(build func(context.Context, uint32) (processPathIndex, error)) *processPathCache {
-	c := &processPathCache{now: time.Now, scanInterval: processPathScanInterval, build: build}
+	c := &processPathCache{
+		isAndroid:    C.IsAndroid,
+		now:          time.Now,
+		scanInterval: processPathScanInterval,
+		build:        build,
+	}
 	c.reset()
 	return c
 }
@@ -72,7 +85,11 @@ func (c *processPathCache) reset() {
 	c.snapshots = make(map[uint32]processPathSnapshot)
 	c.misses = make(map[processPathKey]time.Time)
 	c.scans = make(map[uint32]*processPathScan)
+	c.running = make(map[uint32]*processPathScan)
 	c.scanStarts = make(map[uint32]time.Time)
+	// Scans of a discarded generation may still be walking procfs; they keep
+	// the old slot so that they do not hold back the scans of this one.
+	c.scanSlot = make(chan struct{}, 1)
 }
 
 func (c *processPathCache) close() {
@@ -92,7 +109,7 @@ func (c *processPathCache) cached(inode, uid uint32) []string {
 }
 
 func (c *processPathCache) cachedLocked(inode, uid uint32) []string {
-	for _, scope := range []uint32{uid, processPathsAllUsers} {
+	for _, scope := range c.scopes(uid) {
 		if entry, ok := c.snapshots[scope]; ok && c.now().Before(entry.expires) {
 			if paths := entry.paths.lookup(inode); len(paths) > 0 {
 				return paths
@@ -123,9 +140,10 @@ func (c *processPathCache) find(ctx context.Context, inode, uid uint32, required
 	generation := c.generation
 	c.access.Unlock()
 	complete := true
-	// A socket UID can differ from the UID of its holder (netd, privilege
-	// drops, descriptor passing). Preserve the all-process fallback.
-	for _, scope := range []uint32{uid, processPathsAllUsers} {
+	// A socket UID can differ from the UID of its holder (privilege drops,
+	// descriptor passing). Preserve the all-process fallback on non-Android
+	// Linux.
+	for _, scope := range c.scopes(uid) {
 		paths, scanned, err := c.scan(ctx, scope, inode, required, generation)
 		if err != nil {
 			return nil, err
@@ -167,14 +185,30 @@ func (c *processPathCache) scan(ctx context.Context, scope, inode uint32, requir
 			return nil, false, nil
 		}
 	}
-	scan, ok := c.scans[scope]
-	if !ok {
-		scan = &processPathScan{done: make(chan struct{})}
-		c.scans[scope] = scan
-		c.startScanLocked(scope, generation, scan)
+	// A scan that already walks procfs may have passed the process before it
+	// opened this socket, so its miss is authoritative only for lookups that
+	// joined it while it was pending. Logging lookups accept the running one.
+	var scan *processPathScan
+	pending := true
+	if !required {
+		if running, loaded := c.running[scope]; loaded {
+			scan, pending = running, false
+		}
+	}
+	if scan == nil {
+		scan = c.scans[scope]
+		if scan == nil {
+			scan = &processPathScan{done: make(chan struct{})}
+			c.scans[scope] = scan
+			c.startScanLocked(scope, generation, scan)
+		}
 	}
 	scanContext := c.ctx
+	onJoinScan := c.onJoinScan
 	c.access.Unlock()
+	if onJoinScan != nil {
+		onJoinScan(pending)
+	}
 	select {
 	case <-ctx.Done():
 		return nil, false, ctx.Err()
@@ -187,13 +221,17 @@ func (c *processPathCache) scan(ctx context.Context, scope, inode uint32, requir
 		if err := scanContext.Err(); err != nil {
 			return nil, false, err
 		}
-		return scan.snapshot.paths.lookup(inode), true, scan.err
+		if paths := scan.snapshot.paths.lookup(inode); len(paths) > 0 {
+			return paths, true, nil
+		}
+		return nil, pending && scan.err == nil, scan.err
 	}
 }
 
 // startScanLocked runs the scan now, or once the scope's previous scan is
-// processPathScanInterval old. Either way it starts after every lookup that
-// joins it arrived, so its result stays authoritative for them.
+// processPathScanInterval old. It stays pending until its procfs walk begins,
+// so the walk starts after every lookup that joined it arrived and its result
+// stays authoritative for them.
 func (c *processPathCache) startScanLocked(scope uint32, generation uint64, scan *processPathScan) {
 	now := c.now()
 	start := now
@@ -210,34 +248,43 @@ func (c *processPathCache) startScanLocked(scope uint32, generation uint64, scan
 		}
 	}
 	c.scanStarts[scope] = start
-	ctx := c.ctx
+	ctx, slot := c.ctx, c.scanSlot
 	if delay := start.Sub(now); delay > 0 {
-		time.AfterFunc(delay, func() { c.runScan(ctx, scope, generation, scan) })
+		time.AfterFunc(delay, func() { c.runScan(ctx, slot, scope, generation, scan) })
 		return
 	}
-	go c.runScan(ctx, scope, generation, scan)
+	go c.runScan(ctx, slot, scope, generation, scan)
 }
 
-func (c *processPathCache) runScan(ctx context.Context, scope uint32, generation uint64, scan *processPathScan) {
+func (c *processPathCache) runScan(ctx context.Context, slot chan struct{}, scope uint32, generation uint64, scan *processPathScan) {
 	var (
 		paths processPathIndex
 		err   error
 	)
-	if err = ctx.Err(); err == nil {
+	if err = acquireScanSlot(ctx, slot); err == nil {
+		c.access.Lock()
+		if !c.closed && generation == c.generation && c.scans[scope] == scan {
+			delete(c.scans, scope)
+			c.running[scope] = scan
+		}
+		c.access.Unlock()
 		paths, err = c.build(ctx, scope)
+		<-slot
 	}
 	c.access.Lock()
 	defer c.access.Unlock()
 	scan.snapshot = processPathSnapshot{paths, c.now().Add(processPathLifetime)}
 	scan.err = err
 	if !c.closed && generation == c.generation {
-		delete(c.scans, scope)
+		if c.scans[scope] == scan {
+			delete(c.scans, scope)
+		}
+		if c.running[scope] == scan {
+			delete(c.running, scope)
+		}
 		if err == nil {
 			if len(c.snapshots) >= processPathCapacity {
-				for key := range c.snapshots {
-					delete(c.snapshots, key)
-					break
-				}
+				c.evictSnapshotsLocked()
 			}
 			c.snapshots[scope] = scan.snapshot
 		}
@@ -245,6 +292,47 @@ func (c *processPathCache) runScan(ctx context.Context, scope uint32, generation
 	close(scan.done)
 }
 
+// acquireScanSlot waits for the procfs walk of another scope to finish, so
+// lookups for many uids do not walk every process descriptor concurrently.
+func acquireScanSlot(ctx context.Context, slot chan struct{}) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case slot <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *processPathCache) evictSnapshotsLocked() {
+	now := c.now()
+	for scope, entry := range c.snapshots {
+		if !now.Before(entry.expires) {
+			delete(c.snapshots, scope)
+		}
+	}
+	for len(c.snapshots) >= processPathCapacity {
+		for scope := range c.snapshots {
+			delete(c.snapshots, scope)
+			break
+		}
+	}
+}
+
+// The socket keeps the uid it was created with, while /proc reflects the
+// current uid of the process, so a socket created before a privilege drop
+// only appears under a scan of all users. On Android, netd chowns the DNS
+// sockets it opens on behalf of an app to the app's uid, so such a scan
+// would attribute them to netd.
+func (c *processPathCache) scopes(uid uint32) []uint32 {
+	if c.isAndroid {
+		return []uint32{uid}
+	}
+	return []uint32{uid, processScanAllUsers}
+}
+
 func processPathNotFound(inode, uid uint32) error {
-	return fmt.Errorf("process of uid(%d), inode(%d): %w", uid, inode, ErrNotFound)
+	return fmt.Errorf("%w: uid(%d), inode(%d)", ErrNotFound, uid, inode)
 }

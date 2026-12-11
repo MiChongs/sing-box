@@ -16,7 +16,7 @@ import (
 func BenchmarkBuildProcessPathsAllUsers(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := buildProcessPaths(context.Background(), processPathsAllUsers); err != nil {
+		if _, err := buildProcessPaths(context.Background(), processScanAllUsers); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -37,7 +37,7 @@ func BenchmarkBuildProcessPathsCurrentUser(b *testing.B) {
 func BenchmarkBuildProcessPathsUnmatchedUser(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := buildProcessPaths(context.Background(), processPathsAllUsers-1); err != nil {
+		if _, err := buildProcessPaths(context.Background(), processScanAllUsers-1); err != nil {
 			b.Fatal(err)
 		}
 	}

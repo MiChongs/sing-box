@@ -34,7 +34,7 @@ func buildProcessPathsReference(ctx context.Context, uid uint32) (map[uint32][]s
 			}
 			return nil, err
 		}
-		if uid != processPathsAllUsers && info.Sys().(*syscall.Stat_t).Uid != uid {
+		if uid != processScanAllUsers && info.Sys().(*syscall.Stat_t).Uid != uid {
 			continue
 		}
 		processPath := filepath.Join(pathProc, file.Name())
@@ -77,7 +77,7 @@ func TestBuildProcessPathsMatchesReference(t *testing.T) {
 	}
 	executable, err := os.Executable()
 	require.NoError(t, err)
-	for _, uid := range []uint32{uint32(os.Getuid()), processPathsAllUsers} {
+	for _, uid := range []uint32{uint32(os.Getuid()), processScanAllUsers} {
 		paths, err := buildProcessPaths(context.Background(), uid)
 		require.NoError(t, err)
 		reference, err := buildProcessPathsReference(context.Background(), uid)
@@ -102,7 +102,7 @@ func TestBuildProcessPathsMatchesReference(t *testing.T) {
 func TestBuildProcessPathsCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := buildProcessPaths(ctx, processPathsAllUsers)
+	_, err := buildProcessPaths(ctx, processScanAllUsers)
 	require.ErrorIs(t, err, context.Canceled)
 }
 

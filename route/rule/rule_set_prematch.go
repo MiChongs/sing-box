@@ -13,7 +13,7 @@ var _ adapter.RuleSetPreMatchPlanner = (*abstractRuleSet)(nil)
 func (s *abstractRuleSet) PreMatchPlan() adapter.RuleSetPreMatchPlan {
 	content := s.loadContent()
 	plan := buildPreMatchPlan(content.rules)
-	plan.NeedProcess = content.metadata.ContainsProcessRule
+	plan.NeedProcess = content.metadata.ContainsProcessOwnerRule || content.metadata.ContainsProcessPathRule
 	return plan
 }
 

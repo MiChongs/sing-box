@@ -146,7 +146,7 @@ func (s *procScanner) pathList(exe []byte) []string {
 func (s *procScanner) scanProcess(procFD int, pid []byte, pidZ *byte, uid uint32) error {
 	// A scoped walk filters on the entry's owner before opening it, so the
 	// processes of other users cost one syscall instead of three.
-	if uid != processPathsAllUsers {
+	if uid != processScanAllUsers {
 		var stat unix.Stat_t
 		if err := fstatatName(procFD, pid, pidZ, &stat); err != nil {
 			if isIgnorableProcError(err) {
@@ -179,7 +179,7 @@ func (s *procScanner) scanProcess(procFD int, pid []byte, pidZ *byte, uid uint32
 	// Owner lookups drop zygote paths on Android, so the all-users fallback
 	// skips the descriptors of application processes and system_server,
 	// which hold most sockets on the device.
-	if uid == processPathsAllUsers && C.IsAndroid && isAndroidZygoteProcess(exe) {
+	if uid == processScanAllUsers && C.IsAndroid && isAndroidZygoteProcess(exe) {
 		return nil
 	}
 	fdFD, err := openatDirectory(processFD, &procFDName[0])

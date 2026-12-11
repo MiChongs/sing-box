@@ -123,7 +123,9 @@ Takes no effect if `outbound.routing_mark` is set.
 
     Only supported on Linux, Windows, and macOS.
 
-Enable process search for logging when no `process_name`, `process_path`, `package_name`, `user` or `user_id` rules exist.
+Enable process path search for logging.
+
+Process path search is enabled automatically when `process_name`, `process_path` or `process_path_regex` rules exist.
 
 On Android CLI, socket UIDs identify application packages first. Logging and package/user rules
 use this identity without forcing a procfs file-descriptor scan for identified applications;

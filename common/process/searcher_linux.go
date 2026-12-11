@@ -18,12 +18,14 @@ import (
 	"github.com/sagernet/sing-tun"
 	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
 	pathProc = "/proc"
 
-	processPathsAllUsers = ^uint32(0)
+	processScanAllUsers = ^uint32(0)
 )
 
 var _ Searcher = (*linuxSearcher)(nil)
@@ -36,15 +38,21 @@ type linuxSearcher struct {
 	logger           log.ContextLogger
 	packageManager   tun.PackageManager
 	diagConns        [4]*socketDiagConn
+	euid             uint32
+	crossUserAccess  bool
+	isAndroid        bool
 	processPathCache *processPathCache
 }
 
 func NewSearcher(config Config) (Searcher, error) {
 	searcher := &linuxSearcher{
-		logger:           config.Logger,
-		packageManager:   config.PackageManager,
-		processPathCache: newProcessPathCache(buildProcessPaths),
+		logger:          config.Logger,
+		packageManager:  config.PackageManager,
+		euid:            uint32(os.Geteuid()),
+		crossUserAccess: hasCrossUserProcessAccess(),
+		isAndroid:       C.IsAndroid,
 	}
+	searcher.processPathCache = newProcessPathCache(buildProcessPaths)
 	for _, family := range []uint8{syscall.AF_INET, syscall.AF_INET6} {
 		for _, protocol := range []uint8{syscall.IPPROTO_TCP, syscall.IPPROTO_UDP} {
 			searcher.diagConns[socketDiagConnIndex(family, protocol)] = &socketDiagConn{
@@ -55,6 +63,15 @@ func NewSearcher(config Config) (Searcher, error) {
 		}
 	}
 	return searcher, nil
+}
+
+func hasCrossUserProcessAccess() bool {
+	header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var data [2]unix.CapUserData
+	if unix.Capget(&header, &data[0]) != nil {
+		return false
+	}
+	return data[0].Effective&(1<<unix.CAP_SYS_PTRACE) != 0
 }
 
 func (s *linuxSearcher) ResetCache() {
@@ -73,11 +90,7 @@ func (s *linuxSearcher) Close() error {
 	return E.Errors(errs...)
 }
 
-func (s *linuxSearcher) FindProcessInfo(ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort) (*adapter.ConnectionOwner, error) {
-	return s.FindProcessInfoMode(ctx, network, source, destination, LookupFull)
-}
-
-func (s *linuxSearcher) FindProcessInfoMode(ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort, mode LookupMode) (*adapter.ConnectionOwner, error) {
+func (s *linuxSearcher) FindProcessInfo(ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort, level FindLevel) (*adapter.ConnectionOwner, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -89,11 +102,14 @@ func (s *linuxSearcher) FindProcessInfoMode(ctx context.Context, network string,
 		UserId: int32(uid),
 	}
 	completeProcessInfo(processInfo, s.packageManager)
-	if mode == LookupOwner && len(processInfo.PackageNames) > 0 {
-		processInfo.ProcessPaths = s.processPathCache.cached(inode, uid)
+	if level == FindLevelNone {
 		return processInfo, nil
 	}
-	processPaths, err := s.processPathCache.find(ctx, inode, uid, mode == LookupFull)
+	if level == FindLevelOwner && (!s.isAndroid || len(processInfo.PackageNames) > 0) {
+		processInfo.ProcessPaths = filterProcessPaths(s.processPathCache.cached(inode, uid))
+		return processInfo, nil
+	}
+	processPaths, err := s.findProcessPaths(ctx, inode, uid, level >= FindLevelPath)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
@@ -156,6 +172,13 @@ func (s *linuxSearcher) resolveSocketByNetlink(network string, source netip.Addr
 
 func isIgnorableProcError(err error) bool {
 	return os.IsNotExist(err) || os.IsPermission(err) || errors.Is(err, syscall.ESRCH) || errors.Is(err, syscall.ENOTDIR)
+}
+
+func (s *linuxSearcher) findProcessPaths(ctx context.Context, inode, uid uint32, required bool) ([]string, error) {
+	if !s.crossUserAccess && uid != s.euid {
+		return nil, E.New("missing CAP_SYS_PTRACE to inspect processes of uid ", uid)
+	}
+	return s.processPathCache.find(ctx, inode, uid, required)
 }
 
 func parseSocketInode(link []byte) (uint32, bool) {

@@ -13,11 +13,11 @@ import (
 )
 
 type processCacheKey struct {
-	Mode        process.LookupMode
 	Generation  uint64
 	Network     string
 	Source      netip.AddrPort
 	Destination netip.AddrPort
+	Level       process.FindLevel
 }
 
 type processCacheEntry struct {
@@ -25,30 +25,30 @@ type processCacheEntry struct {
 	err    error
 }
 
-func (r *Router) findProcessInfoCached(ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort) (*adapter.ConnectionOwner, error) {
-	return r.findProcessInfoCachedMode(ctx, network, source, destination, r.processLookupMode)
-}
-
-func (r *Router) findProcessInfoCachedMode(ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort, mode process.LookupMode) (*adapter.ConnectionOwner, error) {
+func (r *Router) findProcessInfoCached(ctx context.Context, network string, source netip.AddrPort, destination netip.AddrPort, level process.FindLevel) (*adapter.ConnectionOwner, error) {
 	key := processCacheKey{
-		Mode:        mode,
 		Generation:  r.processCacheGeneration.Load(),
 		Network:     network,
 		Source:      source,
 		Destination: destination,
+		Level:       level,
 	}
 	if entry, ok := r.processCache.Get(key); ok {
 		return entry.result, entry.err
 	}
-	result, err := process.FindProcessInfoMode(r.processSearcher, ctx, network, source, destination, mode)
-	if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) && key.Generation == r.processCacheGeneration.Load() {
+	result, err := process.FindProcessInfo(r.processSearcher, ctx, network, source, destination, level)
+	if ctx.Err() == nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) && key.Generation == r.processCacheGeneration.Load() {
 		r.processCache.Add(key, processCacheEntry{result: result, err: err})
 	}
 	return result, err
 }
 
 func (r *Router) searchProcessInfo(ctx context.Context, metadata *adapter.InboundContext) {
-	if r.processSearcher == nil || metadata.ProcessInfo != nil || !r.NeedFindProcess() || !r.isLocalSource(metadata.Source.Addr) {
+	if r.processSearcher == nil || metadata.ProcessInfo != nil {
+		return
+	}
+	level := r.findProcessLevel()
+	if level == process.FindLevelNone || !r.isLocalSource(metadata.Source.Addr) {
 		return
 	}
 	var originDestination netip.AddrPort
@@ -57,18 +57,22 @@ func (r *Router) searchProcessInfo(ctx context.Context, metadata *adapter.Inboun
 	} else if metadata.Destination.IsIP() {
 		originDestination = metadata.Destination.AddrPort()
 	}
-	processInfo, err := r.findProcessInfoCached(ctx, metadata.Network, metadata.Source.AddrPort(), originDestination)
+	initialLevel := level
+	if r.lazyAndroidProcessPath {
+		initialLevel = process.FindLevelOwner
+	}
+	processInfo, err := r.findProcessInfoCached(ctx, metadata.Network, metadata.Source.AddrPort(), originDestination, initialLevel)
 	if err != nil {
 		r.logger.InfoContext(ctx, "failed to search process: ", err)
 		return
 	}
 	metadata.ProcessInfo = processInfo
-	if r.processLookupMode == process.LookupOwner {
+	if r.lazyAndroidProcessPath {
 		// Capture the socket tuple before DNS/routing rewrites the destination.
 		// Metadata copies share one lookup and an immutable result.
 		network, source := metadata.Network, metadata.Source.AddrPort()
 		metadata.ProcessInfoResolver = sync.OnceValue(func() *adapter.ConnectionOwner {
-			fullInfo, lookupErr := r.findProcessInfoCachedMode(ctx, network, source, originDestination, process.LookupFull)
+			fullInfo, lookupErr := r.findProcessInfoCached(ctx, network, source, originDestination, process.FindLevelPath)
 			if lookupErr != nil {
 				r.logger.DebugContext(ctx, "find process path: ", lookupErr)
 				return processInfo
