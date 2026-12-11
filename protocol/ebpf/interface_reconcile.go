@@ -6,6 +6,8 @@ import (
 	"context"
 	"slices"
 	"time"
+
+	commonEBPF "github.com/MiChongs/sing-ebpf"
 )
 
 // tcInterfaceHealthCheck is the cheap, read-only watchdog stage. It uses the
@@ -83,15 +85,20 @@ func (i *Inbound) updateTCInterfaces(ctx context.Context) (outcome tcUpdateOutco
 	if ctx.Err() != nil {
 		return
 	}
-	networkGeneration := i.currentNetworkGeneration()
 	defer i.recordTCReconcile()
 	i.lifecycleAccess.Lock()
 	defer i.lifecycleAccess.Unlock()
 	if ctx.Err() != nil {
 		return
 	}
+	networkGeneration := i.currentNetworkGeneration()
 	i.sweepTCAssignments()
 	outcome.bypassRuleSet = i.retryBypassRuleSetIfNeededLocked()
+	if pending := i.pendingTCNetworkGenerationValue(); pending != 0 {
+		if !i.applyTCNetworkGenerationLocked(pending) {
+			outcome.general = tcSharedRewriteRecoverable
+		}
+	}
 	if err := i.networkManager.UpdateInterfaces(); err != nil {
 		i.interfaceWarnings.inventory.warn(i.logger, "update interfaces for TC eBPF: ", err)
 		outcome.general = tcSharedRewriteRecoverable
@@ -150,7 +157,7 @@ func (i *Inbound) updateTCInterfaces(ctx context.Context) (outcome tcUpdateOutco
 			}
 		} else {
 			outcome.sharedRewrite = tcSharedRewriteSettled
-			if attachments := sharedDataPlane.AttachmentDiagnostics(); !slices.Equal(previous, attachments) {
+			if attachments := sharedDataPlane.AttachmentDiagnostics(); !slices.EqualFunc(previous, attachments, commonEBPF.AttachmentInfo.Equal) {
 				i.logger.Debug("eBPF ", ebpfStructuredEvent("shared_attachments_changed", map[string]any{
 					"previous": previous,
 					"current":  attachments,
@@ -213,7 +220,7 @@ func (i *Inbound) updateTCInterfaces(ctx context.Context) (outcome tcUpdateOutco
 		outcome.general = tcSharedRewriteRecoverable
 	}
 	attachments := i.tcAttachmentDiagnostics()
-	if !slices.Equal(previousAttachments, attachments) {
+	if !slices.EqualFunc(previousAttachments, attachments, commonEBPF.AttachmentInfo.Equal) {
 		i.logger.Info("eBPF ", ebpfStructuredEvent("tc_attachments_changed", map[string]any{
 			"previous":           previousAttachments,
 			"current":            attachments,

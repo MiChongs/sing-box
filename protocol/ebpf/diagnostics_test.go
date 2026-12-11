@@ -64,6 +64,30 @@ func TestCounterSampleValidityAndInstanceIdentity(t *testing.T) {
 	}
 }
 
+func TestBackendSelectionSnapshotIsolation(t *testing.T) {
+	states := commonEBPF.BackendSelections{"listener": {
+		Requested: "sockmap", Probed: "pass", Selected: "direct", Verified: true, Stage: "registration",
+		FallbackAttempts: []commonEBPF.SelfBypassFallbackAttempt{{Candidate: "sockmap", Reason: "rejected"}},
+	}}
+	selections := make(map[string]adapter.EBPFBackendSelection)
+	appendBackendSelections(selections, "tc.", states)
+	api := diagnosticsForAPI(EBPFDiagnostics{
+		Selections:  selections,
+		Attachments: []EBPFAttachmentDiagnostics{{Selections: selections}},
+	})
+	selection := selections["tc.listener"]
+	selection.FallbackAttempts[0].Reason = "mutated"
+	selections["tc.listener"] = selection
+	for _, snapshot := range []map[string]adapter.EBPFBackendSelection{api.Selections, api.Attachments[0].Selections} {
+		if snapshot["tc.listener"].Selected != "direct" || snapshot["tc.listener"].FallbackAttempts[0].Reason != "rejected" {
+			t.Fatal("API snapshot aliases live selection state")
+		}
+	}
+	if states["listener"].FallbackAttempts[0].Reason != "rejected" {
+		t.Fatal("adapter conversion aliases the library state")
+	}
+}
+
 func TestKernelRuntimeCancellationWhileAnotherRequestRuns(t *testing.T) {
 	i := &Inbound{}
 	i.kernelRuntimeAPIOnce.Do(func() { i.kernelRuntimeAPIGate = make(chan struct{}, 1) })
@@ -283,8 +307,8 @@ func TestEBPFDiagnosticsIncludesEffectiveTCState(t *testing.T) {
 }
 
 func TestEBPFDiagnosticsSchemaVersionIncludesEffectiveRuntimeFields(t *testing.T) {
-	if adapter.EBPFDiagnosticsSchemaVersion != 31 {
-		t.Fatalf("schema version = %d, want 31 after diagnostics semantics update", adapter.EBPFDiagnosticsSchemaVersion)
+	if adapter.EBPFDiagnosticsSchemaVersion != 40 {
+		t.Fatalf("schema version = %d, want 40 after cgroup maintenance cost diagnostics update", adapter.EBPFDiagnosticsSchemaVersion)
 	}
 	diagnostics := diagnosticsForAPI(EBPFDiagnostics{
 		SchemaVersion: adapter.EBPFDiagnosticsSchemaVersion,
@@ -292,8 +316,8 @@ func TestEBPFDiagnosticsSchemaVersionIncludesEffectiveRuntimeFields(t *testing.T
 			CgroupAttachMode: "link_create",
 		},
 	})
-	if diagnostics.SchemaVersion != 31 {
-		t.Fatalf("diagnostics schema version = %d, want 31", diagnostics.SchemaVersion)
+	if diagnostics.SchemaVersion != 40 {
+		t.Fatalf("diagnostics schema version = %d, want 40", diagnostics.SchemaVersion)
 	}
 }
 
@@ -393,7 +417,7 @@ func TestKernelRuntimeForAPI(t *testing.T) {
 			Maps: []commonEBPF.MapOccupancy{{
 				ID: 9, Name: "sb_shared_flows", Category: "runtime", Type: "LRUHash", MaxEntries: 4096,
 				Entries: 3, Supported: true,
-				AllocationMode: "dynamic", OccupancyReason: "test_reason",
+				AllocationMode: "dynamic", OccupancyReason: "test_reason", ObservationFallback: "kernel_count_unavailable",
 				EntryBreakdown: []commonEBPF.MapEntryCount{{Kind: "policy_bypass", Entries: 3}},
 			}},
 			Error: "map enumeration incomplete",
@@ -409,6 +433,7 @@ func TestKernelRuntimeForAPI(t *testing.T) {
 		len(diagnostics.MapOccupancy.Maps) != 1 || diagnostics.MapOccupancy.Maps[0].Entries != 3 ||
 		diagnostics.MapOccupancy.Maps[0].Category != "runtime" ||
 		diagnostics.MapOccupancy.Maps[0].AllocationMode != "dynamic" || diagnostics.MapOccupancy.Maps[0].OccupancyReason != "test_reason" ||
+		diagnostics.MapOccupancy.Maps[0].ObservationFallback != "kernel_count_unavailable" ||
 		len(diagnostics.MapOccupancy.Maps[0].EntryBreakdown) != 1 || diagnostics.MapOccupancy.Maps[0].EntryBreakdown[0].Entries != 3 {
 		t.Fatalf("unexpected map occupancy: %+v", diagnostics.MapOccupancy)
 	}

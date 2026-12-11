@@ -39,8 +39,8 @@ func (d EBPFDiagnostics) WriteText(w io.Writer) error {
 			lines = append(lines, "TC socket namespace: "+d.TC.NetworkNamespace)
 		}
 		lines = append(lines, fmt.Sprintf(
-			"TC runtime: backend=%s listener=%s attachment=%s delivery=%s#%d mark=%d table=%d priority=%d slot=%d attachments=%d retired_attachments=%d retired_deliveries=%d health=%s generation=%d",
-			d.TC.BackendMode, d.TC.ListenerLookupMode, d.TC.AttachmentMode,
+			"TC runtime: backend=%s tcp_listener=%s udp_listener=%s udp_fallback=%s attachment=%s delivery=%s#%d mark=%d table=%d priority=%d slot=%d attachments=%d retired_attachments=%d retired_deliveries=%d health=%s generation=%d",
+			d.TC.BackendMode, d.TC.ListenerLookupMode, d.TC.UDPListenerLookupMode, d.TC.UDPListenerLookupFallback, d.TC.AttachmentMode,
 			d.TC.DeliveryInterface, d.TC.DeliveryInterfaceIndex, d.TC.RoutingMark,
 			d.TC.RoutingTable, d.TC.RoutingPriority, d.TC.RoutingSlot, d.TC.AttachmentCount,
 			d.TC.RetiredAttachmentCount, d.TC.RetiredDeliveryCount, d.TC.HealthStatus,
@@ -77,10 +77,19 @@ func (d EBPFDiagnostics) WriteText(w io.Writer) error {
 	lines = append(lines, fmt.Sprintf("shared.bypass_rule_set: consistent=%t pending=%t version=%d kernel_prefixes=%d learned=%d userspace=%t userspace_bypasses=%d", d.Shared.BypassRuleSet.Consistent, d.Shared.BypassRuleSet.Pending, d.Shared.BypassRuleSet.PolicyVersion, d.Shared.BypassRuleSet.KernelPrefixes, d.Shared.BypassRuleSet.LearnedAddresses, d.Shared.BypassRuleSet.UserspaceMatching, d.Shared.BypassRuleSet.UserspaceBypasses))
 	lines = append(lines, fmt.Sprintf("policy_epoch: local=%d/%d shared=%d/%d converged=%t", d.Policy.Epoch.LocalConfirmed, d.Policy.Epoch.LocalExpected, d.Policy.Epoch.SharedConfirmed, d.Policy.Epoch.SharedExpected, d.Policy.Epoch.Converged))
 	lines = append(lines, fmt.Sprintf("UDP sessions: %d", d.UDP.SessionCount))
-	lines = append(lines, fmt.Sprintf("UDP reply drops: busy=%d too_large=%d", d.UDP.NAT.SendBusyDrops, d.UDP.NAT.SendTooLargeDrops))
+	for _, receive := range d.UDP.Receive {
+		lines = append(lines, fmt.Sprintf(
+			"UDP receive %s: gro=%t batch_size=%d read_buffer=%d kernel_drops=%d batches=%d full_batches=%d partial_batches=%d max_batch=%d messages=%d datagrams=%d gro_packets=%d gro_segments=%d truncated=%d",
+			receive.Listener, receive.GROEnabled, receive.BatchSize, receive.ReadBuffer, receive.KernelDrops,
+			receive.ReadBatches, receive.FullBatches, receive.PartialBatches, receive.MaxBatch, receive.ReceivedMessages, receive.Datagrams,
+			receive.GROPackets, receive.GROSegments, receive.Truncated,
+		))
+	}
+	lines = append(lines, fmt.Sprintf("UDP relay writes: calls=%d batches=%d packets=%d busy_drops=%d too_large=%d", d.UDP.NAT.WriteCalls, d.UDP.NAT.WriteBatches, d.UDP.NAT.WritePackets, d.UDP.NAT.SendBusyDrops, d.UDP.NAT.SendTooLargeDrops))
 	lines = append(lines, fmt.Sprintf(
-		"UDP NAT: active=%d created=%d capacity_evictions=%d queue_drops=%d socket_release_events=%d socket_release_matched=%d pending_release_capacity_rejected=%d redirect_admission_failures=%d udp_token_admission_failures=%d udp_token_reverse_failures=%d udp_peer_admission_failures=%d tcp_peer_admission_failures=%d udp_recovery_admission_failures=%d",
-		d.UDP.NAT.ActiveSessions, d.UDP.NAT.CreatedSessions, d.UDP.NAT.CapacityEvictions, d.UDP.NAT.QueueDrops,
+		"UDP NAT: active=%d created=%d capacity_evictions=%d queue_depth=%d queue_bytes=%d/%d queue_drops=%d socket_release_events=%d socket_release_matched=%d pending_release_capacity_rejected=%d redirect_admission_failures=%d udp_token_admission_failures=%d udp_token_reverse_failures=%d udp_peer_admission_failures=%d tcp_peer_admission_failures=%d udp_recovery_admission_failures=%d",
+		d.UDP.NAT.ActiveSessions, d.UDP.NAT.CreatedSessions, d.UDP.NAT.CapacityEvictions,
+		d.UDP.NAT.QueueDepth, d.UDP.NAT.QueueBytes, d.UDP.NAT.QueueByteCapacity, d.UDP.NAT.QueueDrops,
 		d.UDP.NAT.SocketReleaseEvents, d.UDP.NAT.SocketReleaseMatched,
 		d.UDP.NAT.PendingReleaseCapacityRejected,
 		d.UDP.NAT.RedirectAdmissionFailures, d.UDP.NAT.UDPTokenAdmissionFailures,
@@ -92,6 +101,18 @@ func (d EBPFDiagnostics) WriteText(w io.Writer) error {
 			"Cgroup UDP recovery: kernel_ringbuf_drops=%d userspace_queue_overflows=%d",
 			d.Recovery.CgroupRingbufDrops, d.Recovery.CgroupQueueOverflows,
 		))
+		if reclaim := d.Recovery.CgroupReclaim; reclaim != nil {
+			lines = append(lines, fmt.Sprintf(
+				"Cgroup UDP maintenance: backend=%s reconcile_interval=%s namespace_checks=%d socket_dumps=%d dump_cookies=%d namespace_time=%s dump_time=%s",
+				reclaim.Backend, time.Duration(reclaim.ReconcileIntervalNS), reclaim.NamespaceChecks,
+				reclaim.SocketDumps, reclaim.DumpCookies, time.Duration(reclaim.NamespaceTimeNS), time.Duration(reclaim.DumpTimeNS),
+			))
+			lines = append(lines, fmt.Sprintf(
+				"Cgroup UDP reclaim: scans=%d scanned_entries=%d candidate_duplicates=%d reclaimed_sockets=%d skipped_scans=%d last_skip_reason=%s failures=%d pressure=%t pressure_activations=%d",
+				reclaim.Scans, reclaim.ScannedEntries, reclaim.CandidateDuplicates, reclaim.ReclaimedSockets,
+				reclaim.SkippedScans, reclaim.LastSkipReason, reclaim.Failures, reclaim.Pressure, reclaim.PressureActivations,
+			))
+		}
 	}
 	lines = append(lines, fmt.Sprintf(
 		"UDP reply sockets: count=%d peak=%d evicted=%d capacity_rejected=%d",

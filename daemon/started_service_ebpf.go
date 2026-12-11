@@ -52,12 +52,18 @@ func marshalEBPFKernelRuntime(source adapter.EBPFKernelRuntimeDiagnostics) *EBPF
 	}
 	for _, item := range source.MapOccupancy.Maps {
 		destinationMap := &EBPFMapDiagnostics{
+			Metadata: &EBPFMapSemantics{
+				Purpose: item.Metadata.Purpose, Lifecycle: item.Metadata.Lifecycle,
+				Observable: item.Metadata.Observable, Observation: item.Metadata.Observation,
+				WarningPercent: item.Metadata.WarningPercent, CriticalPercent: item.Metadata.CriticalPercent,
+			},
 			Id: item.ID, Name: item.Name, Category: item.Category, Type: item.Type,
 			MaxEntries: item.MaxEntries, KeySize: item.KeySize, ValueSize: item.ValueSize,
 			Flags: item.Flags, Entries: item.Entries, Pressure: item.Pressure,
 			Supported: item.Supported, Error: item.Error, OccupancyMode: item.OccupancyMode,
 			EvictionMode: item.EvictionMode, AdmissionCritical: item.AdmissionCritical,
 			AllocationMode: item.AllocationMode, OccupancyReason: item.OccupancyReason,
+			ObservationFallback: item.ObservationFallback,
 		}
 		for _, count := range item.EntryBreakdown {
 			destinationMap.EntryBreakdown = append(destinationMap.EntryBreakdown, &EBPFMapEntryCount{Kind: count.Kind, Entries: count.Entries})
@@ -68,7 +74,33 @@ func marshalEBPFKernelRuntime(source adapter.EBPFKernelRuntimeDiagnostics) *EBPF
 }
 
 func marshalEBPFDiagnostics(source adapter.EBPFRuntimeDiagnostics) *EBPFInboundDiagnostics {
+	var reclaim *EBPFCgroupReclaimDiagnostics
+	if state := source.Recovery.CgroupReclaim; state != nil {
+		reclaim = &EBPFCgroupReclaimDiagnostics{
+			Scans: state.Scans, ScannedEntries: state.ScannedEntries,
+			CandidateDuplicates: state.CandidateDuplicates, ReclaimedSockets: state.ReclaimedSockets,
+			SkippedScans: state.SkippedScans, LastSkipReason: state.LastSkipReason,
+			Failures: state.Failures, Pressure: state.Pressure, PressureActivations: state.PressureActivations,
+			NamespaceChecks: state.NamespaceChecks, SocketDumps: state.SocketDumps,
+			DumpCookies: state.DumpCookies, NamespaceTimeNS: state.NamespaceTimeNS, DumpTimeNS: state.DumpTimeNS,
+			Backend: state.Backend, FallbackReason: state.FallbackReason, ReconcileIntervalNS: state.ReconcileIntervalNS,
+			DestroyEvents: state.DestroyEvents, DestroyReclaimed: state.DestroyReclaimed,
+			DestroyLossIncidents: state.DestroyLossIncidents, DestroyQueueOverflows: state.DestroyQueueOverflows,
+			DestroyReaderFailures: state.DestroyReaderFailures,
+		}
+	}
+	udpReceive := make([]*EBPFUDPReceiveDiagnostics, 0, len(source.UDP.Receive))
+	for _, receive := range source.UDP.Receive {
+		udpReceive = append(udpReceive, &EBPFUDPReceiveDiagnostics{
+			Listener: receive.Listener, GroEnabled: receive.GROEnabled, ReadBuffer: int64(receive.ReadBuffer),
+			BatchSize: int64(receive.BatchSize), MaxBatch: receive.MaxBatch, PartialBatches: receive.PartialBatches,
+			KernelDrops: receive.KernelDrops, ReadBatches: receive.ReadBatches, FullBatches: receive.FullBatches,
+			ReceivedMessages: receive.ReceivedMessages, Datagrams: receive.Datagrams,
+			GroPackets: receive.GROPackets, GroSegments: receive.GROSegments, Truncated: receive.Truncated,
+		})
+	}
 	destination := &EBPFInboundDiagnostics{
+		Selections: marshalEBPFSelections(source.Selections),
 		InstanceID: source.InstanceID,
 		ObservedAt: source.ObservedAt.UnixMilli(),
 		Tag:        source.Tag,
@@ -95,7 +127,7 @@ func marshalEBPFDiagnostics(source adapter.EBPFRuntimeDiagnostics) *EBPFInboundD
 			CookieFallbacks:  source.SelfBypass.CookieFallbacks,
 		},
 		Tc: &EBPFTCStatus{
-			BackendMode: source.TC.BackendMode, ListenerLookupMode: source.TC.ListenerLookupMode,
+			BackendMode: source.TC.BackendMode, ListenerLookupMode: source.TC.ListenerLookupMode, UdpListenerLookupMode: source.TC.UDPListenerLookupMode, UdpListenerLookupFallback: source.TC.UDPListenerLookupFallback,
 			AttachmentMode: source.TC.AttachmentMode, DeliveryInterface: source.TC.DeliveryInterface,
 			DeliveryInterfaceIndex: int32(source.TC.DeliveryInterfaceIndex), NetworkNamespace: source.TC.NetworkNamespace,
 			RoutingMark: source.TC.RoutingMark, RoutingTable: int32(source.TC.RoutingTable),
@@ -128,9 +160,13 @@ func marshalEBPFDiagnostics(source adapter.EBPFRuntimeDiagnostics) *EBPFInboundD
 			RecoveryMode: source.UDP.RecoveryMode, MapPressure: source.UDP.MapPressure,
 			NetworkGeneration: source.UDP.NetworkGeneration, ReleaseObserver: source.UDP.ReleaseObserver,
 			ReleaseFallbackReason: source.UDP.ReleaseFallbackReason, ReleaseProgram: source.UDP.ReleaseProgram,
+			Receive: udpReceive,
 			Nat: &EBPFUDPNATDiagnostics{
 				ActiveSessions: int64(source.UDP.NAT.ActiveSessions), CreatedSessions: source.UDP.NAT.CreatedSessions,
 				CapacityEvictions: source.UDP.NAT.CapacityEvictions, QueueDrops: source.UDP.NAT.QueueDrops,
+				QueueDepth: int64(source.UDP.NAT.QueueDepth), QueueCapacity: int64(source.UDP.NAT.QueueCapacity),
+				QueueBytes: int64(source.UDP.NAT.QueueBytes), QueueByteCapacity: int64(source.UDP.NAT.QueueByteCapacity),
+				WriteCalls: source.UDP.NAT.WriteCalls, WriteBatches: source.UDP.NAT.WriteBatches, WritePackets: source.UDP.NAT.WritePackets,
 				SocketReleaseEvents: source.UDP.NAT.SocketReleaseEvents, SocketReleaseMatched: source.UDP.NAT.SocketReleaseMatched,
 				PendingReleaseCapacityRejected: source.UDP.NAT.PendingReleaseCapacityRejected,
 				RedirectAdmissionFailures:      source.UDP.NAT.RedirectAdmissionFailures,
@@ -148,7 +184,14 @@ func marshalEBPFDiagnostics(source adapter.EBPFRuntimeDiagnostics) *EBPFInboundD
 			},
 		},
 		Recovery: &EBPFRecoveryStatus{
-			LastError: source.Recovery.LastError, CurrentIssue: source.Recovery.CurrentIssue,
+			CgroupReclaim:           reclaim,
+			CgroupRingbufDropsKnown: source.Recovery.CgroupRingbufDropsKnown,
+			CgroupDeadlineOverflows: source.Recovery.CgroupDeadlineOverflows,
+			CgroupReaderFailures:    source.Recovery.CgroupReaderFailures,
+			CgroupSweeps:            source.Recovery.CgroupSweeps,
+			CgroupPartialSweeps:     source.Recovery.CgroupPartialSweeps,
+			CgroupSweepFailures:     source.Recovery.CgroupSweepFailures,
+			LastError:               source.Recovery.LastError, CurrentIssue: source.Recovery.CurrentIssue,
 			LastErrorAt: optionalUnixMillis(source.Recovery.LastErrorAt), LastRecoveryAt: optionalUnixMillis(source.Recovery.LastRecoveryAt),
 			Pending: source.Recovery.Pending, Unrecoverable: source.Recovery.Unrecoverable,
 			NextRetryAt: optionalUnixMillis(source.Recovery.NextRetryAt), CgroupRingbufDrops: source.Recovery.CgroupRingbufDrops,
@@ -165,6 +208,8 @@ func marshalEBPFDiagnostics(source adapter.EBPFRuntimeDiagnostics) *EBPFInboundD
 		WaitingInterfaces: source.WaitingInterfaces,
 		Counters: &EBPFCounters{
 			AssignmentLookupFailures:      source.Counters.AssignmentLookupFailures,
+			AssignmentLookupMissing:       source.Counters.AssignmentLookupMissing,
+			AssignmentLookupStale:         source.Counters.AssignmentLookupStale,
 			TcSocketLookupFailures:        source.Counters.TCSocketLookupFailures,
 			TcSKAssignFailures:            source.Counters.TCSKAssignFailures,
 			TcAssignmentUpdateFailures:    source.Counters.TCAssignmentUpdateFailures,
@@ -197,6 +242,7 @@ func marshalEBPFDiagnostics(source adapter.EBPFRuntimeDiagnostics) *EBPFInboundD
 	}
 	for _, attachment := range source.Attachments {
 		destination.Attachments = append(destination.Attachments, &EBPFAttachmentDiagnostics{
+			Selections:    marshalEBPFSelections(attachment.Selections),
 			InterfaceName: attachment.InterfaceName, InterfaceIndex: int32(attachment.InterfaceIndex),
 			Role: attachment.Role, Framing: attachment.Framing, Mechanism: attachment.Mechanism,
 			IcmpEchoReply: attachment.ICMPEchoReply, Slot: int32(attachment.Slot),
@@ -209,6 +255,23 @@ func marshalEBPFDiagnostics(source adapter.EBPFRuntimeDiagnostics) *EBPFInboundD
 		})
 	}
 	return destination
+}
+
+func marshalEBPFSelections(states map[string]adapter.EBPFBackendSelection) map[string]*EBPFBackendSelection {
+	result := make(map[string]*EBPFBackendSelection, len(states))
+	for name, state := range states {
+		entry := &EBPFBackendSelection{
+			Requested: state.Requested, Probed: state.Probed, Verified: state.Verified,
+			Selected: state.Selected, Stage: state.Stage, FallbackReason: state.FallbackReason,
+		}
+		for _, attempt := range state.FallbackAttempts {
+			entry.FallbackAttempts = append(entry.FallbackAttempts, &EBPFSelfBypassFallbackAttempt{
+				Candidate: attempt.Candidate, Stage: attempt.Stage, Reason: attempt.Reason, Detail: attempt.Detail,
+			})
+		}
+		result[name] = entry
+	}
+	return result
 }
 
 func marshalEBPFBypassRuleSetDiagnostics(source adapter.EBPFBypassRuleSetDiagnostics) *EBPFBypassRuleSetDiagnostics {

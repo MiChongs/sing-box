@@ -76,8 +76,8 @@ github.com/MiChongs/easytier-go v0.0.0-20261028041007-78dad22f2199 h1:LTm3OgH2LG
 github.com/MiChongs/easytier-go v0.0.0-20261028041007-78dad22f2199/go.mod h1:MPFKH5Kj+a68XNS0889cpghOVbp+/xVG7Lo/AgW1WFY=
 github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f h1:OPThfT9BW7WY0y5D+Jf1gg/71+TIuuNOlM4qlf+Zzw8=
 github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f/go.mod h1:hP0oegIQCDy+k9VmhDFeoZPOc36cAhyQj4YDcxjdUJE=
-github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261204173426-79762c53406e h1:pIpo3mbh9wY1rcWFg9wYSsVHK2J7ELgnVqd6Jq9Cp7c=
-github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261204173426-79762c53406e/go.mod h1:0T0iwpc+Y0aH2PsYswFDurdYsE+bRjC95GCIKccf7YA=
+github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261211122813-5b244b423a47 h1:5/KeyShWrUnQFNWsHTPohBKLeID+HEh+dq8rDtDrTTU=
+github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261211122813-5b244b423a47/go.mod h1:KNHprKZJFVZSr8Zz8J3ZQH/+78AhnXWq1zOg0AYW6Jk=
 github.com/MiChongs/sing-quic v0.0.0-20261211120808-c78c5794c157 h1:KC6WX/2ShQd216T7xf9bCxSn7XZdCJDAOcpw/9lr0Sw=
 github.com/MiChongs/sing-quic v0.0.0-20261211120808-c78c5794c157/go.mod h1:foAR0u+G98Ib8GA622VXXOL0e9QeL616DOI2GP+D1mw=
 github.com/MiChongs/utls v0.0.0-20261204161730-77cc72a5b3e6 h1:t5ywvofoEQvrSzTTcFl5xIunWXIlkQOP6TLdHdnPYkc=

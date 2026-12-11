@@ -39,7 +39,7 @@ func (i *Inbound) newTCConnection(
 	assignment, err := backend.LookupAssignment(commonEBPF.ProtocolTCP, source, destination, 0, true)
 	i.requestTCAssignmentMaintenance()
 	if err != nil {
-		i.counters.assignmentLookupFailures.Add(1)
+		i.counters.recordAssignmentLookupFailure(err)
 		i.tcpWarnings.errorContext(i.logger, ctx, "lookup TC eBPF TCP assignment: ", err)
 		_ = conn.Close()
 		return
@@ -67,30 +67,102 @@ func (i *Inbound) newTCPacket(
 	source M.Socksaddr,
 	takeOwnership bool,
 ) bool {
+	return i.newTCPacket0(backend, buffer, oob, source, takeOwnership, true)
+}
+
+func (i *Inbound) newTCPacket0(
+	backend *commonEBPF.TCBackend,
+	buffer *buf.Buffer,
+	oob []byte,
+	source M.Socksaddr,
+	takeOwnership bool,
+	requestMaintenance bool,
+) bool {
+	key, destination, loaded := i.prepareTCPacket(backend, oob, source, requestMaintenance)
+	if !loaded {
+		return false
+	}
+	if takeOwnership {
+		i.udpNat.NewPacketBuffer(key, buffer, source, destination, nil)
+		return true
+	}
+	i.udpNat.NewPacket(key, [][]byte{buffer.Bytes()}, source, destination, nil)
+	return false
+}
+
+func (i *Inbound) prepareTCPacket(
+	backend *commonEBPF.TCBackend,
+	oob []byte,
+	source M.Socksaddr,
+	requestMaintenance bool,
+) (udpSessionKey, M.Socksaddr, bool) {
+	return i.prepareTCPacketWithCache(backend, oob, source, requestMaintenance, nil)
+}
+
+// tcPacketBatchCache is deliberately limited to one recvmmsg batch. The
+// assignment map is still looked up for every datagram; this cache only avoids
+// repeating userspace binding and return-route locks when the kernel reports
+// the same assignment incarnation for adjacent packets. Keeping it batch-local
+// avoids stale tuple reuse and generation/ABA hazards across receive batches.
+type tcPacketBatchCache struct {
+	valid       bool
+	key         udpSessionKey
+	destination netip.AddrPort
+	assignment  commonEBPF.TCAssignment
+}
+
+func (c *tcPacketBatchCache) matches(key udpSessionKey, destination netip.AddrPort, assignment commonEBPF.TCAssignment) bool {
+	if c == nil || !c.valid || c.key != key || c.destination != destination {
+		return false
+	}
+	left, right := c.assignment, assignment
+	left.LastSeenNS, right.LastSeenNS = 0, 0
+	return left == right
+}
+
+func (c *tcPacketBatchCache) remember(key udpSessionKey, destination netip.AddrPort, assignment commonEBPF.TCAssignment) {
+	if c == nil {
+		return
+	}
+	c.valid = true
+	c.key = key
+	c.destination = destination
+	c.assignment = assignment
+}
+
+func (i *Inbound) prepareTCPacketWithCache(
+	backend *commonEBPF.TCBackend,
+	oob []byte,
+	source M.Socksaddr,
+	requestMaintenance bool,
+	cache *tcPacketBatchCache,
+) (udpSessionKey, M.Socksaddr, bool) {
 	_, destination, _, err := packetDestinationsFromOOB(oob)
 	if err != nil {
 		i.udpWarnings.packetInfo.warn(i.logger, "read TC eBPF UDP destination: ", err)
-		return false
+		return udpSessionKey{}, M.Socksaddr{}, false
 	}
 	if !destination.IsValid() {
 		i.udpWarnings.packetInfo.warn(i.logger, "TC eBPF UDP original destination is missing")
-		return false
+		return udpSessionKey{}, M.Socksaddr{}, false
 	}
 	client := source.AddrPort()
 	flow := tcUDPFlowKey{client: client, destination: destination}
 	now := int64(time.Since(tcAssignmentClockBase))
 	if key, loaded := i.udpClientTable.cachedTCFlow(flow, now); loaded {
-		return i.deliverTCPacket(key, buffer, source, destination, takeOwnership)
+		return key, M.SocksaddrFromNetIP(destination), true
 	}
 	// The receiving ifindex belongs to the isolated namespace, not the
 	// original host interface. Original interface metadata is in the value.
 	assignmentKeyInterfaceIndex := uint32(0)
 	assignment, err := backend.LookupAssignment(commonEBPF.ProtocolUDP, client, destination, assignmentKeyInterfaceIndex, false)
-	i.requestTCAssignmentMaintenance()
+	if requestMaintenance {
+		i.requestTCAssignmentMaintenance()
+	}
 	if err != nil {
-		i.counters.assignmentLookupFailures.Add(1)
+		i.counters.recordAssignmentLookupFailure(err)
 		i.udpWarnings.originalDestination.warn(i.logger, "lookup TC eBPF UDP assignment: ", err)
-		return false
+		return udpSessionKey{}, M.Socksaddr{}, false
 	}
 	var sourceMAC net.HardwareAddr
 	if assignment.Path == commonEBPF.TCPathShared && assignment.SourceMACValid != 0 {
@@ -106,32 +178,21 @@ func (i *Inbound) newTCPacket(
 		SocketCookie:   assignment.SocketCookie,
 		InterfaceIndex: assignment.InterfaceIndex,
 	}
+	if cache.matches(key, destination, assignment) && i.udpClientTable.hasDirectAssignmentBinding(key, destination, assignment) {
+		return key, M.SocksaddrFromNetIP(destination), true
+	}
 	i.udpClientTable.setDirectAssignmentBinding(key, destination, sourceMAC, assignmentKeyInterfaceIndex, assignment)
 	state, loaded := i.udpClientTable.load(key)
 	if !loaded {
-		return false
+		return udpSessionKey{}, M.Socksaddr{}, false
 	}
 	if err = state.retainTCReturn(backend, client, destination); err != nil {
 		i.udpWarnings.originalDestination.warn(i.logger, "retain TC eBPF UDP return route: ", err)
-		return false
+		return udpSessionKey{}, M.Socksaddr{}, false
 	}
 	i.udpClientTable.setTCFlow(flow, key, now)
-	return i.deliverTCPacket(key, buffer, source, destination, takeOwnership)
-}
-
-func (i *Inbound) deliverTCPacket(
-	key udpSessionKey,
-	buffer *buf.Buffer,
-	source M.Socksaddr,
-	destination netip.AddrPort,
-	takeOwnership bool,
-) bool {
-	if takeOwnership {
-		i.udpNat.NewPacketBuffer(key, buffer, source, M.SocksaddrFromNetIP(destination), nil)
-		return true
-	}
-	i.udpNat.NewPacket(key, [][]byte{buffer.Bytes()}, source, M.SocksaddrFromNetIP(destination), nil)
-	return false
+	cache.remember(key, destination, assignment)
+	return key, M.SocksaddrFromNetIP(destination), true
 }
 
 func (i *Inbound) lookupProcessInfo(socketCookie uint64) *adapter.ConnectionOwner {
@@ -415,13 +476,13 @@ func (i *Inbound) newTCUDPReplySocket(source netip.AddrPort) (*net.UDPConn, func
 			_ = packetConnection.Close()
 			return nil, nil, rawErr
 		}
-		cookie, active, registerErr := selfBypass.RegisterEBPFSocket(rawConn)
+		registration, registerErr := selfBypass.RegisterSocket(rawConn)
 		if registerErr != nil {
 			_ = packetConnection.Close()
 			return nil, nil, E.Cause(registerErr, "register TC eBPF UDP reply socket")
 		}
-		if active {
-			cleanup = func() { _ = selfBypass.UnregisterEBPFSocket(cookie) }
+		if registration.Active() {
+			cleanup = func() { _ = selfBypass.UnregisterCookie(registration.Cookie) }
 		}
 	}
 	return udpConnection, cleanup, nil

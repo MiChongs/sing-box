@@ -7,6 +7,7 @@ on:
       - '.github/workflows/ebpf-verifier.yml'
       - 'adapter/ebpf.go'
       - 'box.go'
+      - 'box_ebpf_*.go'
       - 'cmd/sing-box/cmd_api_ebpf.go'
       - 'cmd/sing-box/cmd_tools_ebpf.go'
       - 'constant/proxy.go'
@@ -22,9 +23,12 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'include/ebpf*.go'
+      - 'internal/ebpfcleanup/**'
+      - 'internal/ebpfguard/**'
       - 'protocol/ebpf/**'
       - 'protocol/tailscale/system_binding.go'
       - 'route/network*.go'
+      - '!**.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -51,7 +55,7 @@ jobs:
       - name: Test sing-box integration
         run: |
           go test -tags with_ebpf \
-            ./adapter ./common/dialer ./common/listener ./common/udpio ./protocol/ebpf ./internal/ebpfguard ./daemon ./cmd/sing-box .
+            ./adapter ./common/dialer ./common/listener ./common/udpio ./internal/ebpfcleanup ./internal/ebpfguard ./protocol/ebpf ./daemon ./cmd/sing-box .
           go test -run '^$' -tags with_ebpf,with_gvisor ./protocol/tailscale
 
       # sing-ebpf carries the generated objects, verifier checks, map layout

@@ -70,6 +70,13 @@ func addUDPNATDiagnostics(d *UDPNATDiagnostics, other UDPNATDiagnostics) {
 	d.CreatedSessions += other.CreatedSessions
 	d.CapacityEvictions += other.CapacityEvictions
 	d.QueueDrops += other.QueueDrops
+	d.QueueDepth += other.QueueDepth
+	d.QueueCapacity += other.QueueCapacity
+	d.QueueBytes += other.QueueBytes
+	d.QueueByteCapacity += other.QueueByteCapacity
+	d.WriteCalls += other.WriteCalls
+	d.WriteBatches += other.WriteBatches
+	d.WritePackets += other.WritePackets
 	d.SendBusyDrops += other.SendBusyDrops
 	d.SendTooLargeDrops += other.SendTooLargeDrops
 	d.SocketReleaseEvents += other.SocketReleaseEvents
