@@ -33,8 +33,10 @@ func TestMain(m *testing.M) {
 			_, err = fmt.Fprintln(file, line)
 			return err
 		}
-		reclaimCgroup = func(path string) error { return record("cgroup " + path) }
-		reclaimTCFilters = func() error { return record("tc") }
+		for index := range providers {
+			name := providers[index].name
+			providers[index].reclaim = func(argument string) error { return record(name + " " + argument) }
+		}
 		Main()
 		return
 	}
@@ -53,6 +55,15 @@ func runTestHost(role string) {
 			os.Exit(1)
 		}
 		if err := WatchCgroup(""); err != nil {
+			fmt.Println("error:", err)
+			os.Exit(1)
+		}
+		// Registered out of order: the guardian runs providers in its own.
+		if err := WatchRoutes(); err != nil {
+			fmt.Println("error:", err)
+			os.Exit(1)
+		}
+		if err := WatchTC(); err != nil {
 			fmt.Println("error:", err)
 			os.Exit(1)
 		}
@@ -96,13 +107,13 @@ func startTestHost(t *testing.T, role string) (*exec.Cmd, string) {
 
 func waitReclaimed(t *testing.T, output string) []string {
 	t.Helper()
-	want := []string{"cgroup /sys/fs/cgroup/test", "cgroup ", "tc"}
+	want := []string{"cgroup /sys/fs/cgroup/test", "cgroup ", "tc ", "routes "}
 	deadline := time.Now().Add(15 * time.Second)
 	var lines []string
 	for time.Now().Before(deadline) {
 		content, _ := os.ReadFile(output)
 		lines = strings.Split(strings.TrimRight(string(content), "\n"), "\n")
-		if len(lines) >= len(want) && slices.Equal(lines[:len(want)], want) {
+		if slices.Equal(lines, want) {
 			return lines
 		}
 		time.Sleep(50 * time.Millisecond)

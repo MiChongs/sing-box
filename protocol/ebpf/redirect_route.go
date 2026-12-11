@@ -6,6 +6,7 @@ import (
 	"net/netip"
 
 	commonEBPF "github.com/MiChongs/sing-ebpf"
+	"github.com/sagernet/sing-box/internal/ebpfguard"
 	E "github.com/sagernet/sing/common/exceptions"
 
 	"golang.org/x/sys/unix"
@@ -44,6 +45,7 @@ func (i *Inbound) setupLocalRoutes() error {
 	if i.cgroupIPv6Enabled() || i.sharedRewriteIPv6Enabled() {
 		prefixes = append(prefixes, i.redirectIPv6Prefix)
 	}
+	i.guardKernelState(ebpfguard.WatchRoutes())
 	routes, err := commonEBPF.NewLocalRouteSet(prefixes)
 	if err != nil {
 		return err

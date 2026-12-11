@@ -8,3 +8,5 @@ func Main() {}
 func WatchCgroup(string) error { return nil }
 
 func WatchTC() error { return nil }
+
+func WatchRoutes() error { return nil }
