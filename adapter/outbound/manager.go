@@ -12,6 +12,7 @@ import (
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
+	"github.com/sagernet/sing/service"
 )
 
 var (
@@ -21,6 +22,8 @@ var (
 )
 
 type Manager struct {
+	// referenceTracker is taken from the context of the first Create.
+	referenceTracker    adapter.DomainResolverReferenceTracker
 	registry            adapter.OutboundRegistry
 	endpoint            adapter.EndpointManager
 	defaultTag          string
@@ -194,7 +197,14 @@ func (m *Manager) Create(ctx context.Context, router adapter.Router, logger log.
 	if m.outboundByTag[tag] == outbound {
 		m.outboundOptionByTag[tag] = option.Outbound{Type: inboundType, Tag: tag, Options: options}
 	}
+	if m.referenceTracker == nil {
+		m.referenceTracker = service.FromContext[adapter.DomainResolverReferenceTracker](ctx)
+	}
+	referenceTracker := m.referenceTracker
 	m.access.Unlock()
+	if referenceTracker != nil {
+		referenceTracker.UpdateDomainResolvers(tag, false, options)
+	}
 	return nil
 }
 
@@ -303,6 +313,10 @@ func (m *Manager) Remove(tag string) error {
 		}
 	}
 	scope := m.scope
+	referenceTracker := m.referenceTracker
 	m.access.Unlock()
+	if referenceTracker != nil {
+		referenceTracker.RemoveDomainResolvers(tag, false)
+	}
 	return adapter.CloseRuntimeComponent(scope, outbound)
 }

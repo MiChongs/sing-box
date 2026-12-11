@@ -19,7 +19,10 @@ import (
 	"github.com/sagernet/sing/service/pause"
 )
 
-var _ adapter.LifecycleService = (*ReferenceManager)(nil)
+var (
+	_ adapter.LifecycleService               = (*ReferenceManager)(nil)
+	_ adapter.DomainResolverReferenceTracker = (*ReferenceManager)(nil)
+)
 
 type domainResolverKey struct {
 	tag      string
@@ -129,6 +132,28 @@ func appendDomainResolver(transports []string, rawOptions any) []string {
 
 func (m *ReferenceManager) Name() string {
 	return "reference manager"
+}
+
+func (m *ReferenceManager) UpdateDomainResolvers(tag string, isEndpoint bool, options any) {
+	m.setDomainResolvers(domainResolverKey{tag: tag, endpoint: isEndpoint}, appendDomainResolver(nil, options))
+}
+
+func (m *ReferenceManager) RemoveDomainResolvers(tag string, isEndpoint bool) {
+	m.setDomainResolvers(domainResolverKey{tag: tag, endpoint: isEndpoint}, nil)
+}
+
+func (m *ReferenceManager) setDomainResolvers(key domainResolverKey, resolvers []string) {
+	m.domainResolversAccess.Lock()
+	if len(resolvers) > 0 {
+		m.domainResolvers[key] = resolvers
+	} else {
+		delete(m.domainResolvers, key)
+	}
+	subscriber := m.subscriber
+	m.domainResolversAccess.Unlock()
+	if subscriber != nil {
+		subscriber.Emit(struct{}{})
+	}
 }
 
 func (m *ReferenceManager) Start(stage adapter.StartStage, scope *adapter.Scope) error {

@@ -297,6 +297,7 @@ func New(options Options) (instance *Box, err error) {
 	}
 	referenceManager := route.NewReferenceManager(ctx, logFactory.NewLogger("reference"), options.Options)
 	internalServices = append(internalServices, referenceManager)
+	service.MustRegister[adapter.DomainResolverReferenceTracker](ctx, referenceManager)
 	ntpOptions := common.PtrValueOrDefault(options.NTP)
 	var timeService *tls.TimeServiceWrapper
 	if ntpOptions.Enabled {
@@ -706,6 +707,15 @@ func (s *Box) preStart() error {
 		boxComponent{"connection", s.connection},
 		boxComponent{s.httpClientService.Name(), s.httpClientService},
 		boxComponent{"provider", s.provider},
+	)
+	if err != nil {
+		return err
+	}
+	err = s.router.ValidateDeferredRuleActions()
+	if err != nil {
+		return E.Cause(err, "initialize router")
+	}
+	err = s.startComponents(adapter.StartStateStart,
 		boxComponent{"router", s.router},
 		boxComponent{"dns-router", s.dnsRouter},
 	)

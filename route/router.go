@@ -5,6 +5,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -35,6 +36,7 @@ type Router struct {
 	logger                        log.ContextLogger
 	inbound                       adapter.InboundManager
 	outbound                      adapter.OutboundManager
+	provider                      adapter.ProviderManager
 	dns                           adapter.DNSRouter
 	dnsTransport                  adapter.DNSTransportManager
 	connection                    adapter.ConnectionManager
@@ -78,6 +80,7 @@ func NewRouter(ctx context.Context, logFactory log.Factory, options option.Route
 		logger:                 logFactory.NewLogger("router"),
 		inbound:                service.FromContext[adapter.InboundManager](ctx),
 		outbound:               service.FromContext[adapter.OutboundManager](ctx),
+		provider:               service.FromContext[adapter.ProviderManager](ctx),
 		dns:                    service.FromContext[adapter.DNSRouter](ctx),
 		dnsTransport:           service.FromContext[adapter.DNSTransportManager](ctx),
 		connection:             service.FromContext[adapter.ConnectionManager](ctx),
@@ -134,7 +137,20 @@ func (r *Router) Initialize(rules []option.Rule, ruleSets []option.RuleSet) erro
 	return nil
 }
 
+// ValidateRuleActions checks the outbounds and DNS servers rule actions name
+// when the router is created. Members of local and remote providers only exist
+// once the providers have loaded, so ValidateDeferredRuleActions checks them.
 func (r *Router) ValidateRuleActions() error {
+	return r.validateRuleActions(true)
+}
+
+// ValidateDeferredRuleActions checks rule actions again after the providers
+// have started.
+func (r *Router) ValidateDeferredRuleActions() error {
+	return r.validateRuleActions(false)
+}
+
+func (r *Router) validateRuleActions(deferProviderMembers bool) error {
 	for i, rule := range r.rules {
 		var outboundTag, serverTag string
 		switch action := rule.Action().(type) {
@@ -146,7 +162,7 @@ func (r *Router) ValidateRuleActions() error {
 			serverTag = action.Server
 		}
 		if outboundTag != "" {
-			if _, loaded := r.outbound.Outbound(outboundTag); !loaded {
+			if _, loaded := r.outbound.Outbound(outboundTag); !loaded && !(deferProviderMembers && r.isLoadedProviderMember(outboundTag)) {
 				return E.New("rule[", i, "]: outbound not found: ", outboundTag)
 			}
 		}
@@ -157,6 +173,23 @@ func (r *Router) ValidateRuleActions() error {
 		}
 	}
 	return nil
+}
+
+// isLoadedProviderMember reports whether tag names a member of a local or
+// remote provider, which loads its members when it starts.
+func (r *Router) isLoadedProviderMember(tag string) bool {
+	if r.provider == nil {
+		return false
+	}
+	for _, provider := range r.provider.Providers() {
+		switch provider.Type() {
+		case C.ProviderTypeLocal, C.ProviderTypeRemote:
+			if member, found := strings.CutPrefix(tag, provider.Tag()+"/"); found && member != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (r *Router) Start(stage adapter.StartStage, scope *adapter.Scope) error {

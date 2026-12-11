@@ -48,3 +48,11 @@ type SubscriptionInfo struct {
 }
 
 type ProviderUpdateCallback = func(tag string) error
+
+// DomainResolverReferenceTracker keeps the DNS servers that outbounds and
+// endpoints name as domain resolvers referenced while providers add, replace
+// or remove their members at runtime.
+type DomainResolverReferenceTracker interface {
+	UpdateDomainResolvers(tag string, isEndpoint bool, options any)
+	RemoveDomainResolvers(tag string, isEndpoint bool)
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
+	"github.com/sagernet/sing/service"
 )
 
 var (
@@ -17,11 +18,13 @@ var (
 )
 
 type Manager struct {
-	registry      adapter.EndpointRegistry
-	access        sync.Mutex
-	scope         *adapter.Scope
-	endpoints     []adapter.Endpoint
-	endpointByTag map[string]adapter.Endpoint
+	// referenceTracker is taken from the context of the first Create.
+	referenceTracker adapter.DomainResolverReferenceTracker
+	registry         adapter.EndpointRegistry
+	access           sync.Mutex
+	scope            *adapter.Scope
+	endpoints        []adapter.Endpoint
+	endpointByTag    map[string]adapter.Endpoint
 	// runtime holds endpoints created after the manager started (outbound
 	// providers); they are started through every stage on creation.
 	runtime map[adapter.Endpoint]struct{}
@@ -108,7 +111,14 @@ func (m *Manager) Create(ctx context.Context, router adapter.Router, logger log.
 	if scope != nil {
 		m.runtime[endpoint] = struct{}{}
 	}
+	if m.referenceTracker == nil {
+		m.referenceTracker = service.FromContext[adapter.DomainResolverReferenceTracker](ctx)
+	}
+	referenceTracker := m.referenceTracker
 	m.access.Unlock()
+	if referenceTracker != nil {
+		referenceTracker.UpdateDomainResolvers(tag, true, options)
+	}
 	if replaced != nil {
 		return adapter.CloseRuntimeComponent(scope, replaced)
 	}
@@ -129,6 +139,10 @@ func (m *Manager) Remove(tag string) error {
 		return it != endpoint
 	})
 	scope := m.scope
+	referenceTracker := m.referenceTracker
 	m.access.Unlock()
+	if referenceTracker != nil {
+		referenceTracker.RemoveDomainResolvers(tag, true)
+	}
 	return adapter.CloseRuntimeComponent(scope, endpoint)
 }
