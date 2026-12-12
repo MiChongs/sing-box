@@ -29,6 +29,7 @@ const (
 	DNSTypeMDNS        = "mdns"
 	DNSTypeTailscale   = "tailscale"
 	DNSTypeEasyTier    = "easytier"
+	DNSTypeIKEv2       = "ikev2"
 	DNSTypeOpenConnect = "openconnect"
 	DNSTypeOpenVPN     = "openvpn"
 	DNSTypeGroup       = "group"

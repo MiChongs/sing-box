@@ -545,6 +545,7 @@ Available values: `wifi`, `cellular`, `ethernet` and `other`.
 | `tailscale`   | 匹配 MagicDNS 主机和 DNS 路由后缀                                    |
 | `easytier`    | 匹配 Magic DNS 区域；启用 `accept_search_domain` 时还匹配已存在节点的单标签名称 |
 | `openconnect` | 匹配 VPN 服务器推送的分流 DNS 和搜索域                                  |
+| `ikev2`       | 匹配 VPN 服务器推送的分流 DNS 域名                                      |
 | `resolved`    | 匹配 systemd-resolved 链路中的分流域名和搜索域                            |
 
 #### dns_server_address
@@ -561,6 +562,7 @@ Available values: `wifi`, `cellular`, `ethernet` and `other`.
 | `tailscale`   | 匹配 tailnet 的 DNS 解析器              |
 | `openvpn`     | 匹配 VPN 服务器推送的 DNS 服务器             |
 | `openconnect` | 匹配 VPN 服务器推送的 DNS 服务器             |
+| `ikev2`       | 匹配 VPN 服务器推送的 DNS 服务器             |
 
 #### dns_search_domain
 
@@ -577,6 +579,7 @@ Available values: `wifi`, `cellular`, `ethernet` and `other`.
 | `easytier`    | 匹配各网络的 Magic DNS 区域                  |
 | `openvpn`     | 匹配 VPN 服务器推送的搜索域              |
 | `openconnect` | 匹配 VPN 服务器推送的搜索域              |
+| `ikev2`       | 匹配 VPN 服务器推送的分流 DNS 域名          |
 
 #### wifi_ssid
 

@@ -1,1 +1,1 @@
-with_quic,with_wireguard,with_utls,with_clash_api,with_tailscale,with_naive_outbound,with_xhttp,badlinkname,tfogo_checklinkname0
+with_quic,with_wireguard,with_utls,with_clash_api,with_tailscale,with_naive_outbound,with_xhttp,with_ikev2,badlinkname,tfogo_checklinkname0

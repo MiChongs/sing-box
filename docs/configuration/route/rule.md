@@ -487,6 +487,8 @@ Match specified outbounds' preferred routes.
 | `tailscale` | Match MagicDNS domains and peers' allowed IPs      |
 | `wireguard` | Match peers's allowed IPs                          |
 | `easytier`  | Match virtual subnets, peer addresses and networks advertised by peers, and Magic DNS domains with an [EasyTier DNS server](/configuration/dns/server/easytier/) |
+| `ikev2-client` | Match negotiated routes and split DNS domains |
+| `ikev2-server` | Match addresses assigned to clients |
 | `bridge`    | Match all addresses except local addresses of the machine, only in [pre-match](/configuration/shared/pre-match/) |
 
 #### dns_server_address
@@ -503,6 +505,7 @@ Match specified DNS servers' server addresses.
 | `tailscale`   | Match DNS resolvers of the tailnet            |
 | `openvpn`     | Match DNS servers pushed by the VPN server    |
 | `openconnect` | Match DNS servers pushed by the VPN server    |
+| `ikev2`       | Match DNS servers pushed by the VPN server    |
 
 #### dns_search_domain
 
@@ -519,6 +522,7 @@ Match specified DNS servers' search domains.
 | `easytier`    | Match Magic DNS zones of the networks            |
 | `openvpn`     | Match search domains pushed by the VPN server    |
 | `openconnect` | Match search domains pushed by the VPN server    |
+| `ikev2`       | Match split DNS domains pushed by the VPN server |
 
 #### source_mac_address
 

@@ -20,6 +20,7 @@ import (
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/protocol/socks"
+	"github.com/sagernet/sing/service"
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
@@ -51,10 +52,12 @@ func startInstanceWithContext(t *testing.T, parent context.Context, options opti
 			}
 		}
 	}
-	ctx, cancel := context.WithCancel(parent)
 	var instance *box.Box
+	var cancel context.CancelFunc
 	var err error
 	for retry := 0; retry < 3; retry++ {
+		var ctx context.Context
+		ctx, cancel = context.WithCancel(service.ExtendContext(parent))
 		instance, err = box.New(box.Options{
 			Context: ctx,
 			Options: options,
@@ -62,6 +65,7 @@ func startInstanceWithContext(t *testing.T, parent context.Context, options opti
 		require.NoError(t, err)
 		err = instance.Start()
 		if err != nil {
+			cancel()
 			time.Sleep(time.Second)
 			continue
 		}

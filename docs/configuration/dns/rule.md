@@ -551,6 +551,7 @@ Match specified DNS servers' preferred domains.
 | `tailscale`   | Match MagicDNS hosts and DNS route suffixes                                  |
 | `easytier`    | Match Magic DNS zones, and with `accept_search_domain`, single-label names of existing nodes |
 | `openconnect` | Match split DNS and search domains pushed by the VPN server                  |
+| `ikev2`       | Match split DNS domains pushed by the VPN server                             |
 | `resolved`    | Match split DNS and search domains from systemd-resolved links               |
 
 #### dns_server_address
@@ -567,6 +568,7 @@ Match specified DNS servers' server addresses.
 | `tailscale`   | Match DNS resolvers of the tailnet            |
 | `openvpn`     | Match DNS servers pushed by the VPN server    |
 | `openconnect` | Match DNS servers pushed by the VPN server    |
+| `ikev2`       | Match DNS servers pushed by the VPN server    |
 
 #### dns_search_domain
 
@@ -583,6 +585,7 @@ Match specified DNS servers' search domains.
 | `easytier`    | Match Magic DNS zones of the networks            |
 | `openvpn`     | Match search domains pushed by the VPN server    |
 | `openconnect` | Match search domains pushed by the VPN server    |
+| `ikev2`       | Match split DNS domains pushed by the VPN server |
 
 #### wifi_ssid
 
