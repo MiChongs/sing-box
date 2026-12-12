@@ -34,7 +34,7 @@ import (
 
 var (
 	_ adapter.OutboundWithPreferredRoutes = (*ClientEndpoint)(nil)
-	_ adapter.FlowOutbound                = (*ClientEndpoint)(nil)
+	_ adapter.FlowOutboundDomainResolver  = (*ClientEndpoint)(nil)
 	_ adapter.InterfaceUpdateListener     = (*ClientEndpoint)(nil)
 	_ adapter.OnDemandEndpoint            = (*ClientEndpoint)(nil)
 	_ dialer.PacketDialerWithDestination  = (*ClientEndpoint)(nil)
@@ -58,6 +58,9 @@ type ClientEndpoint struct {
 	dnsTransport        *DNSTransport
 	deviceStarted       bool
 	deviceConfiguration device.Configuration
+
+	innerDNSQueryOptions adapter.DNSQueryOptions
+	tcpConcurrent        dialer.TCPConcurrentPolicy
 }
 
 type clientState struct {
@@ -69,6 +72,10 @@ type clientState struct {
 }
 
 func NewClientEndpoint(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.IKEv2ClientEndpointOptions) (adapter.Endpoint, error) {
+	innerDNSQueryOptions, err := dialer.NewInnerDNSQueryOptions(ctx, options.InnerDomainResolver)
+	if err != nil {
+		return nil, E.Cause(err, "inner domain resolver")
+	}
 	loopContext, cancelLoop := context.WithCancel(ctx)
 	clientEndpoint := &ClientEndpoint{
 		endpointBase: endpointBase{
@@ -85,6 +92,8 @@ func NewClientEndpoint(ctx context.Context, router adapter.Router, logger log.Co
 		server:      options.Server,
 		onDemand:    options.OnDemand,
 	}
+	clientEndpoint.innerDNSQueryOptions = innerDNSQueryOptions
+	clientEndpoint.tcpConcurrent = dialer.NewTCPConcurrentPolicy(ctx, options.TCPConcurrent)
 	clientEndpoint.state.Store(new(clientState))
 	success := false
 	defer func() {
@@ -426,6 +435,10 @@ func (c *ClientEndpoint) PreMatchFlow(network string, destination netip.Addr) ad
 	return adapter.PreMatchFlow
 }
 
+func (c *ClientEndpoint) FlowDomainResolveOptions() adapter.DNSQueryOptions {
+	return c.innerDNSQueryOptions
+}
+
 func (c *ClientEndpoint) PortAddresses() (netip.Addr, netip.Addr) {
 	return c.device.PortAddresses()
 }
@@ -509,16 +522,32 @@ func (c *ClientEndpoint) DialContext(ctx context.Context, network string, destin
 		return nil, readyErr
 	}
 	if destination.IsDomain() {
-		destinationAddresses, err := c.dnsRouter.Lookup(ctx, destination.Fqdn, adapter.DNSQueryOptions{})
+		destinationAddresses, err := c.dnsRouter.Lookup(ctx, destination.Fqdn, c.innerDNSQueryOptions)
 		if err != nil {
 			return nil, err
 		}
-		return N.DialSerial(ctx, c.device, network, destination, destinationAddresses)
+		return dialer.DialSerialConcurrent(ctx, c.tcpConcurrent, c.device, network, destination, destinationAddresses)
 	}
 	if !destination.Addr.IsValid() {
 		return nil, E.New("invalid destination: ", destination)
 	}
 	return c.device.DialContext(ctx, network, destination)
+}
+
+// DialParallel dials route-resolved addresses through the tunnel and races
+// them with dns.tcp_concurrent.
+func (c *ClientEndpoint) DialParallel(ctx context.Context, network string, destination M.Socksaddr, destinationAddresses []netip.Addr) (net.Conn, error) {
+	switch N.NetworkName(network) {
+	case N.NetworkTCP:
+		c.logger.InfoContext(ctx, "outbound connection to ", destination)
+	case N.NetworkUDP:
+		c.logger.InfoContext(ctx, "outbound packet connection to ", destination)
+	}
+	readyErr := c.waitReady(ctx)
+	if readyErr != nil {
+		return nil, readyErr
+	}
+	return dialer.DialSerialConcurrent(ctx, c.tcpConcurrent, c.device, network, destination, destinationAddresses)
 }
 
 func (c *ClientEndpoint) ListenPacketWithDestination(ctx context.Context, destination M.Socksaddr) (net.PacketConn, netip.Addr, error) {
@@ -528,7 +557,7 @@ func (c *ClientEndpoint) ListenPacketWithDestination(ctx context.Context, destin
 		return nil, netip.Addr{}, readyErr
 	}
 	if destination.IsDomain() {
-		destinationAddresses, err := c.dnsRouter.Lookup(ctx, destination.Fqdn, adapter.DNSQueryOptions{})
+		destinationAddresses, err := c.dnsRouter.Lookup(ctx, destination.Fqdn, c.innerDNSQueryOptions)
 		if err != nil {
 			return nil, netip.Addr{}, err
 		}
