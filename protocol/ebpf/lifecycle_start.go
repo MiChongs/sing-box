@@ -320,7 +320,7 @@ func (i *Inbound) startTCDataPlane(
 	var err error
 	var backend *commonEBPF.TCBackend
 	if localEnabled || sharedEnabled {
-		i.guardKernelState(ebpfguard.WatchTC())
+		i.guardKernelState(ebpfguard.ReconcileTC())
 		backend, err = commonEBPF.PrepareTC(backendConfig)
 	}
 	if err != nil && i.processTracker != nil {

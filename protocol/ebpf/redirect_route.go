@@ -45,7 +45,7 @@ func (i *Inbound) setupLocalRoutes() error {
 	if i.cgroupIPv6Enabled() || i.sharedRewriteIPv6Enabled() {
 		prefixes = append(prefixes, i.redirectIPv6Prefix)
 	}
-	i.guardKernelState(ebpfguard.WatchRoutes())
+	i.guardKernelState(ebpfguard.ReconcileRoutes())
 	routes, err := commonEBPF.NewLocalRouteSet(prefixes)
 	if err != nil {
 		return err

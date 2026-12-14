@@ -11,11 +11,13 @@ import (
 	E "github.com/sagernet/sing/common/exceptions"
 )
 
-// guardKernelState reports a guardian that could not be started. The inbound
-// still runs: the next start reclaims what an abnormal exit leaves behind.
+// guardKernelState reports state that an earlier sing-box left behind and that
+// could not be reclaimed before this inbound creates its own. The inbound still
+// runs: each sing-ebpf backend reclaims its own resource when it starts, and
+// the next start, or `sing-box tools ebpf reclaim`, tries the rest again.
 func (i *Inbound) guardKernelState(err error) {
 	if err != nil {
-		i.logger.Warn("eBPF state will not be reclaimed until the next start if sing-box exits abnormally: ", err)
+		i.logger.Warn("eBPF state left by an earlier sing-box could not be reclaimed: ", err)
 	}
 }
 
@@ -23,7 +25,7 @@ func (i *Inbound) prepareCgroupBackend() error {
 	if err := i.reclaimCgroupBackend(); err != nil {
 		return err
 	}
-	i.guardKernelState(ebpfguard.WatchCgroup(i.dataPlanes.cgroupPath))
+	i.guardKernelState(ebpfguard.ReconcileCgroup(i.dataPlanes.cgroupPath))
 	mapCapacity := commonEBPF.DefaultCgroupMapCapacity()
 	if runtime.GOOS == "android" {
 		mapCapacity = commonEBPF.CompactCgroupMapCapacity()
