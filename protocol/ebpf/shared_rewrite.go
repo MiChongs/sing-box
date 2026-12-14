@@ -89,7 +89,7 @@ func (s *sharedRewrite) Start(interfaceNames []string, hostAddresses []netip.Add
 	if err := s.startListeners(); err != nil {
 		return E.Errors(err, s.closeListeners())
 	}
-	s.inbound.guardKernelState(ebpfguard.WatchTC())
+	s.inbound.guardKernelState(ebpfguard.ReconcileTC())
 	dataPlane := newSharedKernelRuntime(s.kernelRuntimeHooks(), s.tcPriority)
 	s.setDataPlane(dataPlane)
 	if err := dataPlane.Reconcile(interfaceNames, hostAddresses); err != nil {

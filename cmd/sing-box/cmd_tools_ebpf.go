@@ -28,7 +28,7 @@ var (
 
 var commandEBPF = &cobra.Command{
 	Use:   "ebpf",
-	Short: "eBPF diagnostics",
+	Short: "eBPF diagnostics and maintenance",
 }
 
 var commandEBPFStatus = &cobra.Command{

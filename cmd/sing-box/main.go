@@ -8,8 +8,9 @@ import (
 )
 
 func main() {
-	// Runs the eBPF guardian and exits when this process was started as one.
-	ebpfguard.Main()
+	// Lets eBPF inbounds reclaim what earlier sing-box processes left in the
+	// kernel before they create their own state. Library builds do not opt in.
+	ebpfguard.Enable()
 	if err := mainCommand.Execute(); err != nil {
 		log.Fatal(err)
 	}
