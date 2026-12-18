@@ -30,17 +30,24 @@ const DefaultUpdateInterval = 24 * time.Hour
 
 // Default relative filenames used when saving under filemanager base path.
 const (
-	DefaultGeoIPFilename   = "geoip.dat"
-	DefaultGeoSiteFilename = "geosite.dat"
+	DefaultGeoIPFilename   = "geoip.db"
+	DefaultGeoSiteFilename = "geosite.db"
 	DefaultMMDBFilename    = "country.mmdb"
 	DefaultASNFilename     = "GeoLite2-ASN.mmdb"
+
+	// Filenames used by the deprecated `url` form, kept so existing
+	// downloads stay in place.
+	legacyGeoIPFilename   = "geoip.dat"
+	legacyGeoSiteFilename = "geosite.dat"
 )
 
 // Download sources of the built-in default databases; variables so tests
 // can point them at a local server.
 var (
-	defaultASNURL  = "https://github.com/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-ASN.mmdb"
-	defaultMMDBURL = "https://github.com/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-Country.mmdb"
+	defaultGeoIPURL   = "https://github.com/SagerNet/sing-geoip/releases/latest/download/geoip.db"
+	defaultGeoSiteURL = "https://github.com/SagerNet/sing-geosite/releases/latest/download/geosite.db"
+	defaultASNURL     = "https://github.com/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-ASN.mmdb"
+	defaultMMDBURL    = "https://github.com/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-Country.mmdb"
 )
 
 // asset is one file GeoX keeps on disk.
@@ -58,16 +65,16 @@ type Service struct {
 	logger  logger.ContextLogger
 	options option.GeoXOptions
 
-	// Resolved absolute paths. Populated from URL set at construction time;
-	// empty string means "this asset is not configured".
+	// Resolved assets, populated at construction time; an empty path means
+	// "this asset is not configured".
 	geoipPath   string
 	geositePath string
 	mmdbPath    string
-	// asnPaths holds one absolute path per configured ASN URL — supports
+	// asnPaths holds one absolute path per configured ASN source — supports
 	// multi-source ASN lookup where Smart's lookupASN tries each in order
-	// until a hit is found. Single-URL configs produce a single entry,
-	// preserving back-compat with the original ASN field.
+	// until a hit is found.
 	asnPaths []string
+	assets   []asset
 
 	access      sync.Mutex
 	started     bool
@@ -89,30 +96,71 @@ func NewService(ctx context.Context, logger logger.ContextLogger, options option
 		downloaders: make(map[string]*assetdl.Downloader),
 	}
 	if options.Enabled {
-		if options.URL.GeoIP != "" {
-			s.geoipPath = filemanager.BasePath(ctx, DefaultGeoIPFilename)
-		}
-		if options.URL.GeoSite != "" {
-			s.geositePath = filemanager.BasePath(ctx, DefaultGeoSiteFilename)
-		}
-		if options.URL.MMDB != "" {
-			s.mmdbPath = filemanager.BasePath(ctx, DefaultMMDBFilename)
-		}
-		// One file per ASN URL. Filename suffix "" for index 0 keeps the
-		// pre-existing single-source filename intact (no migration needed
-		// for users upgrading from the single-string ASN config).
-		for i, u := range options.URL.ASN {
-			if u == "" {
-				continue
-			}
-			name := DefaultASNFilename
-			if i > 0 {
-				name = asnIndexedFilename(i)
-			}
-			s.asnPaths = append(s.asnPaths, filemanager.BasePath(ctx, name))
-		}
+		s.resolveAssets(normalizeOptions(options))
 	}
 	return s
+}
+
+// normalizeOptions folds the deprecated `url` form into the per-asset
+// fields. An asset set in both forms uses the per-asset one.
+func normalizeOptions(options option.GeoXOptions) option.GeoXOptions {
+	legacy := options.URL
+	if options.GeoIP == nil && legacy.GeoIP != "" {
+		options.GeoIP = &option.GeoXAssetOptions{Path: legacyGeoIPFilename, URL: legacy.GeoIP}
+	}
+	if options.GeoSite == nil && legacy.GeoSite != "" {
+		options.GeoSite = &option.GeoXAssetOptions{Path: legacyGeoSiteFilename, URL: legacy.GeoSite}
+	}
+	if options.MMDB == nil && legacy.MMDB != "" {
+		options.MMDB = &option.GeoXAssetOptions{URL: legacy.MMDB}
+	}
+	if len(options.ASN) == 0 {
+		for _, u := range legacy.ASN {
+			if u != "" {
+				options.ASN = append(options.ASN, option.GeoXAssetOptions{URL: u})
+			}
+		}
+	}
+	return options
+}
+
+// resolveAssets fills in default filenames and sources. Filename suffix ""
+// for ASN index 0 keeps the single-source filename (no migration needed).
+func (s *Service) resolveAssets(options option.GeoXOptions) {
+	resolve := func(name string, assetOptions *option.GeoXAssetOptions, defaultFilename string, defaultURL string, mmdb bool) string {
+		filename := assetOptions.Path
+		if filename == "" {
+			filename = defaultFilename
+		}
+		url := assetOptions.URL
+		if url == "" {
+			url = defaultURL
+		}
+		path := filemanager.BasePath(s.ctx, filename)
+		s.assets = append(s.assets, asset{name, url, path, mmdb})
+		return path
+	}
+	if options.GeoIP != nil {
+		s.geoipPath = resolve("geox/geoip", options.GeoIP, DefaultGeoIPFilename, defaultGeoIPURL, false)
+	}
+	if options.GeoSite != nil {
+		s.geositePath = resolve("geox/geosite", options.GeoSite, DefaultGeoSiteFilename, defaultGeoSiteURL, false)
+	}
+	if options.MMDB != nil {
+		s.mmdbPath = resolve("geox/mmdb", options.MMDB, DefaultMMDBFilename, defaultMMDBURL, true)
+	}
+	// One downloader per ASN source. The name encodes the index so users can
+	// see which provider failed when multiple are configured.
+	for i := range options.ASN {
+		name, filename, defaultURL := "geox/asn", DefaultASNFilename, defaultASNURL
+		if i > 0 {
+			name, filename, defaultURL = "geox/asn#"+indexSuffix(i), asnIndexedFilename(i), ""
+		}
+		if options.ASN[i].URL == "" && defaultURL == "" {
+			continue
+		}
+		s.asnPaths = append(s.asnPaths, resolve(name, &options.ASN[i], filename, defaultURL, true))
+	}
 }
 
 // asnIndexedFilename returns the on-disk name for the i-th ASN source.
@@ -167,24 +215,7 @@ func (s *Service) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 }
 
 func (s *Service) configuredAssets() []asset {
-	assets := []asset{
-		{"geox/geoip", s.options.URL.GeoIP, s.geoipPath, false},
-		{"geox/geosite", s.options.URL.GeoSite, s.geositePath, false},
-		{"geox/mmdb", s.options.URL.MMDB, s.mmdbPath, true},
-	}
-	// One downloader per ASN URL. The name encodes the index so users can
-	// see which provider failed when multiple are configured.
-	for i, u := range s.options.URL.ASN {
-		if i >= len(s.asnPaths) || u == "" {
-			continue
-		}
-		name := "geox/asn"
-		if i > 0 {
-			name = "geox/asn#" + indexSuffix(i)
-		}
-		assets = append(assets, asset{name, u, s.asnPaths[i], true})
-	}
-	return assets
+	return s.assets
 }
 
 func (s *Service) updateInterval() time.Duration {

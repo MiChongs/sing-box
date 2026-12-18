@@ -4,8 +4,6 @@ package quicx
 
 import (
 	"testing"
-
-	"github.com/sagernet/sing/common/buf"
 )
 
 // TestServerDropsMessageWithoutDestination covers a UDP message which cannot be
@@ -21,7 +19,7 @@ func TestServerDropsMessageWithoutDestination(t *testing.T) {
 		sessionID:     1,
 		packetID:      1,
 		fragmentTotal: 1,
-		data:          buf.As([]byte{1, 2, 3}),
+		data:          []byte{1, 2, 3},
 	}
 	if err := session.handleUDPMessage(message); err != nil {
 		t.Fatalf("unexpected error: %v", err)

@@ -17,7 +17,7 @@ func testUDPMessage(data []byte) *udpMessage {
 		packetID:      1,
 		fragmentTotal: 1,
 		destination:   M.ParseSocksaddrHostPort("example.com", 443),
-		data:          buf.As(data),
+		data:          data,
 	}
 	return message
 }
@@ -148,7 +148,7 @@ func TestFragUDPMessageRoundTrip(t *testing.T) {
 		t.Fatal("reassembly did not complete")
 	}
 	defer assembled.releaseMessage()
-	if !bytes.Equal(assembled.data.Bytes(), origin) {
+	if !bytes.Equal(assembled.data, origin) {
 		t.Fatal("reassembled message differs from the original")
 	}
 	if assembled.fragmentTotal != 1 {
@@ -241,5 +241,42 @@ func TestDefraggerCacheBound(t *testing.T) {
 	})
 	if tracked > maxDefragmentEntries {
 		t.Fatalf("expected at most %d tracked reassemblies, got %d", maxDefragmentEntries, tracked)
+	}
+}
+
+func TestAddrPortCompatibility(t *testing.T) {
+	testCases := []M.Socksaddr{
+		M.ParseSocksaddr("1.2.3.4:53"),
+		M.ParseSocksaddr("[2001:db8::1]:443"),
+		M.ParseSocksaddr("example.com:8080"),
+		{},
+	}
+
+	for _, original := range testCases {
+		bufSerializer := buf.New()
+		err := AddressSerializer.WriteAddrPort(bufSerializer, original)
+		if err != nil {
+			t.Fatalf("AddressSerializer write failed: %v", err)
+		}
+
+		rawBytes := make([]byte, 256)
+		n := writeAddrPort(rawBytes, original)
+		written := rawBytes[:n]
+
+		if !bytes.Equal(bufSerializer.Bytes(), written) {
+			t.Fatalf("serializer mismatch for %v: got %x, want %x", original, written, bufSerializer.Bytes())
+		}
+
+		decoded, consumed, err := decodeAddrPort(written)
+		if err != nil {
+			t.Fatalf("decodeAddrPort failed for %v: %v", original, err)
+		}
+		if consumed != n {
+			t.Fatalf("consumed mismatch: got %d, want %d", consumed, n)
+		}
+		if decoded != original {
+			t.Fatalf("decoded mismatch: got %v, want %v", decoded, original)
+		}
+		bufSerializer.Release()
 	}
 }

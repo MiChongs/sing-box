@@ -3,20 +3,19 @@
 package quicx
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
 	"io"
 	"math"
 	"net"
+	"net/netip"
 	"os"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/sagernet/quic-go"
-	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/buf"
 	"github.com/sagernet/sing/common/cache"
 	E "github.com/sagernet/sing/common/exceptions"
@@ -45,13 +44,50 @@ func releaseMessages(messages []*udpMessage) {
 	}
 }
 
+// wireBuffer is a pooled packet buffer.
+//
+// It holds the serialized UDP message or a reassembled payload from defragger.
+// It is recycled via buf.Put back to the buffer pool on Release().
+type wireBuffer struct {
+	data []byte
+}
+
+var wireBufferPool = sync.Pool{
+	New: func() interface{} {
+		return new(wireBuffer)
+	},
+}
+
+func getWireBuffer(size int) *wireBuffer {
+	buffer := wireBufferPool.Get().(*wireBuffer)
+	buffer.data = buf.Get(size)
+	if buffer.data == nil {
+		buffer.data = make([]byte, size)
+	}
+	return buffer
+}
+
+func (b *wireBuffer) Release() {
+	if b.data != nil {
+		_ = buf.Put(b.data)
+		b.data = nil
+	}
+	wireBufferPool.Put(b)
+}
+
 type udpMessage struct {
 	sessionID     uint16
 	packetID      uint16
 	fragmentTotal uint8
 	fragmentID    uint8
 	destination   M.Socksaddr
-	data          *buf.Buffer
+	// data is the payload of the message.
+	//
+	// On the receive path it points into the packet payload slice.
+	// On the send path it points into the buffer handed over by the caller.
+	data          []byte
+	buffer        *buf.Buffer
+	wireBuf       *wireBuffer
 	referenced    bool
 }
 
@@ -64,28 +100,44 @@ func (m *udpMessage) release() {
 }
 
 func (m *udpMessage) releaseMessage() {
-	m.data.Release()
+	if m.buffer != nil {
+		m.buffer.Release()
+		m.buffer = nil
+	}
+	if m.wireBuf != nil {
+		m.wireBuf.Release()
+		m.wireBuf = nil
+	}
 	m.release()
 }
 
-func (m *udpMessage) pack() *buf.Buffer {
-	buffer := buf.NewSize(m.headerSize() + m.data.Len())
-	common.Must(
-		buffer.WriteByte(Version),
-		buffer.WriteByte(CommandPacket),
-		binary.Write(buffer, binary.BigEndian, m.sessionID),
-		binary.Write(buffer, binary.BigEndian, m.packetID),
-		binary.Write(buffer, binary.BigEndian, m.fragmentTotal),
-		binary.Write(buffer, binary.BigEndian, m.fragmentID),
-		binary.Write(buffer, binary.BigEndian, uint16(m.data.Len())),
-		AddressSerializer.WriteAddrPort(buffer, m.destination),
-		common.Error(buffer.Write(m.data.Bytes())),
-	)
+func (m *udpMessage) pack() *wireBuffer {
+	buffer := getWireBuffer(m.headerSize() + len(m.data))
+	data := buffer.data
+	data[0] = Version
+	data[1] = CommandPacket
+	binary.BigEndian.PutUint16(data[2:4], m.sessionID)
+	binary.BigEndian.PutUint16(data[4:6], m.packetID)
+	data[6] = m.fragmentTotal
+	data[7] = m.fragmentID
+	binary.BigEndian.PutUint16(data[8:10], uint16(len(m.data)))
+	addressLen := writeAddrPort(data[udpMessageHeaderLen:], m.destination)
+	copy(data[udpMessageHeaderLen+addressLen:], m.data)
 	return buffer
 }
 
+// udpMessageBodyHeaderLen is the size of the fixed part of a packet message
+// after the leading version and command bytes, which the caller already
+// consumed.
+const udpMessageBodyHeaderLen = udpMessageHeaderLen - 2
+
+// udpMessageHeaderLen is the size of the fixed part of a packet message:
+// [version(1)][command(1)][session id(2)][packet id(2)][fragment total(1)]
+// [fragment id(1)][data length(2)].
+const udpMessageHeaderLen = 10
+
 func (m *udpMessage) headerSize() int {
-	return 10 + AddressSerializer.AddrPortLen(m.destination)
+	return udpMessageHeaderLen + AddressSerializer.AddrPortLen(m.destination)
 }
 
 const (
@@ -119,35 +171,29 @@ func fragUDPMessage(message *udpMessage, maxPacketSize int) ([]*udpMessage, erro
 	if udpMTU <= 0 {
 		return nil, E.New("invalid UDP packet size ", maxPacketSize, " for header size ", headerSize)
 	}
-	if message.data.Len() <= udpMTU {
+	if len(message.data) <= udpMTU {
 		return []*udpMessage{message}, nil
 	}
-	fragmentCount := (message.data.Len() + udpMTU - 1) / udpMTU
+	fragmentCount := (len(message.data) + udpMTU - 1) / udpMTU
 	if fragmentCount > maxFragmentCount {
-		return nil, E.New("UDP message of ", message.data.Len(), " bytes requires ", fragmentCount, " fragments with packet size ", maxPacketSize)
+		return nil, E.New("UDP message of ", len(message.data), " bytes requires ", fragmentCount, " fragments with packet size ", maxPacketSize)
 	}
 	fragments := make([]*udpMessage, 0, fragmentCount)
-	originPacket := message.data.Bytes()
+	originPacket := message.data
 	for remaining := len(originPacket); remaining > 0; remaining -= udpMTU {
 		fragment := allocMessage()
 		*fragment = *message
+		fragment.buffer = nil
+		fragment.wireBuf = nil
 		if remaining > udpMTU {
-			fragment.data = buf.As(originPacket[:udpMTU])
+			fragment.data = originPacket[:udpMTU]
 			originPacket = originPacket[udpMTU:]
 		} else {
-			fragment.data = buf.As(originPacket)
+			fragment.data = originPacket
 			originPacket = nil
 		}
 		fragments = append(fragments, fragment)
 	}
-	// Every fragment keeps the destination of the message it belongs to.
-	// Fragments used to carry it in the head fragment only, while the peer
-	// creates its session — and makes the routing decision for it — from the
-	// first DATAGRAM it receives. DATAGRAM frames are neither retransmitted nor
-	// reordered back into place, so the first fragment to arrive may well be a
-	// tail one, and the session was then created with an empty destination
-	// (":0") and routed by it: with per-destination routing rules in place, such
-	// a session ends up on the wrong outbound.
 	for index, fragment := range fragments {
 		fragment.fragmentID = uint8(index)
 		fragment.fragmentTotal = uint8(len(fragments))
@@ -208,6 +254,15 @@ type udpPacketConn struct {
 	onDestroy       func()
 	readWaitOptions N.ReadWaitOptions
 	readDeadline    pipe.Deadline
+	// addrCache holds the *net.UDPAddr of the last destination handed out by
+	// ReadFrom. Converting a Socksaddr allocates the address and its IP slice, and
+	// a session that keeps sending to the same destination would pay for it once
+	// per received packet. The cached object is only reused for an identical
+	// destination, so a caller never sees it change under it.
+	addrCache struct {
+		destination M.Socksaddr
+		addr        *net.UDPAddr
+	}
 }
 
 func newUDPPacketConn(ctx context.Context, quicConn *quic.Conn, sessionID uint16, isServer bool, onDestroy func()) *udpPacketConn {
@@ -243,7 +298,7 @@ func (c *udpPacketConn) refreshUDPMTU() {
 func (c *udpPacketConn) ReadPacket(buffer *buf.Buffer) (destination M.Socksaddr, err error) {
 	select {
 	case p := <-c.data:
-		_, err = buffer.ReadOnceFrom(p.data)
+		_, err = buffer.Write(p.data)
 		destination = p.destination
 		p.releaseMessage()
 		return
@@ -257,11 +312,11 @@ func (c *udpPacketConn) ReadPacket(buffer *buf.Buffer) (destination M.Socksaddr,
 func (c *udpPacketConn) ReadFrom(p []byte) (n int, addr net.Addr, err error) {
 	select {
 	case pkt := <-c.data:
-		n = copy(p, pkt.data.Bytes())
+		n = copy(p, pkt.data)
 		if pkt.destination.IsDomain() {
 			addr = pkt.destination
 		} else {
-			addr = pkt.destination.UDPAddr()
+			addr = c.destinationAddr(pkt.destination)
 		}
 		pkt.releaseMessage()
 		return n, addr, nil
@@ -272,27 +327,44 @@ func (c *udpPacketConn) ReadFrom(p []byte) (n int, addr net.Addr, err error) {
 	}
 }
 
+// destinationAddr returns the *net.UDPAddr of destination, reusing the previous
+// one when the destination did not change.
+func (c *udpPacketConn) destinationAddr(destination M.Socksaddr) *net.UDPAddr {
+	if c.addrCache.addr != nil && c.addrCache.destination == destination {
+		return c.addrCache.addr
+	}
+	addr := destination.UDPAddr()
+	c.addrCache.destination = destination
+	c.addrCache.addr = addr
+	return addr
+}
+
 func (c *udpPacketConn) WritePacket(buffer *buf.Buffer, destination M.Socksaddr) error {
-	defer buffer.Release()
 	select {
 	case <-c.ctx.Done():
+		buffer.Release()
 		return net.ErrClosed
 	default:
 	}
 	if buffer.Len() > 0xffff {
+		buffer.Release()
 		return &quic.DatagramTooLargeError{MaxDatagramPayloadSize: 0xffff}
 	}
 	if !destination.IsValid() {
+		buffer.Release()
 		return E.New("invalid destination address")
 	}
 	packetId := uint16(c.packetId.Add(1) % math.MaxUint16)
 	message := allocMessage()
+	// The buffer is taken over by the message: it holds the payload until the
+	// message was packed, and releaseMessage returns it to the pool.
 	*message = udpMessage{
 		sessionID:     c.sessionID,
 		packetID:      packetId,
 		fragmentTotal: 1,
 		destination:   destination,
-		data:          buffer,
+		data:          buffer.Bytes(),
+		buffer:        buffer,
 	}
 	defer message.releaseMessage()
 	return c.writeMessage(message)
@@ -318,7 +390,7 @@ func (c *udpPacketConn) WriteTo(p []byte, addr net.Addr) (n int, err error) {
 		packetID:      packetId,
 		fragmentTotal: 1,
 		destination:   destination,
-		data:          buf.As(p),
+		data:          p,
 	}
 	defer message.releaseMessage()
 	err = c.writeMessage(message)
@@ -335,7 +407,7 @@ func (c *udpPacketConn) writeMessage(message *udpMessage) error {
 	c.refreshUDPMTU()
 	udpMTU := int(c.udpMTU.Load())
 	var err error
-	if message.data.Len() > udpMTU-message.headerSize() {
+	if len(message.data) > udpMTU-message.headerSize() {
 		err = c.writeFragments(message, udpMTU)
 	} else {
 		err = c.writePacket(message)
@@ -399,9 +471,8 @@ func (c *udpPacketConn) writePackets(messages []*udpMessage) error {
 
 func (c *udpPacketConn) writePacket(message *udpMessage) error {
 	buffer := message.pack()
-	err := c.quicConn.SendDatagram(buffer.Bytes())
-	buffer.Release()
-	return err
+	defer buffer.Release()
+	return c.quicConn.SendDatagram(buffer.data)
 }
 
 func (c *udpPacketConn) Close() error {
@@ -494,8 +565,6 @@ func (d *udpDefragger) feed(m *udpMessage) (*udpMessage, error) {
 	if m.fragmentTotal <= 1 {
 		return m, nil
 	}
-	// The message is returned to the pool as soon as it was buffered, so every
-	// field which is used afterwards has to be captured first.
 	packetID := m.packetID
 	fragmentID := m.fragmentID
 	fragmentTotal := m.fragmentTotal
@@ -516,10 +585,7 @@ func (d *udpDefragger) feed(m *udpMessage) (*udpMessage, error) {
 		m.releaseMessage()
 		return nil, nil
 	}
-	if item.length+m.data.Len() > maxDefragmentSize {
-		// The reassembled message cannot be represented by the uint16 length
-		// field of the wire format. Drop the whole entry instead of
-		// accumulating further fragments.
+	if item.length+len(m.data) > maxDefragmentSize {
 		releaseMessages(item.messages)
 		item.messages = nil
 		item.count = 0
@@ -531,7 +597,7 @@ func (d *udpDefragger) feed(m *udpMessage) (*udpMessage, error) {
 	}
 	item.messages[fragmentID] = m
 	item.count++
-	item.length += m.data.Len()
+	item.length += len(m.data)
 	if int(item.count) != len(item.messages) {
 		item.access.Unlock()
 		return nil, nil
@@ -540,13 +606,14 @@ func (d *udpDefragger) feed(m *udpMessage) (*udpMessage, error) {
 	*newMessage = *item.messages[0]
 	newMessage.fragmentTotal = 1
 	newMessage.fragmentID = 0
-	// The accumulated length was bounded above, so this allocation fits every
-	// fragment.
-	newMessage.data = buf.NewSize(item.length)
+	newMessage.buffer = nil
+	reassembled := getWireBuffer(item.length)
+	newMessage.wireBuf = reassembled
+	newMessage.data = reassembled.data[:0]
 	var writeErr error
 	for _, message := range item.messages {
 		if writeErr == nil {
-			_, writeErr = newMessage.data.Write(message.data.Bytes())
+			newMessage.data = append(newMessage.data, message.data...)
 		}
 		message.releaseMessage()
 	}
@@ -554,7 +621,6 @@ func (d *udpDefragger) feed(m *udpMessage) (*udpMessage, error) {
 	item.count = 0
 	item.length = 0
 	item.access.Unlock()
-	// The reassembly is complete: the entry is not kept until its age expires.
 	d.packetMap.Delete(packetID)
 	if writeErr != nil {
 		newMessage.releaseMessage()
@@ -567,70 +633,73 @@ func newPacketItem() *packetItem {
 	return new(packetItem)
 }
 
-func readUDPMessage(message *udpMessage, reader io.Reader) error {
-	err := binary.Read(reader, binary.BigEndian, &message.sessionID)
+func decodeUDPMessage(message *udpMessage, data []byte) error {
+	if len(data) < udpMessageBodyHeaderLen {
+		return io.ErrUnexpectedEOF
+	}
+	message.sessionID = binary.BigEndian.Uint16(data[0:2])
+	message.packetID = binary.BigEndian.Uint16(data[2:4])
+	message.fragmentTotal = data[4]
+	message.fragmentID = data[5]
+	dataLength := int(binary.BigEndian.Uint16(data[6:8]))
+	destination, addressLen, err := decodeAddrPort(data[udpMessageBodyHeaderLen:])
 	if err != nil {
 		return err
 	}
-	err = binary.Read(reader, binary.BigEndian, &message.packetID)
-	if err != nil {
-		return err
+	payload := data[udpMessageBodyHeaderLen+addressLen:]
+	if len(payload) != dataLength {
+		return io.ErrUnexpectedEOF
 	}
-	err = binary.Read(reader, binary.BigEndian, &message.fragmentTotal)
-	if err != nil {
-		return err
-	}
-	err = binary.Read(reader, binary.BigEndian, &message.fragmentID)
-	if err != nil {
-		return err
-	}
-	var dataLength uint16
-	err = binary.Read(reader, binary.BigEndian, &dataLength)
-	if err != nil {
-		return err
-	}
-	message.destination, err = AddressSerializer.ReadAddrPort(reader)
-	if err != nil {
-		return err
-	}
-	message.data = buf.NewSize(int(dataLength))
-	_, err = message.data.ReadFullFrom(reader, message.data.FreeLen())
-	if err != nil {
-		return err
-	}
+	message.destination = destination
+	message.data = payload
 	return nil
 }
 
-func decodeUDPMessage(message *udpMessage, data []byte) error {
-	reader := bytes.NewReader(data)
-	err := binary.Read(reader, binary.BigEndian, &message.sessionID)
-	if err != nil {
-		return err
+// Address family bytes of AddressSerializer, see the serializer options in
+// address.go.
+const (
+	addressFamilyFqdn  = 0x00
+	addressFamilyIPv4  = 0x01
+	addressFamilyIPv6  = 0x02
+	addressFamilyEmpty = 0xff
+)
+
+// decodeAddrPort parses a serialized destination and reports how many bytes it
+// consumed. The encoding is the one AddressSerializer writes: an address family
+// byte, the address, and a port when the address is valid.
+func decodeAddrPort(data []byte) (M.Socksaddr, int, error) {
+	if len(data) < 1 {
+		return M.Socksaddr{}, 0, io.ErrUnexpectedEOF
 	}
-	err = binary.Read(reader, binary.BigEndian, &message.packetID)
-	if err != nil {
-		return err
+	switch data[0] {
+	case addressFamilyIPv4:
+		if len(data) < 1+4+2 {
+			return M.Socksaddr{}, 0, io.ErrUnexpectedEOF
+		}
+		var address [4]byte
+		copy(address[:], data[1:5])
+		return M.Socksaddr{Addr: netip.AddrFrom4(address), Port: binary.BigEndian.Uint16(data[5:7])}, 7, nil
+	case addressFamilyIPv6:
+		if len(data) < 1+16+2 {
+			return M.Socksaddr{}, 0, io.ErrUnexpectedEOF
+		}
+		var address [16]byte
+		copy(address[:], data[1:17])
+		return M.Socksaddr{Addr: netip.AddrFrom16(address), Port: binary.BigEndian.Uint16(data[17:19])}.Unwrap(), 19, nil
+	case addressFamilyFqdn:
+		if len(data) < 2 {
+			return M.Socksaddr{}, 0, io.ErrUnexpectedEOF
+		}
+		fqdnLen := int(data[1])
+		if len(data) < 2+fqdnLen+2 {
+			return M.Socksaddr{}, 0, io.ErrUnexpectedEOF
+		}
+		fqdn := string(data[2 : 2+fqdnLen])
+		port := binary.BigEndian.Uint16(data[2+fqdnLen : 4+fqdnLen])
+		return M.ParseSocksaddrHostPort(fqdn, port), 4 + fqdnLen, nil
+	case addressFamilyEmpty:
+		return M.Socksaddr{}, 1, nil
+	default:
+		return M.Socksaddr{}, 0, E.New("unknown address family ", data[0])
 	}
-	err = binary.Read(reader, binary.BigEndian, &message.fragmentTotal)
-	if err != nil {
-		return err
-	}
-	err = binary.Read(reader, binary.BigEndian, &message.fragmentID)
-	if err != nil {
-		return err
-	}
-	var dataLength uint16
-	err = binary.Read(reader, binary.BigEndian, &dataLength)
-	if err != nil {
-		return err
-	}
-	message.destination, err = AddressSerializer.ReadAddrPort(reader)
-	if err != nil {
-		return err
-	}
-	if reader.Len() != int(dataLength) {
-		return io.ErrUnexpectedEOF
-	}
-	message.data = buf.As(data[len(data)-reader.Len():])
-	return nil
 }

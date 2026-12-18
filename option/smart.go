@@ -139,6 +139,9 @@ type SmartRegionOutboundOptions struct {
 
 // SmartOptions configures the infrastructure shared by Smart groups.
 type SmartOptions struct {
+	// Path, when set, stores Smart learning data in a dedicated database
+	// instead of the cache file.
+	Path      string                 `json:"path,omitempty"`
 	LightGBM  *SmartLightGBMOptions  `json:"lightgbm,omitempty"`
 	Collector *SmartCollectorOptions `json:"collector,omitempty"`
 }
@@ -155,15 +158,29 @@ type SmartLightGBMOptions struct {
 type SmartCollectorOptions struct {
 	Path        string  `json:"path,omitempty"`
 	SizeLimitMB float64 `json:"size_limit_mb,omitempty"`
+	MaxFiles    int     `json:"max_files,omitempty"`
 }
 
 type GeoXOptions struct {
-	Enabled        bool               `json:"enabled,omitempty"`
+	Enabled bool                                 `json:"enabled,omitempty"`
+	GeoIP   *GeoXAssetOptions                    `json:"geoip,omitempty"`
+	GeoSite *GeoXAssetOptions                    `json:"geosite,omitempty"`
+	MMDB    *GeoXAssetOptions                    `json:"mmdb,omitempty"`
+	ASN     badoption.Listable[GeoXAssetOptions] `json:"asn,omitempty"`
+	// Deprecated: URL is the legacy form of the per-asset fields above. An
+	// asset configured here downloads from that URL to the original filename.
 	URL            GeoXURLOptions     `json:"url,omitempty"`
 	AutoUpdate     bool               `json:"auto_update,omitempty"`
 	UpdateInterval badoption.Duration `json:"update_interval,omitempty"`
 	HTTPClient     *HTTPClientOptions `json:"http_client,omitempty"`
 	DownloadDetour string             `json:"download_detour,omitempty"`
+}
+
+// GeoXAssetOptions configures one GeoX database: Path is relative to the
+// working directory, and an empty URL selects the built-in default source.
+type GeoXAssetOptions struct {
+	Path string `json:"path,omitempty"`
+	URL  string `json:"url,omitempty"`
 }
 
 type GeoXURLOptions struct {

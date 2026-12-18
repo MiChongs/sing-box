@@ -6,6 +6,14 @@ import (
 	E "github.com/sagernet/sing/common/exceptions"
 )
 
+// loopMessages dispatches the datagrams received on the session.
+//
+// The message is handled inline instead of on a fresh goroutine: the handler
+// only decodes the message and hands it to the session's packet connection,
+// which never blocks (a full receive buffer drops the packet), so the goroutine
+// bought no concurrency. It did cost a closure allocation, a goroutine start and
+// a stack growth per datagram, which showed up as several percent of the client
+// CPU at forwarding rates. The service side has always handled messages inline.
 func (c *Client) loopMessages(conn *clientQUICConnection) {
 	for {
 		message, err := conn.quicConn.ReceiveDatagram(c.ctx)
@@ -13,12 +21,11 @@ func (c *Client) loopMessages(conn *clientQUICConnection) {
 			conn.closeWithError(E.Cause(err, "receive message"))
 			return
 		}
-		go func() {
-			hErr := c.handleMessage(conn, message)
-			if hErr != nil {
-				conn.closeWithError(E.Cause(hErr, "handle message"))
-			}
-		}()
+		hErr := c.handleMessage(conn, message)
+		if hErr != nil {
+			conn.closeWithError(E.Cause(hErr, "handle message"))
+			return
+		}
 	}
 }
 

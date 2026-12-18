@@ -7624,11 +7624,45 @@
       },
       "additionalProperties": false
     },
+    "GeoXAssetOptions": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "GeoXOptions": {
       "type": "object",
       "properties": {
         "enabled": {
           "type": "boolean"
+        },
+        "geoip": {
+          "$ref": "#/$defs/GeoXAssetOptions"
+        },
+        "geosite": {
+          "$ref": "#/$defs/GeoXAssetOptions"
+        },
+        "mmdb": {
+          "$ref": "#/$defs/GeoXAssetOptions"
+        },
+        "asn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeoXAssetOptions"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/GeoXAssetOptions"
+              }
+            }
+          ]
         },
         "url": {
           "$ref": "#/$defs/GeoXURLOptions"
@@ -25219,6 +25253,9 @@
         },
         "size_limit_mb": {
           "type": "number"
+        },
+        "max_files": {
+          "type": "integer"
         }
       },
       "additionalProperties": false
@@ -25250,6 +25287,9 @@
     "SmartOptions": {
       "type": "object",
       "properties": {
+        "path": {
+          "type": "string"
+        },
         "lightgbm": {
           "$ref": "#/$defs/SmartLightGBMOptions"
         },

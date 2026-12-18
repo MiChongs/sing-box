@@ -29,6 +29,7 @@ type DataCollector struct {
 	configured         bool
 	sizeLimited        bool
 	smartCollectorSize int64
+	maxFiles           int
 	lastFileCheck      time.Time
 	written            int64
 }
@@ -42,14 +43,14 @@ type SampleMeta struct {
 	GeoIP []string
 }
 
-// NewDataCollector writes samples to path, stopping at sizeLimitMB (100 MB
+// NewDataCollector writes samples to path, stopping or rotating at sizeLimitMB (100 MB
 // when not positive).
-func NewDataCollector(path string, sizeLimitMB float64) *DataCollector {
+func NewDataCollector(path string, sizeLimitMB float64, maxFiles int) *DataCollector {
 	size := int64(defaultSmartCollectorSize)
 	if sizeLimitMB > 0 {
 		size = int64(sizeLimitMB * 1024 * 1024)
 	}
-	return &DataCollector{dataPath: path, smartCollectorSize: size}
+	return &DataCollector{dataPath: path, smartCollectorSize: size, maxFiles: maxFiles}
 }
 
 // Path returns the training data file.
@@ -82,15 +83,23 @@ func (c *DataCollector) AddSample(input *smart.ModelInput, metadata SampleMeta, 
 			}
 			c.writer = nil
 		} else {
-			limitReached := c.sizeLimited
-			if !limitReached && c.file != nil {
+			limitReached := false
+			if c.file != nil {
 				if stat, err := c.file.Stat(); err == nil {
 					limitReached = stat.Size() > c.smartCollectorSize
 				}
 			}
 			if limitReached {
-				c.sizeLimited = true
-				infof("Maximum file size limit reached (%d MB), stopping data collection", c.smartCollectorSize/(1024*1024))
+				if c.maxFiles > 0 {
+					if err := c.rotate(); err != nil {
+						warnf("Failed to rotate training data file: %v", err)
+					} else {
+						infof("Training data file rotated (max_files=%d, limit=%d MB)", c.maxFiles, c.smartCollectorSize/(1024*1024))
+					}
+				} else if !c.sizeLimited {
+					c.sizeLimited = true
+					infof("Maximum file size limit reached (%d MB), stopping data collection", c.smartCollectorSize/(1024*1024))
+				}
 			}
 		}
 	}
@@ -184,6 +193,45 @@ func (c *DataCollector) AddSample(input *smart.ModelInput, metadata SampleMeta, 
 	}
 }
 
+func (c *DataCollector) rotate() error {
+	if c.writer != nil {
+		c.writer.Flush()
+	}
+	if c.file != nil {
+		_ = c.file.Close()
+		c.file = nil
+	}
+	c.writer = nil
+	c.configured = false
+
+	if c.maxFiles == 1 {
+		_ = os.Remove(c.dataPath)
+	} else {
+		for i := c.maxFiles - 1; i >= 1; i-- {
+			targetPath := c.dataPath + "." + strconv.Itoa(i)
+			var sourcePath string
+			if i == 1 {
+				sourcePath = c.dataPath
+			} else {
+				sourcePath = c.dataPath + "." + strconv.Itoa(i-1)
+			}
+
+			_ = os.Remove(targetPath)
+			if _, err := os.Stat(sourcePath); err == nil {
+				_ = os.Rename(sourcePath, targetPath)
+			}
+		}
+	}
+
+	c.sampleCount = 0
+	err := c.initializeWriter()
+	if err != nil {
+		return err
+	}
+	c.sizeLimited = false
+	return nil
+}
+
 func (c *DataCollector) initializeWriter() error {
 	var err error
 
@@ -220,7 +268,7 @@ func (c *DataCollector) initializeWriter() error {
 
 	if needUpgrade {
 		backupPath := c.dataPath + ".bak." + time.Now().Format("20060102150405")
-		os.Rename(c.dataPath, backupPath)
+		_ = os.Rename(c.dataPath, backupPath)
 		infof("Old CSV file does not match the feature schema, backup to %s and create new file", backupPath)
 		fileExists = false
 	}

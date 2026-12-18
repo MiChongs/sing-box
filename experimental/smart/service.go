@@ -10,15 +10,21 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sagernet/bbolt"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/assetdl"
+	"github.com/sagernet/sing-box/common/smart"
 	"github.com/sagernet/sing-box/common/smart/lightgbm"
 	"github.com/sagernet/sing-box/option"
+	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/logger"
 	"github.com/sagernet/sing/service/filemanager"
 )
 
-var _ adapter.SmartService = (*Service)(nil)
+var (
+	_ adapter.SmartService  = (*Service)(nil)
+	_ smart.SmartDBProvider = (*Service)(nil)
+)
 
 // Service is the concrete SmartService. Groups type-assert to *Service to
 // reach WeightModel and DataCollector. Both are created lazily, the first
@@ -27,6 +33,7 @@ type Service struct {
 	ctx     context.Context
 	logger  logger.ContextLogger
 	options option.SmartOptions
+	db      *bbolt.DB
 
 	modelOnce sync.Once
 	modelErr  error
@@ -49,18 +56,45 @@ func (s *Service) Dependencies() []string { return nil }
 
 func (s *Service) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 	if stage == adapter.StartStateInitialize {
+		if s.options.Path != "" {
+			if err := s.initDB(); err != nil {
+				return err
+			}
+		}
 		scope.Add(s.close)
 	}
 	return nil
 }
 
 func (s *Service) close() error {
+	if s.db != nil {
+		_ = s.db.Close()
+		s.db = nil
+	}
 	if s.dl != nil {
 		_ = s.dl.Close()
 	}
 	if s.collector != nil {
 		_ = s.collector.Close()
 	}
+	return nil
+}
+
+// SmartDB returns the dedicated database for Smart learning data, or nil when
+// `path` is not set and groups keep their data in the cache file.
+func (s *Service) SmartDB() *bbolt.DB {
+	return s.db
+}
+
+func (s *Service) initDB() error {
+	db, err := bbolt.Open(filemanager.BasePath(s.ctx, s.options.Path), 0o666, &bbolt.Options{
+		Timeout:        time.Second,
+		NoFreelistSync: true,
+	})
+	if err != nil {
+		return E.Cause(err, "smart: open database")
+	}
+	s.db = db
 	return nil
 }
 
@@ -153,7 +187,7 @@ func (s *Service) DataCollector() (*lightgbm.DataCollector, error) {
 		if path == "" {
 			path = lightgbm.DefaultCollectorPath
 		}
-		s.collector = lightgbm.NewDataCollector(filemanager.BasePath(s.ctx, path), opts.SizeLimitMB)
+		s.collector = lightgbm.NewDataCollector(filemanager.BasePath(s.ctx, path), opts.SizeLimitMB, opts.MaxFiles)
 	})
 	return s.collector, s.collectorErr
 }

@@ -172,3 +172,58 @@ func TestAssetPaths(t *testing.T) {
 		t.Fatalf("ASN paths = %v", paths)
 	}
 }
+
+func TestAssetOptions(t *testing.T) {
+	ctx := filemanager.WithDefault(context.Background(), t.TempDir(), "", 0, 0)
+	assetsByName := func(s *Service) map[string]asset {
+		result := make(map[string]asset)
+		for _, a := range s.configuredAssets() {
+			result[a.name] = a
+		}
+		return result
+	}
+
+	// The deprecated `url` form keeps the original filenames.
+	legacy := NewService(ctx, logger.NOP(), option.GeoXOptions{
+		Enabled: true,
+		URL: option.GeoXURLOptions{
+			GeoIP:   "https://example.com/geoip.dat",
+			GeoSite: "https://example.com/geosite.dat",
+			ASN:     badoption.Listable[string]{"https://example.com/asn.mmdb", "https://example.com/asn2.mmdb"},
+		},
+	})
+	assets := assetsByName(legacy)
+	if a := assets["geox/geoip"]; a.url != "https://example.com/geoip.dat" || filepath.Base(a.path) != "geoip.dat" {
+		t.Fatalf("legacy geoip = %+v", a)
+	}
+	if a := assets["geox/geosite"]; filepath.Base(a.path) != "geosite.dat" {
+		t.Fatalf("legacy geosite = %+v", a)
+	}
+	if len(legacy.asnPaths) != 2 || filepath.Base(legacy.asnPaths[1]) != "GeoLite2-ASN-1.mmdb" {
+		t.Fatalf("legacy asn paths = %v", legacy.asnPaths)
+	}
+	if _, loaded := assets["geox/mmdb"]; loaded {
+		t.Fatal("mmdb configured without being requested")
+	}
+
+	// Per-asset fields: empty url selects the default source, path overrides
+	// the filename, and they win over the deprecated form.
+	current := NewService(ctx, logger.NOP(), option.GeoXOptions{
+		Enabled: true,
+		GeoIP:   &option.GeoXAssetOptions{},
+		MMDB:    &option.GeoXAssetOptions{Path: "custom.mmdb"},
+		ASN:     badoption.Listable[option.GeoXAssetOptions]{{}, {}},
+		URL:     option.GeoXURLOptions{GeoIP: "https://example.com/ignored.dat"},
+	})
+	assets = assetsByName(current)
+	if a := assets["geox/geoip"]; a.url != defaultGeoIPURL || filepath.Base(a.path) != DefaultGeoIPFilename {
+		t.Fatalf("geoip = %+v", a)
+	}
+	if a := assets["geox/mmdb"]; a.url != defaultMMDBURL || filepath.Base(a.path) != "custom.mmdb" || current.mmdbPath != a.path {
+		t.Fatalf("mmdb = %+v", a)
+	}
+	// A secondary ASN source has no default URL and is skipped.
+	if len(current.asnPaths) != 1 || assets["geox/asn"].url != defaultASNURL {
+		t.Fatalf("asn paths = %v, assets = %+v", current.asnPaths, assets)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/sagernet/bbolt"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/adapter/outbound"
 	"github.com/sagernet/sing-box/common/interrupt"
@@ -390,16 +391,29 @@ func (s *Smart) onProviderUpdated(tag string) error {
 	return nil
 }
 
+// smartDB returns the database Smart learning data persists in: the Smart
+// service's dedicated database when `experimental.smart.path` is set,
+// otherwise the cache file.
+func (s *Smart) smartDB() *bbolt.DB {
+	if provider, ok := service.FromContext[adapter.SmartService](s.ctx).(smart.SmartDBProvider); ok {
+		if db := provider.SmartDB(); db != nil {
+			return db
+		}
+	}
+	if provider, ok := service.FromContext[adapter.CacheFile](s.ctx).(smart.SmartDBProvider); ok {
+		return provider.SmartDB()
+	}
+	return nil
+}
+
 func (s *Smart) postStart() {
 	s.taskCtx, s.taskCancel = context.WithCancel(s.ctx)
-	if provider := service.FromContext[adapter.CacheFile](s.ctx); provider != nil {
-		if dbProvider, ok := provider.(smart.SmartDBProvider); ok {
-			store, err := smart.NewStore(dbProvider.SmartDB(), s.engine)
-			if err != nil {
-				s.logger.Warn("open smart store: ", err)
-			} else {
-				s.store = store
-			}
+	if db := s.smartDB(); db != nil {
+		store, err := smart.NewStore(db, s.engine)
+		if err != nil {
+			s.logger.Warn("open smart store: ", err)
+		} else {
+			s.store = store
 		}
 	}
 	s.restore()
