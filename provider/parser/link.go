@@ -40,6 +40,8 @@ func ParseSubscriptionLink(link string) (option.Outbound, error) {
 		return parseHysteria2Link(link)
 	case "anytls":
 		return parseAnyTLSLink(link)
+	case "mierus":
+		return parseMieruLink(link)
 	}
 	result[3], _ = DecodeBase64URLSafe(result[3])
 	link = strings.Join(result[1:], "")
@@ -813,6 +815,69 @@ func parseAnyTLSLink(link string) (option.Outbound, error) {
 	options.TLS = &TLSOptions
 	outbound.Options = &options
 	return outbound, nil
+}
+
+// parseMieruLink parses the mieru simple share link:
+// mierus://user:password@server?profile=name&port=6666&protocol=TCP&port=9998-9999&protocol=TCP
+// Each port pairs with the protocol at the same position. The outbound keeps
+// the bindings of the first protocol, since one outbound uses one transport.
+func parseMieruLink(link string) (option.Outbound, error) {
+	linkURL, err := url.Parse(link)
+	if err != nil {
+		return option.Outbound{}, err
+	}
+	if linkURL.User == nil || linkURL.User.Username() == "" {
+		return option.Outbound{}, E.New("missing username")
+	}
+	password, _ := linkURL.User.Password()
+	if password == "" {
+		return option.Outbound{}, E.New("missing password")
+	}
+	if linkURL.Hostname() == "" {
+		return option.Outbound{}, E.New("missing server")
+	}
+	query := linkURL.Query()
+	ports := query["port"]
+	protocols := query["protocol"]
+	if len(ports) == 0 {
+		return option.Outbound{}, E.New("missing port")
+	}
+	if len(protocols) != len(ports) {
+		return option.Outbound{}, E.New("each port needs a protocol")
+	}
+	options := option.MieruOutboundOptions{
+		ServerOptions:  option.ServerOptions{Server: linkURL.Hostname()},
+		Transport:      strings.ToUpper(protocols[0]),
+		UserName:       linkURL.User.Username(),
+		Password:       password,
+		Multiplexing:   query.Get("multiplexing"),
+		HandshakeMode:  query.Get("handshake-mode"),
+		TrafficPattern: strings.ReplaceAll(query.Get("traffic-pattern"), " ", "+"),
+	}
+	for index, port := range ports {
+		if !strings.EqualFold(protocols[index], options.Transport) {
+			continue
+		}
+		if strings.Contains(port, "-") {
+			options.ServerPorts = append(options.ServerPorts, port)
+		} else if options.ServerPort == 0 {
+			options.ServerPort = StringToType[uint16](port)
+		} else {
+			options.ServerPorts = append(options.ServerPorts, port+"-"+port)
+		}
+	}
+	if mtu := query.Get("mtu"); mtu != "" && options.Transport == "UDP" {
+		options.MTU = StringToType[int32](mtu)
+	}
+	tag := linkURL.Fragment
+	if tag == "" {
+		tag = query.Get("profile")
+	}
+	return option.Outbound{
+		Type:    C.TypeMieru,
+		Tag:     tag,
+		Options: &options,
+	}, nil
 }
 
 // linkECHOptions parses the Xray share link "ech" parameter: either a base64

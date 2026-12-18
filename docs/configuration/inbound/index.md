@@ -32,6 +32,7 @@
 | `vless`       | [VLESS](./vless/)             | TCP              |
 | `anytls`      | [AnyTLS](./anytls/)           | TCP              |
 | `anyx`        | [AnyX](./anyx/)               | TCP              |
+| `mieru`       | [Mieru](./mieru/)             | :material-close: |
 | `quicx`       | [QUICX](./quicx/)             | :material-close: |
 | `nowhere`     | [Nowhere](./nowhere/)         | TCP              |
 | `nowhere-egress` | [Nowhere Egress](./nowhere-egress/) | :material-close: |

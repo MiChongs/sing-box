@@ -22,6 +22,7 @@ import (
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/protocol/anytls"
 	"github.com/sagernet/sing-box/protocol/anyx"
+	"github.com/sagernet/sing-box/protocol/mieru"
 	"github.com/sagernet/sing-box/protocol/block"
 	"github.com/sagernet/sing-box/protocol/bridge"
 	"github.com/sagernet/sing-box/protocol/direct"
@@ -78,6 +79,7 @@ func InboundRegistry() *inbound.Registry {
 	vless.RegisterInbound(registry)
 	anytls.RegisterInbound(registry)
 	anyx.RegisterInbound(registry)
+	mieru.RegisterInbound(registry)
 	nowhere.RegisterInbound(registry)
 	nowhere.RegisterEgressInbound(registry)
 
@@ -129,6 +131,7 @@ func OutboundRegistry() *outbound.Registry {
 	vless.RegisterOutbound(registry)
 	anytls.RegisterOutbound(registry)
 	anyx.RegisterOutbound(registry)
+	mieru.RegisterOutbound(registry)
 	nowhere.RegisterOutbound(registry)
 
 	registerQUICOutbounds(registry)

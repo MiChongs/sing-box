@@ -33,6 +33,7 @@
 | `hysteria2`    | [Hysteria2](./hysteria2/)       |
 | `anytls`       | [AnyTLS](./anytls/)             |
 | `anyx`         | [AnyX](./anyx/)                 |
+| `mieru`        | [Mieru](./mieru/)               |
 | `quicx`        | [QUICX](./quicx/)               |
 | `nowhere`      | [Nowhere](./nowhere/)           |
 | `snell`        | [Snell](./snell/)               |

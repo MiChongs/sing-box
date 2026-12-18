@@ -187,6 +187,7 @@ nav:
           - Hysteria2: configuration/inbound/hysteria2.md
           - AnyTLS: configuration/inbound/anytls.md
           - AnyX: configuration/inbound/anyx.md
+          - Mieru: configuration/inbound/mieru.md
           - QUICX: configuration/inbound/quicx.md
           - Nowhere: configuration/inbound/nowhere.md
           - Nowhere Egress: configuration/inbound/nowhere-egress.md
@@ -216,6 +217,7 @@ nav:
           - Hysteria2: configuration/outbound/hysteria2.md
           - AnyTLS: configuration/outbound/anytls.md
           - AnyX: configuration/outbound/anyx.md
+          - Mieru: configuration/outbound/mieru.md
           - QUICX: configuration/outbound/quicx.md
           - Nowhere: configuration/outbound/nowhere.md
           - Snell: configuration/outbound/snell.md

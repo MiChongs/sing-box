@@ -60,7 +60,6 @@ type clashChained interface {
 // Clash / mihomo proxy types without an implementation in this build.
 var clashUnsupportedTypes = map[string]string{
 	"ssr":         "ShadowsocksR is not implemented",
-	"mieru":       "mieru is not implemented",
 	"sudoku":      "sudoku is not implemented",
 	"shadowquic":  "ShadowQUIC is not implemented",
 	"gost-relay":  "GOST relay is not implemented",
@@ -115,6 +114,9 @@ func (c *ClashProxy) UnmarshalYAML(value *yaml.Node) error {
 	case "anytls":
 		c.SingType = C.TypeAnyTLS
 		options = &AnyTLSOption{}
+	case "mieru":
+		c.SingType = C.TypeMieru
+		options = &MieruOption{}
 	case "wireguard":
 		c.SingType = C.TypeWireGuard
 		options = &ClashWireGuardOption{}
@@ -873,6 +875,45 @@ func (a *AnyTLSOption) Build() any {
 	}
 	if a.ClientMetadata != "" {
 		options.ClientMetadata = &a.ClientMetadata
+	}
+	return options
+}
+
+type MieruOption struct {
+	DialerOptions  `yaml:",inline"`
+	ServerOptions  `yaml:",inline"`
+	PortRange      string `yaml:"port-range,omitempty"`
+	Transport      string `yaml:"transport,omitempty"`
+	UDP            bool   `yaml:"udp,omitempty"`
+	UserName       string `yaml:"username"`
+	Password       string `yaml:"password"`
+	Multiplexing   string `yaml:"multiplexing,omitempty"`
+	HandshakeMode  string `yaml:"handshake-mode,omitempty"`
+	TrafficPattern string `yaml:"traffic-pattern,omitempty"`
+}
+
+func (m *MieruOption) Build() any {
+	options := &option.MieruOutboundOptions{
+		DialerOptions:  m.DialerOptions.Build(),
+		ServerOptions:  m.ServerOptions.Build(),
+		Transport:      m.Transport,
+		UserName:       m.UserName,
+		Password:       m.Password,
+		Multiplexing:   m.Multiplexing,
+		HandshakeMode:  m.HandshakeMode,
+		TrafficPattern: m.TrafficPattern,
+		Network:        clashNetworks(m.UDP),
+	}
+	// mihomo accepts several comma separated ranges in port-range.
+	for portRange := range strings.SplitSeq(m.PortRange, ",") {
+		portRange = strings.TrimSpace(portRange)
+		if portRange == "" {
+			continue
+		}
+		if !strings.Contains(portRange, "-") {
+			portRange += "-" + portRange
+		}
+		options.ServerPorts = append(options.ServerPorts, portRange)
 	}
 	return options
 }

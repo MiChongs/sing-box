@@ -222,7 +222,10 @@ func proxyInfo(server *Server, detour adapter.Outbound) *badjson.JSONObject {
 	case C.TypeBlock:
 		clashType = "Reject"
 	case C.TypeNested:
-		clashType = "Nested"
+		// Dashboards (metacubexd, zashboard, Yacd) only let the user pick a
+		// member of a "Selector"; a nested group is one whose members dial
+		// through the entry, reported in the nested fields below.
+		clashType = "Selector"
 	default:
 		clashType = C.ProxyDisplayName(detour.Type())
 	}
@@ -243,6 +246,11 @@ func proxyInfo(server *Server, detour adapter.Outbound) *badjson.JSONObject {
 		info.Put("history", []*adapter.URLTestHistory{})
 		info.Put("alive", false)
 		info.Put("delay", 0)
+	}
+
+	if nestedGroup, exit, isMember := group.NestedMemberInfo(detour); isMember {
+		info.Put("nestedGroup", nestedGroup)
+		info.Put("exit", exit)
 	}
 
 	if groupOutbound, isGroup := detour.(adapter.OutboundGroup); isGroup {
@@ -276,6 +284,16 @@ func proxyInfo(server *Server, detour adapter.Outbound) *badjson.JSONObject {
 			info.Put("fixed", selected)
 			info.Put("fixedSuspended", false)
 			info.Put("fixedActive", selected)
+		}
+
+		if nested, ok := detour.(*group.Nested); ok {
+			info.Put("nested", true)
+			info.Put("detour", nested.Detour())
+			var detourNow string
+			if entry, loaded := server.outbound.Outbound(nested.Detour()); loaded {
+				detourNow = group.RealTag(entry, N.NetworkTCP)
+			}
+			info.Put("detourNow", detourNow)
 		}
 
 		if region, ok := detour.(*group.SmartRegion); ok {
@@ -332,6 +350,11 @@ func getProxies(server *Server) func(w http.ResponseWriter, r *http.Request) {
 		for _, detour := range outbounds {
 			switch detour.Type() {
 			case C.TypeDirect, C.TypeBlock, C.TypeDNS:
+				continue
+			}
+			// Nested members stay listed in proxies (dashboards look up
+			// a group member's delay there) but are not GLOBAL choices.
+			if _, _, isMember := group.NestedMemberInfo(detour); isMember {
 				continue
 			}
 			allProxies = append(allProxies, detour.Tag())

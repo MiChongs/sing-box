@@ -76,6 +76,7 @@ require (
 	github.com/docker/go-units v0.5.0 // indirect
 	github.com/easytier/easytier/easytier-go v0.0.0-20261001013245-a017dc133c45 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
+	github.com/enfein/mieru/v3 v3.41.0 // indirect
 	github.com/felixge/httpsnoop v1.0.4 // indirect
 	github.com/florianl/go-nfqueue/v2 v2.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect

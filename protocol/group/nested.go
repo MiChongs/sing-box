@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"net"
-	"net/netip"
 	"slices"
 	"sync"
 
@@ -13,10 +12,10 @@ import (
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
-	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/json"
 	M "github.com/sagernet/sing/common/metadata"
+	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/service"
 )
 
@@ -32,15 +31,32 @@ var (
 	_ adapter.Lifecycle             = (*Nested)(nil)
 )
 
+// Nested is a selector whose members dial through detour: each connection
+// goes to the entry (detour) first, then to the selected exit.
+//
+// Every exit gets a member outbound <exit>@<group>, registered with the
+// outbound manager so that dashboards, URL tests and the connection list see
+// the chained path. A member is only a description of the chain: the outbound
+// that actually dials (a copy of the exit with detour set to the entry) is
+// built on the first connection or probe through it, so a provider with
+// hundreds of nodes costs one copy per node that is used, not per node listed.
+//
+// A member that is itself a group follows that group's selection on every
+// connection, chaining whichever node the group currently uses.
 type Nested struct {
 	*Selector
-	router          adapter.Router
-	registry        adapter.OutboundRegistry
-	detour          string
-	directTags      []string
-	shadowOutbounds map[string]adapter.Outbound
-	shadowList      []adapter.Outbound
-	shadowLock      sync.Mutex
+	router     adapter.Router
+	registry   adapter.OutboundRegistry
+	detour     string
+	directTags []string
+	blocked    *nestedBlocked
+
+	scope       *adapter.Scope
+	memberLock  sync.Mutex
+	members     map[string]*nestedMember
+	chainLock   sync.Mutex
+	leafChains  map[string]*nestedMember
+	chainClosed bool
 }
 
 func NewNested(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.NestedOutboundOptions) (adapter.Outbound, error) {
@@ -64,16 +80,26 @@ func NewNested(ctx context.Context, router adapter.Router, logger log.ContextLog
 		registry:   registry,
 		detour:     options.Detour,
 		directTags: options.Outbounds,
+		blocked:    &nestedBlocked{tag: nestedFallbackTag},
+		members:    make(map[string]*nestedMember),
+		leafChains: make(map[string]*nestedMember),
 	}, nil
 }
+
+const nestedFallbackTag = "Compatible"
 
 func (n *Nested) Type() string {
 	return C.TypeNested
 }
 
+// Detour returns the tag of the entry outbound.
+func (n *Nested) Detour() string {
+	return n.detour
+}
+
 func (n *Nested) Dependencies() []string {
 	dependencies := slices.Clone(n.directTags)
-	if n.detour != "" && !slices.Contains(dependencies, n.detour) {
+	if !slices.Contains(dependencies, n.detour) {
 		dependencies = append(dependencies, n.detour)
 	}
 	return dependencies
@@ -81,16 +107,13 @@ func (n *Nested) Dependencies() []string {
 
 func (n *Nested) References() ([]string, []string) {
 	references, dnsServers := n.Selector.References()
-	if n.detour != "" && !slices.Contains(references, n.detour) {
+	if !slices.Contains(references, n.detour) {
 		references = append(references, n.detour)
 	}
 	return references, dnsServers
 }
 
-func (n *Nested) shadowTag(rawTag string) string {
-	if rawTag == "Compatible" {
-		return rawTag
-	}
+func (n *Nested) memberTag(rawTag string) string {
 	return rawTag + "@" + n.Tag()
 }
 
@@ -98,16 +121,13 @@ func (n *Nested) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 	if stage != adapter.StartStateStart {
 		return nil
 	}
-
 	n.providerAccess.Lock()
 	defer n.providerAccess.Unlock()
 
-	if n.detour != "" {
-		_, loaded := n.outbound.Outbound(n.detour)
-		if !loaded {
-			return E.New("detour outbound not found: ", n.detour)
-		}
+	if _, loaded := n.outbound.Outbound(n.detour); !loaded {
+		return E.New("detour outbound not found: ", n.detour)
 	}
+	n.scope = scope
 
 	if n.useAllProviders {
 		var providerTags []string
@@ -125,49 +145,36 @@ func (n *Nested) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 			n.providers[tag] = p
 		}
 	}
-
-	directTags := slices.Clone(n.directTags)
-	if len(directTags)+len(n.providerTags) == 0 {
+	if len(n.directTags)+len(n.providerTags) == 0 {
 		return E.New("missing outbound and provider tags")
 	}
 
-	rawOutboundByTag := make(map[string]adapter.Outbound, len(directTags))
-	for i, tag := range directTags {
+	rawOutbounds := make([]adapter.Outbound, 0, len(n.directTags))
+	for i, tag := range n.directTags {
 		detour, loaded := n.outbound.Outbound(tag)
 		if !loaded {
 			return E.New("outbound ", i, " not found: ", tag)
 		}
-		rawOutboundByTag[tag] = detour
+		rawOutbounds = append(rawOutbounds, detour)
 	}
-
-	tags := directTags
-	if len(tags) == 0 {
-		detour, loaded := n.outbound.Outbound("Compatible")
+	if len(rawOutbounds) == 0 {
+		fallback, loaded := n.outbound.Outbound(nestedFallbackTag)
 		if !loaded {
-			return E.New("fallback outbound not found: Compatible")
+			return E.New("fallback outbound not found: ", nestedFallbackTag)
 		}
-		tags = append(tags, detour.Tag())
-		rawOutboundByTag[detour.Tag()] = detour
+		rawOutbounds = append(rawOutbounds, fallback)
 	}
 
-	shadowTags, shadowMap, newShadows, err := n.applyShadowOutbounds(tags, rawOutboundByTag)
+	tags, outboundByTag, err := n.syncMembers(rawOutbounds)
 	if err != nil {
 		return err
 	}
-
-	selected, err := n.outboundSelect(shadowMap, shadowTags)
+	selected, err := n.outboundSelect(outboundByTag, tags)
 	if err != nil {
-		n.closeShadows(newShadows)
 		return err
 	}
-
-	n.shadowLock.Lock()
-	n.shadowOutbounds = shadowMap
-	n.shadowList = newShadows
-	n.shadowLock.Unlock()
-
 	n.stateAccess.Lock()
-	n.tags, n.outbounds = shadowTags, shadowMap
+	n.tags, n.outbounds = tags, outboundByTag
 	n.selected.Store(selected)
 	n.stateAccess.Unlock()
 
@@ -180,27 +187,9 @@ func (n *Nested) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 	return nil
 }
 
-func (n *Nested) Close() error {
-	n.interruptGroup.Interrupt(true)
-	n.shadowLock.Lock()
-	shadows := n.shadowList
-	n.shadowList = nil
-	n.shadowOutbounds = nil
-	n.shadowLock.Unlock()
-
-	var err error
-	for _, shadow := range shadows {
-		err = E.Append(err, n.outbound.UnregisterOutbound(shadow.Tag()), func(err error) error {
-			return E.Cause(err, "unregister shadow outbound [", shadow.Tag(), "]")
-		})
-		common.Close(shadow)
-	}
-	return err
-}
-
 func (n *Nested) onProviderUpdated(tag string) error {
 	n.providerAccess.Lock()
-	tags, rawOutbounds, outboundsCache, err := collectProviderOutbounds(
+	_, rawOutbounds, outboundsCache, err := collectProviderOutbounds(
 		tag,
 		n.directTags,
 		n.outbound,
@@ -213,41 +202,25 @@ func (n *Nested) onProviderUpdated(tag string) error {
 		n.providerAccess.Unlock()
 		return E.Cause(err, n.Tag())
 	}
-
-	rawOutboundByTag := make(map[string]adapter.Outbound, len(rawOutbounds))
-	for _, detour := range rawOutbounds {
-		rawOutboundByTag[detour.Tag()] = detour
-	}
-
-	shadowTags, shadowMap, newShadows, err := n.applyShadowOutbounds(tags, rawOutboundByTag)
+	tags, outboundByTag, err := n.syncMembers(rawOutbounds)
 	if err != nil {
 		n.providerAccess.Unlock()
 		return E.Cause(err, n.Tag())
 	}
-
 	n.stateAccess.Lock()
-	detour, err := n.outboundSelect(shadowMap, shadowTags)
+	selected, err := n.outboundSelect(outboundByTag, tags)
 	if err != nil {
 		n.stateAccess.Unlock()
 		n.providerAccess.Unlock()
-		n.closeShadows(newShadows)
 		return err
 	}
-
-	n.shadowLock.Lock()
-	oldShadows := n.shadowList
-	n.shadowOutbounds = shadowMap
-	n.shadowList = newShadows
-	n.shadowLock.Unlock()
-
-	n.tags, n.outbounds, n.outboundsCache = shadowTags, shadowMap, outboundsCache
-	previous := n.selected.Swap(detour)
+	n.tags, n.outbounds, n.outboundsCache = tags, outboundByTag, outboundsCache
+	previous := n.selected.Swap(selected)
 	n.stateAccess.Unlock()
 	n.providerAccess.Unlock()
 
-	n.closeReplacedShadows(oldShadows, newShadows)
-
-	if previous != detour {
+	n.pruneLeafChains()
+	if previous != selected {
 		n.interruptGroup.Interrupt(n.interruptExternalConnections)
 		if n.history != nil {
 			n.history.NotifyUpdated()
@@ -256,105 +229,115 @@ func (n *Nested) onProviderUpdated(tag string) error {
 	return nil
 }
 
-func hashOutboundOptions(opt option.Outbound) [32]byte {
-	content, _ := json.Marshal(opt.Options)
-	h := sha256.New()
-	h.Write([]byte(opt.Type))
-	h.Write(content)
-	var sum [32]byte
-	copy(sum[:], h.Sum(nil))
-	return sum
-}
+// syncMembers maps the raw exits to member outbounds, reusing a member while
+// its exit is the same outbound or has the same options, and registers the
+// new members. Members whose exit left the group are unregistered, which
+// closes the outbounds they built. The returned map also holds each member
+// under its exit's tag, so a selection stored or requested by the plain tag
+// still resolves.
+func (n *Nested) syncMembers(rawOutbounds []adapter.Outbound) ([]string, map[string]adapter.Outbound, error) {
+	n.memberLock.Lock()
+	defer n.memberLock.Unlock()
 
-func (n *Nested) applyShadowOutbounds(tags []string, rawOutbounds map[string]adapter.Outbound) ([]string, map[string]adapter.Outbound, []adapter.Outbound, error) {
-	shadowTags := make([]string, 0, len(tags))
-	shadowMap := make(map[string]adapter.Outbound, len(tags)*2)
-	newShadows := make([]adapter.Outbound, 0, len(tags))
-	createdInThisRun := make([]adapter.Outbound, 0)
+	tags := make([]string, 0, len(rawOutbounds))
+	outboundByTag := make(map[string]adapter.Outbound, len(rawOutbounds)*2)
+	members := make(map[string]*nestedMember, len(rawOutbounds))
+	var created []*nestedMember
 
-	n.shadowLock.Lock()
-	existingShadows := n.shadowOutbounds
-	n.shadowLock.Unlock()
-
-	for _, tag := range tags {
-		shadowTag := n.shadowTag(tag)
-
-		if tag == "Compatible" {
-			if rawOutbound, exists := rawOutbounds[tag]; exists {
-				shadowTags = append(shadowTags, tag)
-				shadowMap[tag] = rawOutbound
-				continue
-			}
+	for _, raw := range rawOutbounds {
+		rawTag := raw.Tag()
+		if nestedPassthrough(raw) {
+			tags = append(tags, rawTag)
+			outboundByTag[rawTag] = raw
+			continue
 		}
-
-		rawOpt, foundOpt := n.findOutboundOption(tag)
-		if !foundOpt {
-			if rawOutbound, exists := rawOutbounds[tag]; exists {
-				n.logger.Warn("nested [", n.Tag(), "]: outbound option not found for [", tag, "], using original outbound")
-				shadowTags = append(shadowTags, tag)
-				shadowMap[tag] = rawOutbound
-				continue
-			}
-			n.closeShadows(createdInThisRun)
-			return nil, nil, nil, E.New("outbound not found: ", tag)
+		memberTag := n.memberTag(rawTag)
+		if _, duplicated := members[memberTag]; duplicated {
+			continue
 		}
-
-		if rawOpt.Type == C.TypeDirect || rawOpt.Type == C.TypeBlock {
-			if rawOutbound, exists := rawOutbounds[tag]; exists {
-				shadowTags = append(shadowTags, tag)
-				shadowMap[tag] = rawOutbound
-				continue
-			}
-		}
-
-		currentHash := hashOutboundOptions(rawOpt)
-
-		// 校验是否存在配置完全一致的影子实例，一致则复用
-		if existing, ok := existingShadows[shadowTag]; ok {
-			if sInst, isShadow := existing.(*shadowOutbound); isShadow && sInst.rawHash == currentHash {
-				shadowTags = append(shadowTags, shadowTag)
-				shadowMap[shadowTag] = existing
-				shadowMap[tag] = existing
-				newShadows = append(newShadows, existing)
-				continue
-			}
-			// 配置变更：先从全局管理器解绑旧 Tag，以便注册新实例
-			_ = n.outbound.UnregisterOutbound(shadowTag)
-		}
-
-		clonedOptions, err := cloneOptionsWithDetour(n.registry, rawOpt.Type, rawOpt.Options, n.detour)
+		member, err := n.reuseOrNewMember(n.members[memberTag], raw, memberTag)
 		if err != nil {
-			n.closeShadows(createdInThisRun)
-			return nil, nil, nil, E.Cause(err, "clone options for [", tag, "]")
+			n.unregisterMembers(created)
+			return nil, nil, err
 		}
-
-		rawShadowOutbound, err := n.registry.CreateOutbound(n.ctx, n.router, n.logger, shadowTag, rawOpt.Type, clonedOptions)
-		if err != nil {
-			n.closeShadows(createdInThisRun)
-			return nil, nil, nil, E.Cause(err, "create shadow outbound for [", tag, "]")
+		if member != n.members[memberTag] {
+			err = n.outbound.RegisterOutbound(member)
+			if err != nil {
+				n.unregisterMembers(created)
+				return nil, nil, E.Cause(err, "register nested member [", memberTag, "]")
+			}
+			created = append(created, member)
 		}
-
-		shadowOutboundInstance := &shadowOutbound{
-			Outbound: rawShadowOutbound,
-			parent:   n,
-			rawHash:  currentHash,
-		}
-
-		err = n.outbound.RegisterOutbound(shadowOutboundInstance)
-		if err != nil {
-			common.Close(shadowOutboundInstance)
-			n.closeShadows(createdInThisRun)
-			return nil, nil, nil, E.Cause(err, "register shadow outbound [", shadowTag, "]")
-		}
-
-		shadowTags = append(shadowTags, shadowTag)
-		shadowMap[shadowTag] = shadowOutboundInstance
-		shadowMap[tag] = shadowOutboundInstance
-		newShadows = append(newShadows, shadowOutboundInstance)
-		createdInThisRun = append(createdInThisRun, shadowOutboundInstance)
+		members[memberTag] = member
+		tags = append(tags, memberTag)
+		outboundByTag[memberTag] = member
+		outboundByTag[rawTag] = member
 	}
 
-	return shadowTags, shadowMap, newShadows, nil
+	for memberTag, member := range n.members {
+		if _, kept := members[memberTag]; !kept {
+			n.unregisterMember(member)
+		}
+	}
+	n.members = members
+	return tags, outboundByTag, nil
+}
+
+func (n *Nested) reuseOrNewMember(existing *nestedMember, raw adapter.Outbound, memberTag string) (*nestedMember, error) {
+	if existing != nil && existing.raw.Load() == raw {
+		return existing, nil
+	}
+	if existing != nil && existing.sameExit(raw) {
+		existing.raw.Store(raw)
+		return existing, nil
+	}
+	return n.newMember(raw, memberTag)
+}
+
+func (n *Nested) newMember(raw adapter.Outbound, memberTag string) (*nestedMember, error) {
+	member := &nestedMember{
+		parent: n,
+		tag:    memberTag,
+		rawTag: raw.Tag(),
+	}
+	member.raw.Store(raw)
+	if _, isGroup := raw.(adapter.OutboundGroup); isGroup {
+		member.group = true
+		return member, nil
+	}
+	options, loaded := n.findOutboundOption(raw.Tag())
+	if !loaded {
+		// Without its options the exit cannot be copied onto the entry.
+		// Dialing it directly would expose the exit to the local network,
+		// so the member refuses connections instead.
+		member.err = E.New("nested [", n.Tag(), "]: options of [", raw.Tag(), "] are unavailable (endpoints and nested chains cannot be chained again)")
+		n.logger.Warn(member.err)
+		return member, nil
+	}
+	content, err := json.Marshal(options.Options)
+	if err != nil {
+		return nil, E.Cause(err, "encode options of [", raw.Tag(), "]")
+	}
+	member.outboundType = options.Type
+	member.content = content
+	member.hash = sha256.Sum256(append([]byte(options.Type+"\x00"), content...))
+	return member, nil
+}
+
+func (n *Nested) unregisterMembers(members []*nestedMember) {
+	for _, member := range members {
+		n.unregisterMember(member)
+	}
+}
+
+func (n *Nested) unregisterMember(member *nestedMember) {
+	// Removing the member closes its scope and with it the outbound it built.
+	// A member that never reached the manager is closed here.
+	err := n.outbound.UnregisterOutbound(member.tag)
+	if err != nil {
+		n.logger.Debug(E.Cause(err, "unregister nested member [", member.tag, "]"))
+	}
+	member.close()
 }
 
 func (n *Nested) findOutboundOption(tag string) (option.Outbound, bool) {
@@ -373,63 +356,102 @@ func (n *Nested) findOutboundOption(tag string) (option.Outbound, bool) {
 	return option.Outbound{}, false
 }
 
-func cloneOptionsWithDetour(registry adapter.OutboundRegistry, outboundType string, options any, detour string) (any, error) {
-	content, err := json.Marshal(options)
-	if err != nil {
-		return nil, err
+// chainFor returns what a group member dials for the group's current node:
+// the registered member of the same exit when there is one, otherwise a
+// hidden chained copy kept per node.
+func (n *Nested) chainFor(leaf adapter.Outbound) (adapter.Outbound, error) {
+	if nestedPassthrough(leaf) {
+		if leaf.Tag() == nestedFallbackTag {
+			return nil, E.New("nested [", n.Tag(), "]: member group has no available node, blocking to prevent direct leak")
+		}
+		return leaf, nil
 	}
-	var rawMap map[string]any
-	err = json.Unmarshal(content, &rawMap)
-	if err != nil {
-		return nil, err
+	if _, isMember := leaf.(*nestedMember); isMember {
+		return nil, E.New("nested [", n.Tag(), "]: [", leaf.Tag(), "] is already a nested chain and cannot be chained again")
 	}
-	rawMap["detour"] = detour
-	modifiedContent, err := json.Marshal(rawMap)
-	if err != nil {
-		return nil, err
+	n.memberLock.Lock()
+	member := n.members[n.memberTag(leaf.Tag())]
+	n.memberLock.Unlock()
+	if member != nil && !member.group && member.raw.Load() == leaf {
+		return member.outbound()
 	}
-	cloned, loaded := registry.CreateOptions(outboundType)
-	if !loaded {
-		return nil, E.New("unknown outbound type: ", outboundType)
-	}
-	err = json.Unmarshal(modifiedContent, cloned)
-	if err != nil {
-		return nil, err
-	}
-	return cloned, nil
-}
 
-func (n *Nested) closeShadows(shadows []adapter.Outbound) {
-	for _, shadow := range shadows {
-		n.outbound.UnregisterOutbound(shadow.Tag())
-		common.Close(shadow)
+	n.chainLock.Lock()
+	if n.chainClosed {
+		n.chainLock.Unlock()
+		return nil, net.ErrClosed
 	}
-}
-
-func (n *Nested) closeReplacedShadows(oldShadows, newShadows []adapter.Outbound) {
-	newTags := common.Map(newShadows, func(it adapter.Outbound) string { return it.Tag() })
-	for _, oldShadow := range oldShadows {
-		if !slices.Contains(newShadows, oldShadow) {
-			// 仅在当前 Tag 已彻底被删除时才从管理器注销，防止误注销刚注册的新同名实例
-			if !slices.Contains(newTags, oldShadow.Tag()) {
-				n.outbound.UnregisterOutbound(oldShadow.Tag())
+	chain := n.leafChains[leaf.Tag()]
+	var replaced *nestedMember
+	if chain == nil || chain.raw.Load() != leaf {
+		if chain != nil && chain.sameExit(leaf) {
+			chain.raw.Store(leaf)
+		} else {
+			newChain, err := n.newMember(leaf, n.memberTag(leaf.Tag()))
+			if err != nil {
+				n.chainLock.Unlock()
+				return nil, err
 			}
-			// 无论是被同名新实例替换还是彻底删除，均关闭旧实例释放底层连接与资源
-			common.Close(oldShadow)
+			newChain.scope = n.scope
+			replaced = chain
+			chain = newChain
+			n.leafChains[leaf.Tag()] = chain
 		}
 	}
+	n.chainLock.Unlock()
+	if replaced != nil {
+		replaced.close()
+	}
+	if chain.group {
+		return nil, E.New("nested [", n.Tag(), "]: [", leaf.Tag(), "] did not resolve to a node")
+	}
+	return chain.outbound()
+}
+
+// pruneLeafChains drops hidden chains whose node left its provider.
+func (n *Nested) pruneLeafChains() {
+	n.chainLock.Lock()
+	var stale []*nestedMember
+	for tag, chain := range n.leafChains {
+		current, loaded := n.outbound.Outbound(tag)
+		if !loaded || !chain.sameExit(current) {
+			stale = append(stale, chain)
+			delete(n.leafChains, tag)
+		}
+	}
+	n.chainLock.Unlock()
+	for _, chain := range stale {
+		chain.close()
+	}
+}
+
+func (n *Nested) Close() error {
+	n.interruptGroup.Interrupt(true)
+	n.memberLock.Lock()
+	members := n.members
+	n.members = make(map[string]*nestedMember)
+	n.memberLock.Unlock()
+	for _, member := range members {
+		n.unregisterMember(member)
+	}
+	n.chainLock.Lock()
+	chains := n.leafChains
+	n.leafChains = make(map[string]*nestedMember)
+	n.chainClosed = true
+	n.chainLock.Unlock()
+	for _, chain := range chains {
+		chain.close()
+	}
+	return nil
 }
 
 func (n *Nested) checkDetourAvailable() error {
-	if n.detour == "" {
-		return E.New("nested [", n.Tag(), "]: detour is not configured")
-	}
 	detourOutbound, loaded := n.outbound.Outbound(n.detour)
 	if !loaded {
 		return E.New("nested [", n.Tag(), "]: detour [", n.detour, "] not found")
 	}
-	realTag := RealTag(detourOutbound, n.detour)
-	if realTag == "" || realTag == "Compatible" {
+	realTag := RealTag(detourOutbound, N.NetworkTCP)
+	if realTag == "" || realTag == nestedFallbackTag {
 		return E.New("nested [", n.Tag(), "]: detour [", n.detour, "] degraded to Compatible, blocking to prevent direct leak")
 	}
 	return nil
@@ -437,20 +459,24 @@ func (n *Nested) checkDetourAvailable() error {
 
 func (n *Nested) checkAvailable() error {
 	selected := n.selected.Load()
-	if selected == nil || selected.Tag() == "Compatible" {
+	if selected == nil || selected.Tag() == nestedFallbackTag {
 		return E.New("nested [", n.Tag(), "]: current outbound is not ready or degraded to Compatible, blocking to prevent direct leak")
 	}
 	return n.checkDetourAvailable()
 }
 
-func (n *Nested) SelectOutbound(tag string) bool {
-	if !slices.Contains(n.tags, tag) {
-		shadow := n.shadowTag(tag)
-		if slices.Contains(n.tags, shadow) {
-			tag = shadow
-		}
+// Selected never hands the router the Compatible fallback: the router dials
+// the selected member itself, so a direct fallback would bypass the entry.
+func (n *Nested) Selected(network string) adapter.Outbound {
+	selected := n.selected.Load()
+	if selected == nil || selected.Tag() == nestedFallbackTag {
+		return n.blocked
 	}
-	return n.Selector.SelectOutbound(tag)
+	return selected
+}
+
+func (n *Nested) SelectPreMatchOutbound(metadata *adapter.InboundContext, selectOutbound func(adapter.Outbound) (adapter.Outbound, adapter.PreMatchAction)) (adapter.Outbound, adapter.PreMatchAction) {
+	return selectOutbound(n.Selected(metadata.Network))
 }
 
 func (n *Nested) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
@@ -467,56 +493,38 @@ func (n *Nested) ListenPacket(ctx context.Context, destination M.Socksaddr) (net
 	return n.Selector.ListenPacket(ctx, destination)
 }
 
-type shadowOutbound struct {
-	adapter.Outbound
-	parent  *Nested
-	rawHash [32]byte
-}
-
-var _ adapter.Lifecycle = (*shadowOutbound)(nil)
-
-func (s *shadowOutbound) Start(stage adapter.StartStage, scope *adapter.Scope) error {
-	if lifecycle, ok := s.Outbound.(adapter.Lifecycle); ok {
-		return lifecycle.Start(stage, scope)
+// NestedMemberInfo reports the group and exit of a nested member outbound.
+func NestedMemberInfo(outbound adapter.Outbound) (group string, exit string, isMember bool) {
+	member, isMember := outbound.(*nestedMember)
+	if !isMember {
+		return "", "", false
 	}
-	return nil
+	return member.parent.Tag(), member.rawTag, true
 }
 
-func (s *shadowOutbound) Close() error {
-	return common.Close(s.Outbound)
-}
-
-func (s *shadowOutbound) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
-	if err := s.parent.checkDetourAvailable(); err != nil {
-		return nil, err
+func nestedPassthrough(outbound adapter.Outbound) bool {
+	switch outbound.Type() {
+	case C.TypeDirect, C.TypeBlock:
+		return true
 	}
-	return s.Outbound.DialContext(ctx, network, destination)
+	return outbound.Tag() == nestedFallbackTag
 }
 
-func (s *shadowOutbound) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
-	if err := s.parent.checkDetourAvailable(); err != nil {
-		return nil, err
-	}
-	return s.Outbound.ListenPacket(ctx, destination)
+// nestedBlocked stands in for the selection while the group has no usable
+// member.
+type nestedBlocked struct {
+	tag string
 }
 
-func (s *shadowOutbound) MultiplexEnabled() bool {
-	if m, ok := s.Outbound.(adapter.OutboundWithMultiplex); ok {
-		return m.MultiplexEnabled()
-	}
-	return false
+func (b *nestedBlocked) Type() string           { return C.TypeBlock }
+func (b *nestedBlocked) Tag() string            { return b.tag }
+func (b *nestedBlocked) Network() []string      { return []string{N.NetworkTCP, N.NetworkUDP} }
+func (b *nestedBlocked) Dependencies() []string { return nil }
+
+func (b *nestedBlocked) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+	return nil, E.New("nested group has no available member, blocking to prevent direct leak")
 }
 
-func (s *shadowOutbound) PreferredDomain(metadata *adapter.InboundContext, domain string) bool {
-	if p, ok := s.Outbound.(adapter.OutboundWithPreferredRoutes); ok {
-		return p.PreferredDomain(metadata, domain)
-	}
-	return false
-}
-
-func (s *shadowOutbound) PreferredAddress(metadata *adapter.InboundContext, address netip.Addr) bool {
-	if p, ok := s.Outbound.(adapter.OutboundWithPreferredRoutes); ok {
-		return p.PreferredAddress(metadata, address)
-	}
-	return false
+func (b *nestedBlocked) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
+	return nil, E.New("nested group has no available member, blocking to prevent direct leak")
 }

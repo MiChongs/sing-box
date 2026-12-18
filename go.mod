@@ -202,6 +202,7 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/cloudflare/circl v1.6.1
 	github.com/easytier/easytier/easytier-go v0.0.0-20261001013245-a017dc133c45
+	github.com/enfein/mieru/v3 v3.41.0
 	github.com/mdlayher/genetlink v1.4.0
 	github.com/mdlayher/wifi v0.9.0
 	github.com/metacubex/wazero v0.0.0-20260628025728-9ae6bdcf2a7d

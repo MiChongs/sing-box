@@ -33,7 +33,6 @@ func TestParseClashSkipsUnsupportedWithReason(t *testing.T) {
 		reason string
 	}{
 		{"ssr", `{name: n, type: ssr, server: a, port: 1, cipher: aes-128-cfb, password: x, obfs: plain, protocol: origin}`, "ShadowsocksR"},
-		{"mieru", `{name: n, type: mieru, server: a, port: 1}`, "mieru"},
 		{"sudoku", `{name: n, type: sudoku, server: a, port: 1}`, "sudoku"},
 		{"shadowquic", `{name: n, type: shadowquic, server: a, port: 1}`, "ShadowQUIC"},
 		{"gost-relay", `{name: n, type: gost-relay, server: a, port: 1}`, "GOST"},
