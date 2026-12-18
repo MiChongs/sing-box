@@ -15,8 +15,6 @@ import (
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/control"
 	E "github.com/sagernet/sing/common/exceptions"
-	M "github.com/sagernet/sing/common/metadata"
-	N "github.com/sagernet/sing/common/network"
 
 	"github.com/database64128/tfo-go/v2"
 
@@ -238,43 +236,26 @@ func (d *DefaultDialer) dialWithSelfBypass(ctx context.Context, dialer net.Diale
 	return conn, nil
 }
 
-func (d *DefaultDialer) dialSlowWithSelfBypass(dialer *tfo.Dialer, ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
+// attachSlowOpenSelfBypass registers the TCP Fast Open socket created by a
+// lazy slowOpenConn with the eBPF self-bypass registry once it is dialed.
+func (d *DefaultDialer) attachSlowOpenSelfBypass(conn *slowOpenConn) {
 	tracker := d.selfBypassTracker()
 	if tracker == nil {
-		return DialSlowContext(dialer, ctx, d.netns, network, destination)
+		return
 	}
-	if dialer.DisableTFO || N.NetworkName(network) != N.NetworkTCP {
-		address := destination.AddrString()
-		switch N.NetworkName(network) {
-		case N.NetworkTCP, N.NetworkUDP:
-			address = destination.String()
+	conn.dialFunc = func(dialCtx context.Context, dialer *tfo.Dialer, network string, address string, payload []byte) (net.Conn, error) {
+		attempt := newSelfBypassDialAttempt(tracker)
+		attemptCtx := context.WithValue(dialCtx, selfBypassDialAttemptKey{}, attempt)
+		conn, err := dialer.DialContext(attemptCtx, network, address, payload)
+		if err != nil {
+			attempt.cleanup()
+			return conn, err
 		}
-		return d.dialWithSelfBypass(ctx, dialer.Dialer, network, address)
+		if attempt.commit(conn) {
+			attempt.cleanup()
+		}
+		return conn, nil
 	}
-	dialCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	return &slowOpenConn{
-		dialer:      dialer,
-		ctx:         dialCtx,
-		cancel:      cancel,
-		netns:       d.netns,
-		network:     network,
-		destination: destination,
-		create:      make(chan struct{}),
-		done:        make(chan struct{}),
-		dialFunc: func(dialCtx context.Context, dialer *tfo.Dialer, network string, address string, payload []byte) (net.Conn, error) {
-			attempt := newSelfBypassDialAttempt(tracker)
-			attemptCtx := context.WithValue(dialCtx, selfBypassDialAttemptKey{}, attempt)
-			conn, err := dialer.DialContext(attemptCtx, network, address, payload)
-			if err != nil {
-				attempt.cleanup()
-				return conn, err
-			}
-			if attempt.commit(conn) {
-				attempt.cleanup()
-			}
-			return conn, nil
-		},
-	}, nil
 }
 
 // CloseUnclaimedEBPFSelfBypass releases a prepared self-bypass that no eBPF
@@ -356,20 +337,31 @@ func PrepareEBPFSelfBypass(networkManager adapter.NetworkManager, inbounds []opt
 // is skipped by every connect-time port selection. SO_REUSEADDR lets bind fall
 // back to ports held only by TIME_WAIT outbound sockets once nothing else is
 // free; the first pass still prefers unused ports.
-func appendEBPFOutboundPortReservation(networkManager adapter.NetworkManager, controlFunc control.Func) control.Func {
+//
+// The dialer is shared by both families, so reserve4 and reserve6 select the
+// families without a configured bind address.
+func appendEBPFOutboundPortReservation(networkManager adapter.NetworkManager, controlFunc control.Func, reserve4 bool, reserve6 bool) control.Func {
 	provider, loaded := networkManager.(interface{ EBPFLocalSocketAssign() bool })
-	if !loaded || !provider.EBPFLocalSocketAssign() {
+	if !loaded || !provider.EBPFLocalSocketAssign() || !reserve4 && !reserve6 {
 		return controlFunc
 	}
-	return control.Append(controlFunc, reserveEBPFOutboundPort)
+	return control.Append(controlFunc, func(network, address string, conn syscall.RawConn) error {
+		return reserveEBPFOutboundPort(network, address, conn, reserve4, reserve6)
+	})
 }
 
-func reserveEBPFOutboundPort(network, _ string, conn syscall.RawConn) error {
+func reserveEBPFOutboundPort(network, _ string, conn syscall.RawConn, reserve4 bool, reserve6 bool) error {
 	var sockaddr unix.Sockaddr
 	switch network {
 	case "tcp4":
+		if !reserve4 {
+			return nil
+		}
 		sockaddr = &unix.SockaddrInet4{}
 	case "tcp6":
+		if !reserve6 {
+			return nil
+		}
 		sockaddr = &unix.SockaddrInet6{}
 	default:
 		return nil

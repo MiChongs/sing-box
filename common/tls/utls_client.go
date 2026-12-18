@@ -13,8 +13,6 @@ import (
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
-	tf "github.com/sagernet/sing-box/common/tlsfragment"
-	"github.com/sagernet/sing-box/common/tlsspoof"
 	"github.com/sagernet/sing-box/common/utlsid"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
@@ -37,11 +35,7 @@ type UTLSClientConfig struct {
 	certificatePinSHA256  []byte
 	handshakeTimeout      time.Duration
 	id                    utls.ClientHelloID
-	fragment              bool
-	fragmentFallbackDelay time.Duration
-	recordFragment        bool
-	spoof                 string
-	spoofMethod           tlsspoof.Method
+	clientHello           clientHelloOptions
 }
 
 func (c *UTLSClientConfig) ServerName() string {
@@ -148,10 +142,7 @@ func (c *UTLSClientConfig) stdClientConfig() *STDClientConfig {
 }
 
 func (c *UTLSClientConfig) Client(conn net.Conn) (Conn, error) {
-	if c.fragment || c.recordFragment {
-		conn = tf.NewConn(conn, c.ctx, c.fragment, c.recordFragment, c.fragmentFallbackDelay)
-	}
-	conn, err := applyTLSSpoof(conn, c.spoof, c.spoofMethod)
+	conn, err := c.clientHello.wrapConn(c.ctx, conn)
 	if err != nil {
 		return nil, err
 	}
@@ -163,24 +154,10 @@ func (c *UTLSClientConfig) SetSessionIDGenerator(generator func(clientHello []by
 }
 
 func (c *UTLSClientConfig) Clone() Config {
-	cloned := &UTLSClientConfig{
-		ctx:                   c.ctx,
-		config:                c.config.Clone(),
-		serverName:            c.serverName,
-		certificateServerName: c.certificateServerName,
-		disableSNI:            c.disableSNI,
-		verifyServerName:      c.verifyServerName,
-		certificatePinSHA256:  append([]byte(nil), c.certificatePinSHA256...),
-		handshakeTimeout:      c.handshakeTimeout,
-		id:                    c.id,
-		fragment:              c.fragment,
-		fragmentFallbackDelay: c.fragmentFallbackDelay,
-		recordFragment:        c.recordFragment,
-		spoof:                 c.spoof,
-		spoofMethod:           c.spoofMethod,
-	}
-	cloned.SetServerName(cloned.serverName)
-	return cloned
+	cloned := *c
+	cloned.config = c.config.Clone()
+	cloned.SetServerName(c.serverName)
+	return &cloned
 }
 
 func (c *UTLSClientConfig) ECHConfigList() []byte {
@@ -397,7 +374,7 @@ func newUTLSClient(ctx context.Context, logger logger.ContextLogger, serverAddre
 	} else {
 		handshakeTimeout = C.TCPTimeout
 	}
-	spoof, spoofMethod, err := parseTLSSpoofOptions(serverName, options)
+	clientHello, err := parseClientHelloOptions(serverName, options)
 	if err != nil {
 		return nil, err
 	}
@@ -415,11 +392,7 @@ func newUTLSClient(ctx context.Context, logger logger.ContextLogger, serverAddre
 		certificatePinSHA256:  certificatePin,
 		handshakeTimeout:      handshakeTimeout,
 		id:                    id,
-		fragment:              options.Fragment,
-		fragmentFallbackDelay: time.Duration(options.FragmentFallbackDelay),
-		recordFragment:        options.RecordFragment,
-		spoof:                 spoof,
-		spoofMethod:           spoofMethod,
+		clientHello:           clientHello,
 	}
 	config.SetServerName(serverName)
 	if options.ECH != nil && options.ECH.Enabled {

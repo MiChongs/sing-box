@@ -148,7 +148,7 @@ func (h *MultiInbound) NewConnection(ctx context.Context, conn net.Conn, metadat
 	case "tls":
 		conn = obfs.NewTLSObfsServer(conn)
 	}
-	err := h.service.NewConnection(ctx, conn, adapter.UpstreamMetadata(metadata))
+	err := h.service.NewConnection(adapter.WithContext(ctx, &metadata), conn, adapter.UpstreamMetadata(metadata))
 	N.CloseOnHandshakeFailure(conn, onClose, err)
 	if err != nil {
 		if E.IsClosedOrCanceled(err) {
@@ -168,6 +168,7 @@ func (h *MultiInbound) NewPacket(buffer *buf.Buffer, source M.Socksaddr) {
 }
 
 func (h *MultiInbound) newConnection(ctx context.Context, conn net.Conn, metadata adapter.InboundContext) error {
+	metadata.User = adapter.ContextFrom(ctx).User
 	user, loaded := auth.UserFromContext[multiUser](ctx)
 	if !loaded {
 		return os.ErrInvalid

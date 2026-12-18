@@ -44,13 +44,13 @@ func TestNextDialerOptions(t *testing.T) {
 		if options.Inet4BindAddress == nil {
 			t.Fatal("inet4 bind address = nil, want 192.0.2.10")
 		}
-		if got := options.Inet4BindAddress.Build(netip.Addr{}); got != netip.MustParseAddr("192.0.2.10") {
+		if got := options.Inet4BindAddress.Addr; got != netip.MustParseAddr("192.0.2.10") {
 			t.Fatalf("inet4 bind address = %v, want 192.0.2.10", got)
 		}
 		if options.Inet6BindAddress == nil {
 			t.Fatal("inet6 bind address = nil, want 2001:db8::10")
 		}
-		if got := options.Inet6BindAddress.Build(netip.Addr{}); got != netip.MustParseAddr("2001:db8::10") {
+		if got := options.Inet6BindAddress.Addr; got != netip.MustParseAddr("2001:db8::10") {
 			t.Fatalf("inet6 bind address = %v, want 2001:db8::10", got)
 		}
 	})
@@ -61,10 +61,10 @@ func TestNextDialerOptions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NextDialerOptions error = %v, want nil", err)
 		}
-		if options.Inet4BindAddress == nil || !options.Inet4BindAddress.Build(netip.Addr{}).IsUnspecified() {
+		if options.Inet4BindAddress == nil || !options.Inet4BindAddress.Addr.IsUnspecified() {
 			t.Fatalf("inet4 bind address = %v, want 0.0.0.0", options.Inet4BindAddress)
 		}
-		if options.Inet6BindAddress == nil || !options.Inet6BindAddress.Build(netip.Addr{}).IsUnspecified() {
+		if options.Inet6BindAddress == nil || !options.Inet6BindAddress.Addr.IsUnspecified() {
 			t.Fatalf("inet6 bind address = %v, want ::", options.Inet6BindAddress)
 		}
 	})

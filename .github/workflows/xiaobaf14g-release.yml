@@ -183,6 +183,7 @@ jobs:
           TAGS="${OTHERS},with_naive_outbound,with_xhttp,netgo,with_ebpf,with_easytier"
           list GOOS=android GOARCH=arm64 CGO_ENABLED=1
           go list -deps ./cmd/internal/build_libbox > /dev/null
+          go list -deps github.com/sagernet/sing-ffi/cmd/sing-ffi > /dev/null
           du -sh ~/go/pkg/mod
 
       - name: Save Go module cache
@@ -642,7 +643,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      # build_libbox 用 git describe 读取版本号。
+      # make lib_android 默认用 read_tag 读取版本号，这里显式传 VERSION，tag 仅作兜底。
       - name: Set build tag
         run: git tag -f "${{ needs.prepare.outputs.tag }}"
 
@@ -688,17 +689,37 @@ jobs:
         with:
           ndk-version: ${{ env.NDK_VERSION }}
 
+      # sing-ffi 生成 Kotlin 绑定，需要 kotlinc（与上游 build.yml 同版本）。
+      - name: Cache Kotlin
+        id: cache-kotlin
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/kotlinc
+          key: kotlin-compiler-linux-2.4.10
+
+      - name: Setup Kotlin
+        if: steps.cache-kotlin.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/JetBrains/kotlin/releases/download/v2.4.10/kotlin-compiler-2.4.10.zip -o kotlin.zip
+          echo '473dd66c7a3ef4b182065b3da670466c1bf2773a9dbb0ed8b33a39fe9d4f876d  kotlin.zip' | sha256sum -c -
+          unzip -q kotlin.zip
+          rm kotlin.zip
+
+      - name: Configure Kotlin
+        working-directory: ${{ runner.temp }}
+        run: |
+          echo "$PWD/kotlinc/bin" >> "$GITHUB_PATH"
+          echo "KOTLIN_HOME=$PWD/kotlinc" >> "$GITHUB_ENV"
+
       - name: Build libbox
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk_local.outputs.path || steps.ndk_download.outputs.ndk-path }}
           GO_ARCH: ${{ matrix.go_arch }}
+          GOTOOLCHAIN: local
         run: |
           set -euo pipefail
-          make lib_install
-          export PATH="$PATH:$(go env GOPATH)/bin"
-          go run ./cmd/internal/build_libbox -target android -platform "android/${GO_ARCH}"
-          mkdir -p "dist/${GO_ARCH}"
-          mv libbox.aar libbox-legacy.aar "dist/${GO_ARCH}"
+          make lib_android TARGET="android/${GO_ARCH}" VERSION="${{ needs.prepare.outputs.version }}" OUT="dist/${GO_ARCH}"
           ls -lh "dist/${GO_ARCH}"
 
       - name: Upload library

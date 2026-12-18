@@ -5,7 +5,6 @@ import (
 	"net/netip"
 
 	"github.com/sagernet/sing-box/option"
-	"github.com/sagernet/sing/common/json/badoption"
 )
 
 // dialAuto is the Rust portal URL value that leaves the source address to the
@@ -35,7 +34,7 @@ func NextDialerOptions(next *option.NowhereNextOptions) (option.DialerOptions, e
 		if err != nil || !addr.Is4() {
 			return dialerOptions, fmt.Errorf("nowhere: dial4 must be auto or an IPv4 literal")
 		}
-		bind := badoption.Addr(addr)
+		bind := option.BindAddress{Addr: addr}
 		dialerOptions.Inet4BindAddress = &bind
 	}
 	if value := next.Dial6; value != "" && value != dialAuto {
@@ -46,7 +45,7 @@ func NextDialerOptions(next *option.NowhereNextOptions) (option.DialerOptions, e
 		if addr.Is4In6() {
 			return dialerOptions, fmt.Errorf("nowhere: dial6 must not be an IPv4-mapped IPv6 address")
 		}
-		bind := badoption.Addr(addr)
+		bind := option.BindAddress{Addr: addr}
 		dialerOptions.Inet6BindAddress = &bind
 	}
 	return dialerOptions, nil

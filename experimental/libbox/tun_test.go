@@ -52,14 +52,17 @@ func TestAndroidVPNRouteBypassPreservesRouteAddress(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, bypass := range []bool{false, true} {
-				platform := &tunOptions{options, routeRanges, option.TunPlatformOptions{AndroidVPNRouteBypass: bypass}}
-				if platform.GetAndroidVPNRouteBypass() != bypass {
+				platform, err := newTunOptions(options, option.TunPlatformOptions{AndroidVPNRouteBypass: bypass})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if platform.AndroidVPNRouteBypass != bypass {
 					t.Fatal("lost platform route bypass flag")
 				}
-				read := func(iterator RoutePrefixIterator) []netip.Prefix {
+				read := func(routes []RoutePrefix) []netip.Prefix {
 					var result []netip.Prefix
-					for iterator.HasNext() {
-						result = append(result, netip.MustParsePrefix(iterator.Next().String()))
+					for _, route := range routes {
+						result = append(result, netip.PrefixFrom(netip.MustParseAddr(route.Address), int(route.Prefix)))
 					}
 					return result
 				}
@@ -67,11 +70,11 @@ func TestAndroidVPNRouteBypassPreservesRouteAddress(t *testing.T) {
 					got  []netip.Prefix
 					want []netip.Prefix
 				}{
-					{read(platform.GetInet4RouteAddress()), options.Inet4RouteAddress},
-					{read(platform.GetInet6RouteAddress()), options.Inet6RouteAddress},
-					{read(platform.GetInet4RouteExcludeAddress()), options.Inet4RouteExcludeAddress},
-					{read(platform.GetInet6RouteExcludeAddress()), options.Inet6RouteExcludeAddress},
-					{append(read(platform.GetInet4RouteRange()), read(platform.GetInet6RouteRange())...), routeRanges},
+					{read(platform.Inet4RouteAddress), options.Inet4RouteAddress},
+					{read(platform.Inet6RouteAddress), options.Inet6RouteAddress},
+					{read(platform.Inet4RouteExcludeAddress), options.Inet4RouteExcludeAddress},
+					{read(platform.Inet6RouteExcludeAddress), options.Inet6RouteExcludeAddress},
+					{append(read(platform.Inet4RouteRange), read(platform.Inet6RouteRange)...), routeRanges},
 				} {
 					if !slices.Equal(pair.got, pair.want) {
 						t.Fatalf("bypass=%v: routes %v, want %v", bypass, pair.got, pair.want)

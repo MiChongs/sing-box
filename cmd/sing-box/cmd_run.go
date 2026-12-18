@@ -17,6 +17,7 @@ import (
 	"github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
 	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/experimental/deprecated"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	E "github.com/sagernet/sing/common/exceptions"
@@ -49,7 +50,7 @@ type OptionsEntry struct {
 	options option.Options
 }
 
-func readConfigAt(path string) (*OptionsEntry, error) {
+func readConfigAt(ctx context.Context, path string) (*OptionsEntry, error) {
 	var (
 		configContent []byte
 		err           error
@@ -71,7 +72,7 @@ func readConfigAt(path string) (*OptionsEntry, error) {
 	if err != nil {
 		return nil, E.Cause(err, "filter config at ", path)
 	}
-	options, err := json.UnmarshalExtendedContext[option.Options](globalCtx, configContent)
+	options, err := json.UnmarshalExtendedContext[option.Options](ctx, configContent)
 	if err != nil {
 		return nil, E.Cause(err, "decode config at ", path)
 	}
@@ -204,10 +205,10 @@ func preValidateJSONSyntax(data []byte) error {
 	return nil
 }
 
-func readConfig() ([]*OptionsEntry, error) {
+func readConfig(ctx context.Context) ([]*OptionsEntry, error) {
 	var optionsList []*OptionsEntry
 	for _, path := range configPaths {
-		optionsEntry, err := readConfigAt(path)
+		optionsEntry, err := readConfigAt(ctx, path)
 		if err != nil {
 			return nil, err
 		}
@@ -223,7 +224,7 @@ func readConfig() ([]*OptionsEntry, error) {
 			if (ext != ".json" && ext != ".jsonc" && ext != ".yaml" && ext != ".yml") || entry.IsDir() {
 				continue
 			}
-			optionsEntry, err := readConfigAt(filepath.Join(directory, entry.Name()))
+			optionsEntry, err := readConfigAt(ctx, filepath.Join(directory, entry.Name()))
 			if err != nil {
 				return nil, err
 			}
@@ -236,15 +237,15 @@ func readConfig() ([]*OptionsEntry, error) {
 	return optionsList, nil
 }
 
-func readConfigAndMerge() (option.Options, error) {
-	optionsList, err := readConfig()
+func readConfigAndMerge(ctx context.Context) (option.Options, error) {
+	optionsList, err := readConfig(ctx)
 	if err != nil {
 		return option.Options{}, err
 	}
-	return mergeOptionsList(optionsList)
+	return mergeOptionsList(ctx, optionsList)
 }
 
-func mergeOptionsList(optionsList []*OptionsEntry) (option.Options, error) {
+func mergeOptionsList(ctx context.Context, optionsList []*OptionsEntry) (option.Options, error) {
 	if len(optionsList) == 1 {
 		return optionsList[0].options, nil
 	}
@@ -253,13 +254,13 @@ func mergeOptionsList(optionsList []*OptionsEntry) (option.Options, error) {
 		err           error
 	)
 	for _, options := range optionsList {
-		mergedMessage, err = badjson.MergeJSON(globalCtx, options.options.RawMessage, mergedMessage, false)
+		mergedMessage, err = badjson.MergeJSON(ctx, options.options.RawMessage, mergedMessage, false)
 		if err != nil {
 			return option.Options{}, E.Cause(err, "merge config at ", options.path)
 		}
 	}
 	var mergedOptions option.Options
-	err = mergedOptions.UnmarshalJSONContext(globalCtx, mergedMessage)
+	err = mergedOptions.UnmarshalJSONContext(ctx, mergedMessage)
 	if err != nil {
 		return option.Options{}, E.Cause(err, "unmarshal merged config")
 	}
@@ -274,14 +275,14 @@ func (f configCheckerFunc) CheckConfig() error {
 	return f()
 }
 
-func create(options option.Options) (*box.Box, context.CancelFunc, error) {
+func create(ctx context.Context, options option.Options) (*box.Box, context.CancelFunc, error) {
 	if disableColor {
 		if options.Log == nil {
 			options.Log = &option.LogOptions{}
 		}
 		options.Log.DisableColor = true
 	}
-	ctx, cancel := context.WithCancel(service.ExtendContext(globalCtx))
+	ctx, cancel := context.WithCancel(ctx)
 	service.MustRegister[adapter.ConfigChecker](ctx, configCheckerFunc(check))
 	instance, err := box.New(box.Options{
 		Context:                    ctx,
@@ -317,11 +318,12 @@ func create(options option.Options) (*box.Box, context.CancelFunc, error) {
 }
 
 func run() error {
-	optionsList, err := readConfig()
+	ctx := deprecated.ContextWithCollector(service.ExtendContext(globalCtx))
+	optionsList, err := readConfig(ctx)
 	if err != nil {
 		return err
 	}
-	options, err := mergeOptionsList(optionsList)
+	options, err := mergeOptionsList(ctx, optionsList)
 	if err != nil {
 		return err
 	}
@@ -333,7 +335,7 @@ func run() error {
 	signal.Notify(osSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(osSignals)
 	for {
-		instance, cancel, createErr := create(options)
+		instance, cancel, createErr := create(ctx, options)
 		if createErr != nil {
 			return createErr
 		}
@@ -371,7 +373,8 @@ func run() error {
 			}
 			break
 		}
-		options, err = readConfigAndMerge()
+		ctx = deprecated.ContextWithCollector(service.ExtendContext(globalCtx))
+		options, err = readConfigAndMerge(ctx)
 		if err != nil {
 			return err
 		}

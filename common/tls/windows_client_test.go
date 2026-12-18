@@ -2147,11 +2147,7 @@ func TestValidateWindowsTLSOptionsRejections(t *testing.T) {
 		}, "client certificate"},
 		{"fragment", option.OutboundTLSOptions{
 			Enabled: true, Engine: C.TLSEngineWindows, ServerName: "x",
-			Fragment: true,
-		}, "tls fragment"},
-		{"record_fragment", option.OutboundTLSOptions{
-			Enabled: true, Engine: C.TLSEngineWindows, ServerName: "x",
-			RecordFragment: true,
+			Fragment: C.TLSFragmentSegment,
 		}, "tls fragment"},
 		{"kernel_tx", option.OutboundTLSOptions{
 			Enabled: true, Engine: C.TLSEngineWindows, ServerName: "x",

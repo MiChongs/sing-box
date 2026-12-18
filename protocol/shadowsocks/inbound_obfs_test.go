@@ -59,6 +59,9 @@ func TestInboundSimpleObfs(t *testing.T) {
 				case "relay":
 					options.Destinations = []option.ShadowsocksDestination{{Name: "backend", Password: userKey, ServerOptions: option.ServerOptions{Server: "127.0.0.1", ServerPort: 12345}}}
 					clientPassword = serverKey + ":" + userKey
+					// The relay's authenticated destination name follows the
+					// connection into the detoured backend inbound.
+					expectedUser = "backend"
 				}
 				routed := make(chan adapter.InboundContext, 1)
 				finished := make(chan struct{})

@@ -184,6 +184,10 @@ func (e *RealityClientConfig) Client(conn net.Conn) (Conn, error) {
 }
 
 func (e *RealityClientConfig) ClientHandshake(ctx context.Context, conn net.Conn) (aTLS.Conn, error) {
+	conn, err := e.uClient.clientHello.wrapConn(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
 	uConn, verifier, err := e.prepareClientHello(conn)
 	if err != nil {
 		return nil, err

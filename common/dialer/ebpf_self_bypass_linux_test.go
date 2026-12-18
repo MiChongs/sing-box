@@ -44,13 +44,13 @@ type socketAssignNetworkManager struct {
 func (m socketAssignNetworkManager) EBPFLocalSocketAssign() bool { return m.enabled }
 
 func TestOutboundPortReservationOnlyForLocalSocketAssign(t *testing.T) {
-	if appendEBPFOutboundPortReservation(socketAssignNetworkManager{}, nil) != nil {
+	if appendEBPFOutboundPortReservation(socketAssignNetworkManager{}, nil, true, true) != nil {
 		t.Fatal("cgroup or shared-only eBPF must keep connect-time port selection")
 	}
-	if appendEBPFOutboundPortReservation(noSelfBypassNetworkManager{}, nil) != nil {
+	if appendEBPFOutboundPortReservation(noSelfBypassNetworkManager{}, nil, true, true) != nil {
 		t.Fatal("a network manager without the capability must keep connect-time port selection")
 	}
-	controlFunc := appendEBPFOutboundPortReservation(socketAssignNetworkManager{enabled: true}, nil)
+	controlFunc := appendEBPFOutboundPortReservation(socketAssignNetworkManager{enabled: true}, nil, true, true)
 	if controlFunc == nil {
 		t.Fatal("local socket assignment must reserve outbound ports")
 	}
@@ -83,7 +83,7 @@ func TestOutboundPortReservationOnlyForLocalSocketAssign(t *testing.T) {
 		conn.Close()
 	}
 	// UDP keeps its own binding rules.
-	if err := reserveEBPFOutboundPort("udp4", "", nil); err != nil {
+	if err := reserveEBPFOutboundPort("udp4", "", nil, true, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -418,6 +418,7 @@ func TestSlowOpenConnCloseDuringDialUnregistersOnce(t *testing.T) {
 	var dialTCPConn atomic.Pointer[net.TCPConn]
 	dialCtx, cancel := context.WithCancel(context.Background())
 	conn := &slowOpenConn{
+		dialer:      &DefaultDialer{},
 		ctx:         dialCtx,
 		cancel:      cancel,
 		network:     N.NetworkTCP,
@@ -547,6 +548,7 @@ func TestSlowOpenConnCloseDuringDialUnregistersOnce(t *testing.T) {
 func TestSlowOpenConnWriteToOnCloseReturnsClosed(t *testing.T) {
 	dialCtx, cancel := context.WithCancel(context.Background())
 	conn := &slowOpenConn{
+		dialer:  &DefaultDialer{},
 		ctx:     dialCtx,
 		cancel:  cancel,
 		network: N.NetworkTCP,
@@ -604,6 +606,7 @@ func TestSlowOpenConnWriteToOnCloseReturnsClosed(t *testing.T) {
 	// Pure Close-before-Write WriteTo must return os.ErrClosed deterministically.
 	dialCtx2, cancel2 := context.WithCancel(context.Background())
 	conn2 := &slowOpenConn{
+		dialer:  &DefaultDialer{},
 		ctx:     dialCtx2,
 		cancel:  cancel2,
 		network: N.NetworkTCP,

@@ -40,15 +40,6 @@ import (
 
 const applePinnedHashSize = sha256.Size
 
-var (
-	newAppleUserAnchors      = certificate.NewAppleAnchors
-	newAppleProxyBridge      = proxybridge.New
-	newAppleTransportSession = func(shared *appleTransportShared) (unsafe.Pointer, error) {
-		session, err := shared.newSession()
-		return unsafe.Pointer(session), err
-	}
-)
-
 func splitApplePinnedHashes(flatHashes []byte) ([][]byte, error) {
 	if len(flatHashes)%applePinnedHashSize != 0 {
 		return nil, E.New("invalid pinned hash list")
@@ -149,7 +140,7 @@ func newAppleTransport(ctx context.Context, logger logger.ContextLogger, rawDial
 			sessionConfig.close()
 		}
 	}()
-	bridge, err := newAppleProxyBridge(ctx, logger, "apple http proxy", rawDialer)
+	bridge, err := proxybridge.New(ctx, logger, "apple http proxy", rawDialer)
 	if err != nil {
 		return nil, err
 	}
@@ -164,12 +155,11 @@ func newAppleTransport(ctx context.Context, logger logger.ContextLogger, rawDial
 		timeFunc: ntp.TimeFuncFromContext(ctx),
 	}
 	shared.refs.Store(1)
-	sessionRef, err := newAppleTransportSession(shared)
+	session, err := shared.newSession()
 	if err != nil {
 		bridge.Close()
 		return nil, err
 	}
-	session := (*C.box_apple_http_session_t)(sessionRef)
 	releaseConfig = false
 	return &appleTransport{
 		shared:  shared,
@@ -224,7 +214,7 @@ func newAppleSessionConfig(ctx context.Context, options option.HTTPClientOptions
 		certificatePinSHA256:  validated.CertificatePinSHA256,
 	}
 	if len(validated.UserPEM) > 0 {
-		userAnchors, anchorsErr := newAppleUserAnchors(validated.UserPEM)
+		userAnchors, anchorsErr := certificate.NewAppleAnchors(validated.UserPEM)
 		if anchorsErr != nil {
 			return appleSessionConfig{}, anchorsErr
 		}
@@ -338,9 +328,6 @@ func (s *appleTransportShared) newSession() (*C.box_apple_http_session_t, error)
 func (t *appleTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	if requestRequiresHTTP1(request) {
 		return nil, E.New("HTTP upgrade requests are unsupported in Apple HTTP engine")
-	}
-	if request.URL == nil {
-		return nil, E.New("missing request URL")
 	}
 	switch request.URL.Scheme {
 	case "http", "https":

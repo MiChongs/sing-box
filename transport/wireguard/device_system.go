@@ -12,6 +12,7 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/kernelports"
 	"github.com/sagernet/sing-box/common/wgtun"
+	transportDevice "github.com/sagernet/sing-box/transport/device"
 	tun "github.com/sagernet/sing-tun"
 	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
@@ -38,13 +39,9 @@ type systemDevice struct {
 }
 
 func newSystemDevice(options DeviceOptions) (*systemDevice, error) {
-	if options.Name == "" {
-		options.Name = tun.CalculateInterfaceName("wg")
-	}
 	inet4Address, inet6Address := deviceAddresses(options.Address)
 	return &systemDevice{
 		options:      options,
-		dialer:       options.CreateDialer(options.Name),
 		events:       make(chan wgTun.Event, 1),
 		inet4Address: inet4Address,
 		inet6Address: inet6Address,
@@ -104,7 +101,7 @@ func (w *systemDevice) Start() error {
 	if runtime.GOOS == "darwin" {
 		tunOptions.AutoRoute = true
 	}
-	tunInterface, err := tun.New(tunOptions)
+	tunInterface, err := transportDevice.OpenTun(&tunOptions, "wg", "")
 	if err != nil {
 		return err
 	}
@@ -113,6 +110,8 @@ func (w *systemDevice) Start() error {
 		tunInterface.Close()
 		return err
 	}
+	w.options.Name = tunOptions.Name
+	w.dialer = w.options.CreateDialer(tunOptions.Name)
 	ports, err := kernelports.New()
 	if err != nil {
 		w.options.Logger.Warn(E.Cause(err, "reserve selector ports"))

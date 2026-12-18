@@ -200,9 +200,9 @@ func TestTCPConcurrentSelf(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("127.0.0.2 is a local address on Linux only")
 	}
-	entryPort, upstreamPort, apiPort := reserveOpenVPNTCPPort(t), reserveOpenVPNTCPPort(t), reserveOpenVPNTCPPort(t)
-	httpProxyPort := reserveOpenVPNTCPPort(t)
-	echoPort := reserveOpenVPNEchoPort(t)
+	entryPort, upstreamPort, apiPort := reserveLoopbackTCPPort(t), reserveLoopbackTCPPort(t), reserveLoopbackTCPPort(t)
+	httpProxyPort := reserveLoopbackTCPPort(t)
+	echoPort := reserveEchoPort(t)
 	startTCPConcurrentEcho(t, echoPort)
 	startConfirmingHTTPProxy(t, httpProxyPort)
 	multi := []string{"127.0.0.2", "127.0.0.1"}
@@ -326,7 +326,7 @@ func TestTCPConcurrentSelf(t *testing.T) {
 // TestMASQUETCPConcurrent races addresses inside the tunnel: 10.8.0.99 is in
 // the server's prefix but belongs to nobody, so a serial dial would wait on it.
 func TestMASQUETCPConcurrent(t *testing.T) {
-	apiPort := reserveOpenVPNTCPPort(t)
+	apiPort := reserveLoopbackTCPPort(t)
 	tunnel := []string{"10.8.0.99", masqueServerAddress}
 	environment := startMASQUEConfigured(t, []int{1}, 1, true, 0, nil, nil, func(server, client *option.Options) {
 		client.DNS = &option.DNSOptions{RawDNSOptions: option.RawDNSOptions{
@@ -344,9 +344,9 @@ func TestMASQUETCPConcurrent(t *testing.T) {
 		}
 	})
 	for _, target := range []string{"tunnel.invalid", "routed.invalid"} {
-		echoPort := reserveOpenVPNEchoPort(t)
+		echoPort := reserveEchoPort(t)
 		var elapsed time.Duration
-		require.NoError(t, testOpenVPNEchoWithConn(echoPort, func() (net.Conn, error) {
+		require.NoError(t, testVPNEchoWithConn(echoPort, func() (net.Conn, error) {
 			client := socks.NewClient(N.SystemDialer, M.ParseSocksaddrHostPort("127.0.0.1", environment.clientProxyPort), socks.Version5, "", "")
 			startedAt := time.Now()
 			conn, err := client.DialContext(context.Background(), N.NetworkTCP, M.ParseSocksaddrHostPort(target, echoPort))

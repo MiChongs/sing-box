@@ -14,3 +14,9 @@ const (
 	RealityKeyShareHybrid    = "hybrid"
 	RealityKeyShareClassical = "classical"
 )
+
+const (
+	TLSFragmentSegment  = "segment"
+	TLSFragmentDisorder = "disorder"
+	TLSFragmentRecord   = "record"
+)

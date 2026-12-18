@@ -25,6 +25,7 @@ type Device interface {
 	WaitWriteInboundBuffers(packetBuffers []*buf.Buffer) error
 	SetPacketWriter(writer PacketWriter)
 	PortAddresses() (netip.Addr, netip.Addr)
+	IsLocalAddress(address netip.Addr) bool
 	PortMTU() uint32
 	AttachReturn(returnPath tun.Return) error
 	DetachReturn(returnPath tun.Return) error
@@ -56,8 +57,9 @@ type Options struct {
 	// SourceAddress optionally selects the local address used by the internal
 	// stack for a destination. An invalid or wrong-family result falls back to
 	// the first configured address of that family.
-	SourceAddress func(destination netip.Addr) netip.Addr
-	Configuration Configuration
+	SourceAddress      func(destination netip.Addr) netip.Addr
+	RouteByDestination func(destination netip.Addr) *tun.OutboundQueue
+	Configuration      Configuration
 }
 
 type Configuration struct {

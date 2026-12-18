@@ -10,9 +10,6 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/control"
-	M "github.com/sagernet/sing/common/metadata"
-
-	"github.com/database64128/tfo-go/v2"
 )
 
 func appendEBPFSelfBypassDialer(_ adapter.NetworkManager, _ *net.Dialer) {}
@@ -23,9 +20,7 @@ func (d *DefaultDialer) dialWithSelfBypass(ctx context.Context, dialer net.Diale
 	return dialer.DialContext(ctx, network, address)
 }
 
-func (d *DefaultDialer) dialSlowWithSelfBypass(dialer *tfo.Dialer, ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
-	return DialSlowContext(dialer, ctx, d.netns, network, destination)
-}
+func (d *DefaultDialer) attachSlowOpenSelfBypass(*slowOpenConn) {}
 
 func bindEBPFSelfBypassConnLifecycle(_ adapter.NetworkManager, conn net.Conn) net.Conn {
 	return conn
@@ -55,7 +50,7 @@ func AppendEBPFSelfBypass(_ adapter.NetworkManager, controlFunc control.Func) co
 	return controlFunc
 }
 
-func appendEBPFOutboundPortReservation(_ adapter.NetworkManager, controlFunc control.Func) control.Func {
+func appendEBPFOutboundPortReservation(_ adapter.NetworkManager, controlFunc control.Func, _ bool, _ bool) control.Func {
 	return controlFunc
 }
 
