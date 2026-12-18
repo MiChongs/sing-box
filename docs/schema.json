@@ -12363,6 +12363,9 @@
         },
         "timeout": {
           "$ref": "#/$defs/Duration"
+        },
+        "auto_probe": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

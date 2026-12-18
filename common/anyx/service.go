@@ -80,13 +80,14 @@ func newService(options ServiceOptions) (*Service, error) {
 	if interval == 0 {
 		interval = 30 * time.Minute
 	}
-	if strings.TrimSpace(string(paddingScheme)) == "auto" && interval >= time.Minute {
-		go service.autoPaddingLoop(interval)
+	mode := strings.TrimSpace(string(paddingScheme))
+	if isAutoPaddingMode(mode) && interval >= time.Minute {
+		go service.autoPaddingLoop(interval, mode)
 	}
 	return service, nil
 }
 
-func (s *Service) autoPaddingLoop(interval time.Duration) {
+func (s *Service) autoPaddingLoop(interval time.Duration, mode string) {
 	minWait := interval * 7 / 10
 	maxWait := interval * 13 / 10
 	diff := maxWait - minWait
@@ -101,7 +102,7 @@ func (s *Service) autoPaddingLoop(interval time.Duration) {
 		timer := time.NewTimer(wait)
 		select {
 		case <-timer.C:
-			factory, err := newPaddingFactory([]byte("auto"))
+			factory, err := newPaddingFactory([]byte(mode))
 			if err == nil {
 				s.padding.Store(factory)
 			}

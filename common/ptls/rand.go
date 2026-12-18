@@ -1,7 +1,7 @@
 package ptls
 
 import (
-	"crypto/rand"
+	crand "crypto/rand"
 	"io"
 	"sync"
 	"time"
@@ -25,7 +25,7 @@ func (r *ptlsRand) Read(p []byte) (int, error) {
 	switch r.step {
 	case 0:
 		if len(p) == 32 {
-			n, err := io.ReadFull(rand.Reader, p)
+			n, err := io.ReadFull(crand.Reader, p)
 			if err != nil {
 				return n, err
 			}
@@ -42,5 +42,5 @@ func (r *ptlsRand) Read(p []byte) (int, error) {
 		}
 	}
 
-	return rand.Reader.Read(p)
+	return crand.Reader.Read(p)
 }

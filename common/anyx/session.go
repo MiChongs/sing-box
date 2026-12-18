@@ -3,8 +3,10 @@ package anyx
 import (
 	std_bufio "bufio"
 	"context"
+	"crypto/md5"
 	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"io"
 	"math/big"
 	"net"
@@ -83,7 +85,7 @@ func newClientSession(client *Client, conn net.Conn) *session {
 	settingsData := settings{
 		settingVersion:    strconv.Itoa(protocolVersion),
 		settingClient:     client.clientMetadata,
-		settingPaddingMD5: factory.md5Sum,
+		settingPaddingMD5: client.getReportedMD5(),
 	}.Bytes()
 	pending := buf.NewSize(frameOverhead + len(settingsData))
 	putFrameHeader(pending.Extend(frameOverhead), commandSettings, 0, len(settingsData))
@@ -606,6 +608,16 @@ func (s *session) handleServerSettings(length int) error {
 }
 
 func (s *session) handleUpdatePaddingScheme(length int) error {
+	if s.isClient && s.client != nil && length > 0 {
+		buffer, err := s.readFrame(length)
+		if err != nil {
+			return err
+		}
+		sum := md5.Sum(buffer.Bytes())
+		buffer.Release()
+		s.client.learnServerPaddingMD5(hex.EncodeToString(sum[:]))
+		return nil
+	}
 	return s.discard(length)
 }
 
@@ -780,9 +792,33 @@ func (s *session) writePacketLocked(data []byte) error {
 	}
 	s.packetCount++
 	factory := s.padding.Load()
-	if s.packetCount >= factory.stop {
+	if factory == nil || factory.stop == 0 {
 		s.sendPadding = false
 		return common.Error(s.conn.Write(data))
+	}
+	if s.packetCount >= factory.stop {
+		if !factory.perpetual {
+			s.sendPadding = false
+			return common.Error(s.conn.Write(data))
+		}
+		var minIdx, maxIdx uint32
+		if factory.stop > perpetualLoopMin {
+			minIdx = perpetualLoopMin
+			maxIdx = min(uint32(perpetualLoopMax), factory.stop-1)
+		} else {
+			minIdx = 0
+			maxIdx = factory.stop - 1
+		}
+		if maxIdx > minIdx {
+			offset, err := rand.Int(rand.Reader, big.NewInt(int64(maxIdx-minIdx)+1))
+			if err == nil {
+				s.packetCount = minIdx + uint32(offset.Int64())
+			} else {
+				s.packetCount = minIdx
+			}
+		} else {
+			s.packetCount = minIdx
+		}
 	}
 	for _, size := range factory.GenerateRecordPayloadSizes(s.packetCount) {
 		if size == paddingCheckMark {

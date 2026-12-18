@@ -14,8 +14,19 @@ import (
 )
 
 const (
-	paddingCheckMark = -1
-	maxPaddingSize   = 1 << 20
+	paddingCheckMark      = -1
+	maxPaddingSize        = 1 << 20
+	perpetualPaddingLines = 512
+	perpetualLoopMin      = 3
+	perpetualLoopMax      = 33
+)
+
+const (
+	paddingModeOff                 = "off"
+	paddingModeAuto                = "auto"
+	paddingModeAutoHTTP            = "auto_http"
+	paddingModeAutoPerpetually     = "auto_perpetually"
+	paddingModeAutoHTTPPerpetually = "auto_http_perpetually"
 )
 
 var DefaultPaddingScheme = []byte(`stop=8
@@ -37,35 +48,70 @@ type paddingFactory struct {
 	rawScheme []byte
 	md5Sum    string
 	stop      uint32
+	perpetual bool
 	records   map[uint32][]paddingRange
 }
 
 func newPaddingFactory(rawScheme []byte) (*paddingFactory, error) {
 	trimmed := strings.TrimSpace(string(rawScheme))
 	switch trimmed {
-	case "off":
+	case paddingModeOff:
 		return &paddingFactory{
-			rawScheme: []byte("off"),
-			md5Sum:    "off",
+			rawScheme: []byte(paddingModeOff),
+			md5Sum:    paddingModeOff,
 			stop:      0,
 			records:   make(map[uint32][]paddingRange),
 		}, nil
-	case "auto":
-		rawScheme = GenerateRandomPaddingScheme()
+	case paddingModeAuto:
+		rawScheme = GenerateRandomPaddingScheme(false, false)
+	case paddingModeAutoHTTP:
+		rawScheme = GenerateRandomPaddingScheme(true, false)
+	case paddingModeAutoPerpetually:
+		rawScheme = GenerateRandomPaddingScheme(false, true)
+	case paddingModeAutoHTTPPerpetually:
+		rawScheme = GenerateRandomPaddingScheme(true, true)
 	}
 	scheme := parseSettings(rawScheme)
 	if len(scheme) == 0 {
 		return nil, ErrPaddingScheme
 	}
-	stop, err := strconv.Atoi(scheme["stop"])
-	if err != nil {
-		return nil, E.Extend(ErrPaddingScheme, "parse stop: ", err)
+	var (
+		stop      int
+		perpetual bool
+	)
+	loopValue, hasLoop := scheme["loop"]
+	stopValue, hasStop := scheme["stop"]
+	switch {
+	case hasLoop && hasStop:
+		return nil, E.Extend(ErrPaddingScheme, "cannot specify both stop and loop")
+	case hasLoop:
+		parsedLoop, err := strconv.Atoi(loopValue)
+		if err != nil {
+			return nil, E.Extend(ErrPaddingScheme, "parse loop: ", err)
+		}
+		if parsedLoop <= 0 {
+			return nil, E.Extend(ErrPaddingScheme, "invalid loop: ", parsedLoop)
+		}
+		stop = parsedLoop
+		perpetual = true
+	case hasStop:
+		parsedStop, err := strconv.Atoi(stopValue)
+		if err != nil {
+			return nil, E.Extend(ErrPaddingScheme, "parse stop: ", err)
+		}
+		if parsedStop < 0 {
+			return nil, E.Extend(ErrPaddingScheme, "invalid stop: ", parsedStop)
+		}
+		stop = parsedStop
+	default:
+		return nil, E.Extend(ErrPaddingScheme, "missing stop or loop")
 	}
 	sum := md5.Sum(rawScheme)
 	factory := &paddingFactory{
 		rawScheme: rawScheme,
 		md5Sum:    hex.EncodeToString(sum[:]),
 		stop:      uint32(stop),
+		perpetual: perpetual,
 		records:   make(map[uint32][]paddingRange),
 	}
 	for key, value := range scheme {
@@ -185,58 +231,65 @@ func appendScopeStr(buf []byte, start, end int) []byte {
 	return strconv.AppendInt(buf, int64(end), 10)
 }
 
-func GenerateRandomPaddingScheme() []byte {
+func GenerateRandomPaddingScheme(httpMode bool, perpetual bool) []byte {
 	r := newFastRand()
 
-	stopVal := r.intBetween(6, 10)
-	dataPackets := stopVal - 2
-
-	lengths := make([]int, dataPackets)
-	burstIdx := r.intBetween(0, min(3, dataPackets-1))
-	lengths[burstIdx] = r.intBetween(4, 6)
-
-	budget := 16 - lengths[burstIdx]
-	for p := 0; p < dataPackets; p++ {
-		if p == burstIdx {
-			continue
-		}
-		lengths[p] = 1
-		budget--
-	}
-	for budget > 0 {
-		target := r.intBetween(0, dataPackets-1)
-		if target != burstIdx && lengths[target] < 3 {
-			lengths[target]++
-			budget--
-		} else {
-			break
-		}
+	var totalLines int
+	if perpetual {
+		totalLines = perpetualPaddingLines
+	} else {
+		totalLines = r.intBetween(6, 10)
 	}
 
-	buf := make([]byte, 0, 384)
+	bufCap := 384
+	if perpetual {
+		bufCap = totalLines * 48
+	}
+	buf := make([]byte, 0, bufCap)
 
-	buf = append(buf, "stop="...)
-	buf = strconv.AppendInt(buf, int64(stopVal), 10)
+	if perpetual {
+		buf = append(buf, "loop="...)
+	} else {
+		buf = append(buf, "stop="...)
+	}
+	buf = strconv.AppendInt(buf, int64(totalLines), 10)
 	buf = append(buf, '\n')
 
-	s0, e0 := r.scope(34, 50)
-	buf = append(buf, "0="...)
-	buf = appendScopeStr(buf, s0, e0)
-	buf = append(buf, '\n')
+	startPacket := 0
+	burstIdx := -1
+	if !httpMode {
+		s0, e0 := r.scope(34, 50)
+		buf = append(buf, "0="...)
+		buf = appendScopeStr(buf, s0, e0)
+		buf = append(buf, '\n')
 
-	s1, e1 := r.scope(100, 250)
-	buf = append(buf, "1="...)
-	buf = appendScopeStr(buf, s1, e1)
-	buf = append(buf, '\n')
+		s1, e1 := r.scope(100, 250)
+		buf = append(buf, "1="...)
+		buf = appendScopeStr(buf, s1, e1)
+		buf = append(buf, '\n')
+
+		startPacket = 2
+	}
+
+	dataPackets := totalLines - startPacket
+	if !httpMode && dataPackets > 0 {
+		burstIdx = r.intBetween(0, min(3, dataPackets-1))
+	}
 
 	intervalGenerated := false
 
 	for p := 0; p < dataPackets; p++ {
-		packetNum := p + 2
+		packetNum := startPacket + p
 		buf = strconv.AppendInt(buf, int64(packetNum), 10)
 		buf = append(buf, '=')
 
-		unitCount := lengths[p]
+		var unitCount int
+		if p == burstIdx {
+			unitCount = r.intBetween(4, 6)
+		} else {
+			unitCount = r.sampleUnitCount()
+		}
+
 		for u := 0; u < unitCount; u++ {
 			// 前置 interval 判定 (5% 概率)
 			if r.intBetween(1, 100) <= 5 {
@@ -278,12 +331,33 @@ func GenerateRandomPaddingScheme() []byte {
 		}
 	}
 
-	// 确定性保底：若全流程未随机命中 interval，强制追加到首个数据包末尾，消除递归与重试开销
-	if !intervalGenerated {
+	// 确定性保底：若全流程未随机命中 interval，强制追加到末尾，消除递归与重试开销
+	if !intervalGenerated && dataPackets > 0 {
 		si, ei := r.scope(10, 30)
 		buf = append(buf, ',')
 		buf = appendScopeStr(buf, si, ei)
 	}
 
 	return buf
+}
+
+func isAutoPaddingMode(mode string) bool {
+	switch mode {
+	case paddingModeAuto, paddingModeAutoHTTP, paddingModeAutoPerpetually, paddingModeAutoHTTPPerpetually:
+		return true
+	default:
+		return false
+	}
+}
+
+func (r *fastRand) sampleUnitCount() int {
+	slot := r.intBetween(0, 8)
+	switch {
+	case slot < 5:
+		return 1
+	case slot == 5:
+		return 2
+	default:
+		return r.intBetween(2, 4)
+	}
 }

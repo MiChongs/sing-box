@@ -1241,14 +1241,16 @@ func (e *ServerEngine) Start() error {
 		e.tunIf = nil
 		return err
 	}
-	var addresses []string
-	for _, prefix := range e.tunOptions.Inet4Address {
-		addresses = append(addresses, prefix.String())
+
+	var addrStrs []string
+	for _, pfx := range e.tunOptions.Inet4Address {
+		addrStrs = append(addrStrs, pfx.String())
 	}
-	for _, prefix := range e.tunOptions.Inet6Address {
-		addresses = append(addresses, prefix.String())
+	for _, pfx := range e.tunOptions.Inet6Address {
+		addrStrs = append(addrStrs, pfx.String())
 	}
-	e.logger.Info("pseudovpn: started interface ", e.tunOptions.Name, " ", strings.Join(addresses, " "), ", mtu ", e.mtu)
+	e.logger.Info("pseudovpn: started interface ", e.tunOptions.Name, " ", strings.Join(addrStrs, " "), ", mtu ", e.mtu)
+
 	go e.tunReadLoop(e.tunIf)
 	return nil
 }

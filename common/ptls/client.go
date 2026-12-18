@@ -2,7 +2,6 @@ package ptls
 
 import (
 	"context"
-	crand "crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -23,56 +22,6 @@ import (
 )
 
 var _ aTLS.Config = (*ClientConfig)(nil)
-
-type quicDCIDEntry struct {
-	dcid      []byte
-	createdAt time.Time
-}
-
-// quicClientRand 专为 QUIC 客户端设计的确定性随机数注入器
-type quicClientRand struct {
-	psk     [32]byte
-	mu      sync.Mutex
-	entries []quicDCIDEntry
-}
-
-func (r *quicClientRand) SetDestinationConnectionID(dcid []byte) {
-	if len(dcid) == 0 {
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	now := time.Now()
-	valid := r.entries[:0]
-	for _, entry := range r.entries {
-		if now.Sub(entry.createdAt) <= 10*time.Second {
-			valid = append(valid, entry)
-		}
-	}
-	r.entries = append(valid, quicDCIDEntry{
-		dcid:      append([]byte(nil), dcid...),
-		createdAt: now,
-	})
-}
-
-func (r *quicClientRand) Read(p []byte) (int, error) {
-	if len(p) == 32 {
-		r.mu.Lock()
-		now := time.Now()
-		for len(r.entries) > 0 {
-			entry := r.entries[0]
-			r.entries = r.entries[1:]
-			if now.Sub(entry.createdAt) <= 10*time.Second {
-				r.mu.Unlock()
-				sessID := PackSessionID(&r.psk, entry.dcid, now)
-				copy(p, sessID[:])
-				return 32, nil
-			}
-		}
-		r.mu.Unlock()
-	}
-	return crand.Reader.Read(p)
-}
 
 // UTLSClientConfig 封装独立的 uTLS 引擎专属状态
 type UTLSClientConfig struct {

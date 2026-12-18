@@ -139,6 +139,7 @@ icon: material/new-box
     "handshake_timeout": "",
     "fallback": {
       "enabled": true,
+      "auto_probe": false,
       "server": "",
       "server_port": 443,
       "qos": "",
@@ -1001,7 +1002,7 @@ PTLS 替代常规 TLS 实现，只能与以下 TLS 字段同时使用——服�
 
 ==仅服务器==
 
-签发叶子证书的密钥类型：`ecdsa`（P-256，默认）或 `rsa`（2048 位）。应与伪装目标站一致。
+签发叶子证书的密钥类型：`ecdsa-p256`（默认）、`ecdsa-p384`、`ecdsa-p521`、`rsa-2048`、`rsa-4096` 或 `ed25519`。`ecdsa` 与 `rsa` 分别是 `ecdsa-p256` 与 `rsa-2048` 的简写。应与伪装目标站一致，可用 `sing-box tools inspect-cert` 查看。
 
 #### leaf_der_size / chain_der_size / target_entropy
 
@@ -1040,6 +1041,7 @@ SNI 不匹配 `server_name` / `server_names` 时直接关闭连接，而不是�
 | 字段          | 说明                                                                  |
 |---------------|-----------------------------------------------------------------------|
 | `enabled`     | 默认启用，设为 `false` 时认证失败的连接直接关闭。                    |
+| `auto_probe`  | 启动 30 秒后及每次证书轮转前探测回落目标，探测成功时改用测得的 `leaf_type`、DER 大小与信息熵。默认关闭。 |
 | `server`      | 回落地址：IP、域名或 unix socket 路径。为空时使用 `server_name`。    |
 | `server_port` | 回落端口，默认 `443`；unix socket 时忽略。                           |
 | `qos`         | 转发连接的带宽限制，例如 `10mb/s`。为空时不限制。                    |

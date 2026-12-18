@@ -139,6 +139,7 @@ icon: material/new-box
     "handshake_timeout": "",
     "fallback": {
       "enabled": true,
+      "auto_probe": false,
       "server": "",
       "server_port": 443,
       "qos": "",
@@ -1010,7 +1011,7 @@ Validity of issued leaf certificates, `2160h` (90 days) by default.
 
 ==Server only==
 
-Key type of issued leaf certificates: `ecdsa` (P-256, default) or `rsa` (2048 bits). Use the type of the site being imitated.
+Key type of issued leaf certificates: `ecdsa-p256` (default), `ecdsa-p384`, `ecdsa-p521`, `rsa-2048`, `rsa-4096` or `ed25519`. `ecdsa` and `rsa` are short for `ecdsa-p256` and `rsa-2048`. Use the type of the site being imitated; `sing-box tools inspect-cert` prints it.
 
 #### leaf_der_size / chain_der_size / target_entropy
 
@@ -1049,6 +1050,7 @@ Where to relay connections that fail authentication.
 | Field         | Description                                                                                         |
 |---------------|-----------------------------------------------------------------------------------------------------|
 | `enabled`     | Enabled unless set to `false`; when disabled, failed connections are closed.                       |
+| `auto_probe`  | Probe the fallback target 30s after start and before each certificate renewal, and use the measured `leaf_type`, sizes and entropy when the probe succeeds. Disabled by default. |
 | `server`      | Fallback address: an IP, a domain or a unix socket path. `server_name` when empty.                 |
 | `server_port` | Fallback port, `443` by default; ignored for unix sockets.                                          |
 | `qos`         | Bandwidth limit of the relayed connection, such as `10mb/s`. Unlimited when empty.                 |

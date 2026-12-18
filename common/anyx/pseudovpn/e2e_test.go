@@ -52,8 +52,8 @@ func (t *fakeTUN) Write(p []byte) (int, error) {
 
 func (t *fakeTUN) Name() (string, error)                  { return "fake-anyx", nil }
 func (t *fakeTUN) Start() error                           { return nil }
-func (t *fakeTUN) UpdateOptions(tun.Options) error        { return nil }
 func (t *fakeTUN) UpdateRouteOptions(_ tun.Options) error { return nil }
+func (t *fakeTUN) UpdateOptions(_ tun.Options) error      { return nil }
 func (t *fakeTUN) Close() error {
 	t.once.Do(func() { close(t.closed) })
 	return nil

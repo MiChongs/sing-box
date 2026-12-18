@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
@@ -18,12 +19,12 @@ import (
 	"net"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	quic "github.com/sagernet/quic-go"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	E "github.com/sagernet/sing/common/exceptions"
@@ -31,27 +32,15 @@ import (
 )
 
 var _ aTLS.ServerConfig = (*ServerConfig)(nil)
-var (
-	_ quic.PTLSInitialGatekeeper = (*ServerConfig)(nil)
-	_ quic.PTLSSNIChecker        = (*ServerConfig)(nil)
-)
-
-type quicTagRecord struct {
-	remoteAddr string
-	expireAt   time.Time
-	count      uint8
-}
 
 type ServerConfig struct {
 	access           sync.RWMutex
 	tlsConfig        *tls.Config
 	pskList          [][32]byte
 	relayer          *FallbackRelayer
-	fallbackConfig   quic.PTLSFallbackConfig
+	serverQUICState
 	timeTolerance    time.Duration
 	replayCache      *ReplayCache
-	quicTagMu        sync.Mutex
-	quicTags         map[[24]byte]quicTagRecord
 	rejectUnknownSNI bool
 	serverNames      []string
 	handshakeTimeout time.Duration
@@ -62,7 +51,7 @@ type ServerConfig struct {
 	isDynamicCA   bool
 	caCert        *x509.Certificate
 	caKeyPair     *tls.Certificate
-	leafPriv      crypto.Signer
+	leafType      string
 	targetDomain  string
 	dnsNames      []string
 	validity      time.Duration
@@ -72,6 +61,12 @@ type ServerConfig struct {
 	checkInterval time.Duration
 	ctx           context.Context
 	cancel        context.CancelFunc
+
+	// Fallback 自适应探测字段
+	autoProbe       bool
+	fallbackServer  string
+	fallbackPort    uint16
+	fallbackTimeout time.Duration
 }
 
 var inboundAllowlist = map[string]struct{}{
@@ -211,61 +206,57 @@ func NewServer(ctx context.Context, logger log.ContextLogger, options option.Inb
 	}
 
 	cacheSize := opts.ReplayCacheSize
-	if cacheSize <= 0 {
-		cacheSize = 65536
+
+	// 提取并规范化 Fallback 配置
+	fbServer := ""
+	var fbPort uint16
+	var fbTimeout time.Duration
+	var autoProbe bool
+
+	if opts.Fallback != nil {
+		fbServer = opts.Fallback.Server
+		fbPort = opts.Fallback.ServerPort
+		fbTimeout = opts.Fallback.Timeout.Build()
+		autoProbe = opts.Fallback.AutoProbe
+	}
+	if fbServer == "" {
+		fbServer = targetDomain // 默认联动 server_name
+	}
+	if fbPort == 0 && !strings.HasPrefix(fbServer, "unix:") && !strings.HasPrefix(fbServer, "/") {
+		fbPort = 443
+	}
+	if fbTimeout <= 0 {
+		fbTimeout = 10 * time.Second
 	}
 
-	// 构造具有 QPS、QoS、硬超时的 Fallback 转发器 (默认开启)
 	var relayer *FallbackRelayer
-	var fallbackConfig quic.PTLSFallbackConfig
 	if opts.Fallback.IsEnabled() {
-		fbServer := ""
-		var fbPort uint16
 		var fbQPS int
 		var fbQoS string
-		var fbTimeout time.Duration
-
 		if opts.Fallback != nil {
-			fbServer = opts.Fallback.Server
-			fbPort = opts.Fallback.ServerPort
 			fbQPS = opts.Fallback.QPS
 			fbQoS = opts.Fallback.QoS
-			fbTimeout = opts.Fallback.Timeout.Build()
-		}
-		if fbServer == "" {
-			fbServer = targetDomain // 默认联动 server_name
-		}
-		if fbPort == 0 && !strings.HasPrefix(fbServer, "unix:") && !strings.HasPrefix(fbServer, "/") {
-			fbPort = 443
-		}
-		if fbTimeout <= 0 {
-			fbTimeout = 10 * time.Second
 		}
 		relayer = NewFallbackRelayer(fbServer, fbPort, fbQPS, fbQoS, fbTimeout)
-
-		fallbackConfig = quic.PTLSFallbackConfig{
-			Enabled: true,
-			Server:  fbServer,
-			Port:    fbPort,
-			QPS:     fbQPS,
-			QoS:     fbQoS,
-			Timeout: fbTimeout,
-		}
 	}
 
+	baseReplayCache := NewReplayCache(cacheSize, timeTolerance)
 	serverConfig := &ServerConfig{
 		tlsConfig:        tlsConfig,
 		pskList:          pskList,
 		relayer:          relayer,
-		fallbackConfig:   fallbackConfig,
 		timeTolerance:    timeTolerance,
-		replayCache:      NewReplayCache(cacheSize, timeTolerance),
-		quicTags:         make(map[[24]byte]quicTagRecord),
+		replayCache:      baseReplayCache,
 		rejectUnknownSNI: opts.RejectUnknownSNI || options.RejectUnknownSNI,
 		serverNames:      serverNames,
 		handshakeTimeout: hsTimeout,
 		logger:           logger,
+		autoProbe:        autoProbe,
+		fallbackServer:   fbServer,
+		fallbackPort:     fbPort,
+		fallbackTimeout:  fbTimeout,
 	}
+	serverConfig.initQUIC(opts, targetDomain, baseReplayCache, cacheSize, timeTolerance)
 
 	// 动态 CA 证书链填充签发模式 (优先级最高)
 	if opts.IsDynamicCAMode() {
@@ -285,17 +276,6 @@ func NewServer(ctx context.Context, logger log.ContextLogger, options option.Inb
 		caCert, err := x509.ParseCertificate(caKeyPair.Certificate[0])
 		if err != nil {
 			return nil, E.Cause(err, "ptls: parse ca certificate")
-		}
-
-		var leafPriv crypto.Signer
-		switch strings.ToLower(opts.LeafType) {
-		case "rsa":
-			leafPriv, err = rsa.GenerateKey(rand.Reader, 2048)
-		default:
-			leafPriv, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		}
-		if err != nil {
-			return nil, err
 		}
 
 		validity := opts.CertificateValidity.Build()
@@ -369,7 +349,7 @@ func NewServer(ctx context.Context, logger log.ContextLogger, options option.Inb
 		serverConfig.isDynamicCA = true
 		serverConfig.caCert = caCert
 		serverConfig.caKeyPair = &caKeyPair
-		serverConfig.leafPriv = leafPriv
+		serverConfig.leafType = opts.LeafType
 		serverConfig.targetDomain = certCommonName
 		serverConfig.dnsNames = dnsNames
 		serverConfig.validity = validity
@@ -459,22 +439,36 @@ func NewServer(ctx context.Context, logger log.ContextLogger, options option.Inb
 }
 
 func (s *ServerConfig) issueCertificate() (*tls.Certificate, error) {
+	leafPriv, err := generateLeafKey(s.leafType)
+	if err != nil {
+		return nil, err
+	}
+
 	serialNumber, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
 		return nil, err
 	}
+
+	keyUsage := x509.KeyUsageDigitalSignature
+	if _, ok := leafPriv.(*rsa.PrivateKey); ok {
+		keyUsage |= x509.KeyUsageKeyEncipherment
+	}
+
 	leafTemplate := &x509.Certificate{
 		SerialNumber: serialNumber,
 		Subject:      pkix.Name{CommonName: s.targetDomain},
 		DNSNames:     s.dnsNames,
 		NotBefore:    time.Now().Add(-1 * time.Hour), // 回拨 1 小时防客户端时钟轻微偏移
 		NotAfter:     time.Now().Add(s.validity),
-		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		KeyUsage:     keyUsage,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 
+	// 锁定 CA 签名私钥，消除非对称加密大整数抖动
+	signingCAKey := wrapFixedLenSigner(s.caKeyPair.PrivateKey)
+
 	// 先生成未填充的基准叶子证书 (既用于探测实际原生体积，也可在无需填充时直接复用，消除重复签名)
-	baseDER, err := x509.CreateCertificate(rand.Reader, leafTemplate, s.caCert, s.leafPriv.Public(), s.caKeyPair.PrivateKey)
+	baseDER, err := x509.CreateCertificate(rand.Reader, leafTemplate, s.caCert, leafPriv.Public(), signingCAKey)
 	if err != nil {
 		return nil, err
 	}
@@ -485,13 +479,16 @@ func (s *ServerConfig) issueCertificate() (*tls.Certificate, error) {
 		effectiveLeafSize = s.leafDERSize
 	}
 
-	// 预判断是否满足双证书填充要求 (附加证书至少需要 MinAttachedCertSize 物理字节)
-	isDualCert := s.chainDERSize-effectiveLeafSize >= MinAttachedCertSize
+	// 动态计算适合当前 CA 规格的附加垫片证书最小物理尺寸
+	minAttachedSize := MinAttachedCertSizeForCA(s.caKeyPair.PrivateKey)
+
+	// 预判断是否满足双证书填充要求 (附加证书至少需要 minAttachedSize 物理字节)
+	isDualCert := s.chainDERSize-effectiveLeafSize >= minAttachedSize
 
 	var leafDER []byte
 	if isDualCert {
 		if s.leafDERSize > len(baseDER) {
-			leafDER, err = PadCertificateDER(leafTemplate, s.caCert, s.leafPriv.Public(), s.caKeyPair.PrivateKey, s.leafDERSize, s.targetEntropy)
+			leafDER, err = PadCertificateDER(leafTemplate, s.caCert, leafPriv.Public(), signingCAKey, s.leafDERSize, s.targetEntropy)
 			if err != nil {
 				return nil, err
 			}
@@ -501,7 +498,7 @@ func (s *ServerConfig) issueCertificate() (*tls.Certificate, error) {
 	} else {
 		// 空间不足以容纳合规附加证书，裁撤附加证书，叶子证书顶格填充至目标整链尺寸
 		if s.chainDERSize > len(baseDER) {
-			leafDER, err = PadCertificateDER(leafTemplate, s.caCert, s.leafPriv.Public(), s.caKeyPair.PrivateKey, s.chainDERSize, s.targetEntropy)
+			leafDER, err = PadCertificateDER(leafTemplate, s.caCert, leafPriv.Public(), signingCAKey, s.chainDERSize, s.targetEntropy)
 			if err != nil {
 				return nil, err
 			}
@@ -513,8 +510,8 @@ func (s *ServerConfig) issueCertificate() (*tls.Certificate, error) {
 	certs := [][]byte{leafDER}
 	if isDualCert {
 		attachedSize := s.chainDERSize - len(leafDER)
-		if attachedSize >= MinAttachedCertSize {
-			attachedDER, err := GenerateAttachedCertificate(s.caCert, s.caKeyPair.PrivateKey, attachedSize, s.targetEntropy, leafDER)
+		if attachedSize >= minAttachedSize {
+			attachedDER, err := GenerateAttachedCertificate(s.caCert, signingCAKey, attachedSize, s.targetEntropy, leafDER)
 			if err != nil {
 				return nil, err
 			}
@@ -522,7 +519,7 @@ func (s *ServerConfig) issueCertificate() (*tls.Certificate, error) {
 		} else {
 			// 防御性兜底：若由于未知极端边界导致剩余空间不足以容纳附加证书，
 			// 回退将叶子证书顶格拉伸至目标整链尺寸，确保整链尺寸不产生断崖失真
-			leafDER, err = PadCertificateDER(leafTemplate, s.caCert, s.leafPriv.Public(), s.caKeyPair.PrivateKey, s.chainDERSize, s.targetEntropy)
+			leafDER, err = PadCertificateDER(leafTemplate, s.caCert, leafPriv.Public(), signingCAKey, s.chainDERSize, s.targetEntropy)
 			if err != nil {
 				return nil, err
 			}
@@ -530,19 +527,32 @@ func (s *ServerConfig) issueCertificate() (*tls.Certificate, error) {
 		}
 	}
 
+	parsedLeaf, _ := x509.ParseCertificate(leafDER)
+
 	return &tls.Certificate{
 		Certificate: certs,
-		PrivateKey:  s.leafPriv,
+		PrivateKey:  leafPriv,
+		Leaf:        parsedLeaf,
 	}, nil
 }
 
 func (s *ServerConfig) certRenewalLoop() {
+	var probeC <-chan time.Time
+	if s.autoProbe {
+		probeTimer := time.NewTimer(30 * time.Second)
+		defer probeTimer.Stop()
+		probeC = probeTimer.C
+	}
+
 	ticker := time.NewTicker(s.checkInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-s.ctx.Done():
 			return
+		case <-probeC:
+			probeC = nil
+			s.probeAndUpdateCertificate()
 		case <-ticker.C:
 			s.checkAndRenewCertificate()
 		}
@@ -552,6 +562,9 @@ func (s *ServerConfig) certRenewalLoop() {
 func (s *ServerConfig) checkAndRenewCertificate() {
 	cert := s.currentCert.Load()
 	if cert == nil || len(cert.Certificate) == 0 {
+		if s.autoProbe {
+			s.probeFallbackParams()
+		}
 		if newCert, err := s.issueCertificate(); err == nil {
 			s.currentCert.Store(newCert)
 		}
@@ -563,6 +576,9 @@ func (s *ServerConfig) checkAndRenewCertificate() {
 	}
 	if leaf != nil {
 		if time.Until(leaf.NotAfter) <= s.validity/3 {
+			if s.autoProbe {
+				s.probeFallbackParams()
+			}
 			if newCert, err := s.issueCertificate(); err == nil {
 				s.currentCert.Store(newCert)
 			}
@@ -593,10 +609,9 @@ func (s *ServerConfig) Clone() aTLS.Config {
 		tlsConfig:        s.tlsConfig.Clone(),
 		pskList:          append([][32]byte(nil), s.pskList...),
 		relayer:          s.relayer,
-		fallbackConfig:   s.fallbackConfig,
+		serverQUICState:  s.serverQUICState,
 		timeTolerance:    s.timeTolerance,
 		replayCache:      s.replayCache,
-		quicTags:         make(map[[24]byte]quicTagRecord),
 		rejectUnknownSNI: s.rejectUnknownSNI,
 		serverNames:      append([]string(nil), s.serverNames...),
 		handshakeTimeout: s.handshakeTimeout,
@@ -604,7 +619,7 @@ func (s *ServerConfig) Clone() aTLS.Config {
 		isDynamicCA:      s.isDynamicCA,
 		caCert:           s.caCert,
 		caKeyPair:        s.caKeyPair,
-		leafPriv:         s.leafPriv,
+		leafType:         s.leafType,
 		targetDomain:     s.targetDomain,
 		dnsNames:         append([]string(nil), s.dnsNames...),
 		validity:         s.validity,
@@ -614,6 +629,10 @@ func (s *ServerConfig) Clone() aTLS.Config {
 		checkInterval:    s.checkInterval,
 		ctx:              s.ctx,
 		cancel:           s.cancel,
+		autoProbe:        s.autoProbe,
+		fallbackServer:   s.fallbackServer,
+		fallbackPort:     s.fallbackPort,
+		fallbackTimeout:  s.fallbackTimeout,
 	}
 	if cert := s.currentCert.Load(); cert != nil {
 		cloned.currentCert.Store(cert)
@@ -711,7 +730,7 @@ func (s *ServerConfig) ServerHandshake(ctx context.Context, conn net.Conn) (aTLS
 
 	var (
 		matchedTime time.Time
-		matchedTag  []byte
+		matchedTag  [24]byte
 		matched     bool
 	)
 	for i := range pskList {
@@ -736,7 +755,7 @@ func (s *ServerConfig) ServerHandshake(ctx context.Context, conn net.Conn) (aTLS
 		return fallback(fullHead)
 	}
 
-	if !s.replayCache.CheckAndAdd(matchedTag, now) {
+	if !s.replayCache.CheckAndAdd(matchedTag[:], now) {
 		return fallback(fullHead)
 	}
 
@@ -900,108 +919,6 @@ func (s *ServerConfig) Read(p []byte) (int, error) {
 	return rand.Reader.Read(p)
 }
 
-// GetFallbackConfig 暴露声明式回落配置给 quic-go 传输层
-func (s *ServerConfig) GetFallbackConfig() quic.PTLSFallbackConfig {
-	s.access.RLock()
-	defer s.access.RUnlock()
-	return s.fallbackConfig
-}
-
-// CheckSNI 供 quic-go 在 Initial 阶段静默丢弃未知 SNI（不进入回落）。
-// 首个 Initial 包中取不到 SNI 时放行，由 TLS 握手阶段的 reject_unknown_sni 处理。
-func (s *ServerConfig) CheckSNI(serverName string) bool {
-	if serverName == "" {
-		return true
-	}
-	s.access.RLock()
-	rejectUnknownSNI := s.rejectUnknownSNI
-	serverNames := s.serverNames
-	s.access.RUnlock()
-	if !rejectUnknownSNI || len(serverNames) == 0 {
-		return true
-	}
-	return matchAnySNI(serverNames, serverName)
-}
-
-// VerifyInitial 执行纯计算型无状态首包验签
-func (s *ServerConfig) VerifyInitial(dcid []byte, clientHelloRandom []byte, rawPacket []byte, remoteAddr net.Addr) (bool, error) {
-	if len(clientHelloRandom) != 32 || remoteAddr == nil {
-		return false, nil
-	}
-
-	s.access.RLock()
-	pskList := s.pskList
-	tolerance := s.timeTolerance
-	replayCache := s.replayCache
-	s.access.RUnlock()
-
-	var (
-		matchedTime time.Time
-		matchedTag  []byte
-		matched     bool
-	)
-	for i := range pskList {
-		clientTime, authTag, valid := UnpackSessionID(&pskList[i], dcid, clientHelloRandom)
-		if valid {
-			matchedTime = clientTime
-			matchedTag = authTag
-			matched = true
-			break
-		}
-	}
-	if !matched {
-		return false, nil
-	}
-
-	now := time.Now()
-	diff := now.Sub(matchedTime)
-	if diff < 0 {
-		diff = -diff
-	}
-	if diff > tolerance {
-		return false, nil
-	}
-
-	var tagKey [24]byte
-	copy(tagKey[:], matchedTag)
-	addrStr := remoteAddr.String()
-
-	s.quicTagMu.Lock()
-	if len(s.quicTags) > 2048 {
-		for k, v := range s.quicTags {
-			if now.After(v.expireAt) {
-				delete(s.quicTags, k)
-			}
-		}
-	}
-
-	rec, exists := s.quicTags[tagKey]
-	if exists {
-		if now.After(rec.expireAt) || rec.remoteAddr != addrStr || rec.count >= 3 {
-			s.quicTagMu.Unlock()
-			return false, nil
-		}
-		rec.count++
-		s.quicTags[tagKey] = rec
-		s.quicTagMu.Unlock()
-		return true, nil
-	}
-
-	if replayCache != nil && !replayCache.CheckAndAdd(matchedTag, now) {
-		s.quicTagMu.Unlock()
-		return false, nil
-	}
-
-	s.quicTags[tagKey] = quicTagRecord{
-		remoteAddr: addrStr,
-		expireAt:   now.Add(tolerance),
-		count:      1,
-	}
-	s.quicTagMu.Unlock()
-
-	return true, nil
-}
-
 type bufferedConn struct {
 	net.Conn
 	reader io.Reader
@@ -1013,4 +930,75 @@ func (c *bufferedConn) Read(b []byte) (int, error) {
 
 func (c *bufferedConn) Upstream() any {
 	return c.Conn
+}
+
+func generateLeafKey(leafType string) (crypto.Signer, error) {
+	switch strings.ToLower(leafType) {
+	case "rsa", "rsa-2048":
+		return rsa.GenerateKey(rand.Reader, 2048)
+	case "rsa-4096":
+		return rsa.GenerateKey(rand.Reader, 4096)
+	case "p384", "ecdsa-p384", "secp384r1":
+		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	case "p521", "ecdsa-p521", "secp521r1":
+		return ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	case "ed25519":
+		_, leafPriv, err := ed25519.GenerateKey(rand.Reader)
+		return leafPriv, err
+	case "p256", "ecdsa-p256", "secp256r1", "ecdsa", "":
+		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	default:
+		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	}
+}
+
+func (s *ServerConfig) probeFallbackParams() bool {
+	if !s.autoProbe || s.fallbackServer == "" {
+		return false
+	}
+	timeout := s.fallbackTimeout
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, timeout)
+	defer cancel()
+
+	var target string
+	if strings.HasPrefix(s.fallbackServer, "unix:") || strings.HasPrefix(s.fallbackServer, "/") {
+		target = s.fallbackServer
+	} else {
+		target = net.JoinHostPort(strings.Trim(s.fallbackServer, "[]"), strconv.Itoa(int(s.fallbackPort)))
+	}
+
+	sni := s.targetDomain
+	if strings.HasPrefix(sni, "*.") {
+		sni = strings.TrimPrefix(sni, "*.")
+	}
+
+	res, err := InspectCert(ctx, InspectOptions{
+		Target:  target,
+		SNI:     sni,
+		Mode:    "tcp",
+		Timeout: timeout,
+	})
+	if err != nil || res == nil || res.UnsupportedWarning != "" || res.LeafTypeConfig == "" {
+		return false
+	}
+
+	// 覆写内存中的 4 个核心伪装参数 (运行时存档)
+	s.leafType = res.LeafTypeConfig
+	s.leafDERSize = res.LeafDERSize
+	s.chainDERSize = res.ChainDERSize
+	if res.ChainEntropy >= 5.50 && res.ChainEntropy <= 7.85 {
+		s.targetEntropy = res.ChainEntropy
+	}
+	return true
+}
+
+func (s *ServerConfig) probeAndUpdateCertificate() {
+	if s.probeFallbackParams() {
+		if newCert, err := s.issueCertificate(); err == nil {
+			s.currentCert.Store(newCert)
+		}
+	}
 }

@@ -52,6 +52,7 @@ type Client struct {
 	dialOut        DialOutFunc
 	logger         logger.ContextLogger
 	padding        common.TypedValue[*paddingFactory]
+	reportedPaddingMD5 atomic.Pointer[string]
 
 	idleSessionMinTimeout time.Duration
 	idleSessionTimeout    time.Duration
@@ -112,13 +113,14 @@ func NewClient(options ClientOptions) (*Client, error) {
 	if interval == 0 {
 		interval = 30 * time.Minute
 	}
-	if strings.TrimSpace(string(paddingScheme)) == "auto" && interval >= time.Minute {
-		go client.autoPaddingLoop(interval)
+	mode := strings.TrimSpace(string(paddingScheme))
+	if isAutoPaddingMode(mode) && interval >= time.Minute {
+		go client.autoPaddingLoop(interval, mode)
 	}
 	return client, nil
 }
 
-func (c *Client) autoPaddingLoop(interval time.Duration) {
+func (c *Client) autoPaddingLoop(interval time.Duration, mode string) {
 	minWait := interval * 7 / 10
 	maxWait := interval * 13 / 10
 	diff := maxWait - minWait
@@ -133,7 +135,7 @@ func (c *Client) autoPaddingLoop(interval time.Duration) {
 		timer := time.NewTimer(wait)
 		select {
 		case <-timer.C:
-			factory, err := newPaddingFactory([]byte("auto"))
+			factory, err := newPaddingFactory([]byte(mode))
 			if err == nil {
 				c.padding.Store(factory)
 			}
@@ -142,6 +144,17 @@ func (c *Client) autoPaddingLoop(interval time.Duration) {
 			return
 		}
 	}
+}
+
+func (c *Client) getReportedMD5() string {
+	if p := c.reportedPaddingMD5.Load(); p != nil {
+		return *p
+	}
+	return c.padding.Load().md5Sum
+}
+
+func (c *Client) learnServerPaddingMD5(md5Sum string) {
+	c.reportedPaddingMD5.Store(&md5Sum)
 }
 
 func (c *Client) DialContext(ctx context.Context, destination M.Socksaddr) (net.Conn, error) {

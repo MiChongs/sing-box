@@ -82,6 +82,10 @@ func TestInboundOptionsJSON(t *testing.T) {
 	for _, data := range []string{
 		`{}`,
 		`{"padding_scheme":["auto"],"padding_scheme_interval":"10m"}`,
+		`{"padding_scheme":["auto_http"],"padding_scheme_interval":"10m"}`,
+		`{"padding_scheme":["auto_perpetually"],"padding_scheme_interval":"30m"}`,
+		`{"padding_scheme":["auto_http_perpetually"],"padding_scheme_interval":"30m"}`,
+		`{"padding_scheme":["loop=6","0=30-40","1=100-200"]}`,
 		`{"padding_scheme_interval":"30s"}`,
 	} {
 		var options option.AnyXInboundOptions
@@ -90,6 +94,7 @@ func TestInboundOptionsJSON(t *testing.T) {
 		require.NoError(t, err)
 		var roundTrip option.AnyXInboundOptions
 		require.NoError(t, json.Unmarshal(encoded, &roundTrip))
+		require.Equal(t, options.PaddingScheme, roundTrip.PaddingScheme)
 		require.Equal(t, options.PaddingSchemeInterval, roundTrip.PaddingSchemeInterval)
 	}
 }
@@ -282,7 +287,18 @@ func TestInboundProloguePaddingLimit(t *testing.T) {
 }
 
 func TestInboundAutoPaddingRotation(t *testing.T) {
-	testCases := []struct {
+	modes := []struct {
+		name   string
+		scheme []string
+	}{
+		{name: "off", scheme: []string{"off"}},
+		{name: "auto", scheme: []string{"auto"}},
+		{name: "auto_http", scheme: []string{"auto_http"}},
+		{name: "auto_perpetually", scheme: []string{"auto_perpetually"}},
+		{name: "auto_http_perpetually", scheme: []string{"auto_http_perpetually"}},
+		{name: "manual_loop", scheme: []string{"loop=6", "0=30-40", "1=100-200", "2=200-300", "3=300-400", "4=400-500", "5=500-600"}},
+	}
+	intervals := []struct {
 		name     string
 		interval badoption.Duration
 	}{
@@ -291,31 +307,45 @@ func TestInboundAutoPaddingRotation(t *testing.T) {
 		{name: "custom_interval", interval: badoption.Duration(15 * time.Minute)},
 	}
 
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			port := getFreePort(t)
-			inbOpt := option.AnyXInboundOptions{
-				ListenOptions:         option.ListenOptions{ListenPort: port},
-				Users:                 []option.AnyXUser{{Name: "user", Password: "test-password"}},
-				PaddingScheme:         []string{"auto"},
-				PaddingSchemeInterval: tc.interval,
-			}
+	for _, m := range modes {
+		for _, tc := range intervals {
+			t.Run(m.name+"_"+tc.name, func(t *testing.T) {
+				port := getFreePort(t)
+				inbOpt := option.AnyXInboundOptions{
+					ListenOptions:         option.ListenOptions{ListenPort: port},
+					Users:                 []option.AnyXUser{{Name: "user", Password: "test-password"}},
+					PaddingScheme:         m.scheme,
+					PaddingSchemeInterval: tc.interval,
+				}
 
-			inb, err := NewInbound(t.Context(), &testEchoRouter{}, logger.NOP(), "inbound-auto-"+tc.name, inbOpt)
-			require.NoError(t, err)
+				inb, err := NewInbound(t.Context(), &testEchoRouter{}, logger.NOP(), "inbound-"+m.name+"-"+tc.name, inbOpt)
+				require.NoError(t, err)
 
-			scope := adapter.NewScope(t.Context(), log.NewNOPFactory().Logger())
-			t.Cleanup(func() { _ = scope.Close() })
-			require.NoError(t, inb.Start(adapter.StartStateStart, scope))
+				service := inb.(*Inbound).service
+				require.NotNil(t, service)
+				t.Cleanup(func() { _ = service.Close() })
 
-			service := inb.(*Inbound).service
-			require.NotNil(t, service)
-		})
+				scope := adapter.NewScope(t.Context(), log.NewNOPFactory().Logger())
+				t.Cleanup(func() { _ = scope.Close() })
+				require.NoError(t, inb.Start(adapter.StartStateStart, scope))
+			})
+		}
 	}
 }
 
 func TestServicePaddingSchemeInterval(t *testing.T) {
-	testCases := []struct {
+	modes := []struct {
+		name   string
+		scheme []byte
+	}{
+		{name: "auto", scheme: []byte("auto")},
+		{name: "auto_http", scheme: []byte("auto_http")},
+		{name: "auto_perpetually", scheme: []byte("auto_perpetually")},
+		{name: "auto_http_perpetually", scheme: []byte("auto_http_perpetually")},
+		{name: "off", scheme: []byte("off")},
+		{name: "manual_loop", scheme: []byte("loop=6\n0=30-40\n1=100-200\n2=200-300\n3=300-400\n4=400-500\n5=500-600")},
+	}
+	intervals := []struct {
 		name     string
 		interval time.Duration
 	}{
@@ -324,16 +354,43 @@ func TestServicePaddingSchemeInterval(t *testing.T) {
 		{name: "custom_interval", interval: 10 * time.Minute},
 	}
 
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			service, err := anyx.NewMultiService[string](anyx.ServiceOptions{
-				PaddingScheme:         []byte("auto"),
-				PaddingSchemeInterval: tc.interval,
-				Logger:                logger.NOP(),
+	for _, mode := range modes {
+		for _, tc := range intervals {
+			t.Run(mode.name+"_"+tc.name, func(t *testing.T) {
+				service, err := anyx.NewMultiService[string](anyx.ServiceOptions{
+					PaddingScheme:         mode.scheme,
+					PaddingSchemeInterval: tc.interval,
+					Logger:                logger.NOP(),
+				})
+				require.NoError(t, err)
+				require.NotNil(t, service)
+				t.Cleanup(func() { _ = service.Close() })
 			})
-			require.NoError(t, err)
-			require.NotNil(t, service)
-			t.Cleanup(func() { _ = service.Close() })
+		}
+	}
+}
+
+func TestInboundPaddingSchemeValidation(t *testing.T) {
+	invalidCases := []struct {
+		name   string
+		scheme []string
+	}{
+		{name: "zero_loop", scheme: []string{"loop=0", "0=30-30"}},
+		{name: "negative_loop", scheme: []string{"loop=-3", "0=30-30"}},
+		{name: "both_stop_and_loop", scheme: []string{"stop=4", "loop=4", "0=30-30"}},
+		{name: "negative_stop", scheme: []string{"stop=-1", "0=30-30"}},
+		{name: "malformed", scheme: []string{"invalid-scheme"}},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			port := getFreePort(t)
+			_, err := NewInbound(t.Context(), &testEchoRouter{}, logger.NOP(), "inbound-invalid-"+tc.name, option.AnyXInboundOptions{
+				ListenOptions: option.ListenOptions{ListenPort: port},
+				Users:         []option.AnyXUser{{Name: "user", Password: "test-password"}},
+				PaddingScheme: tc.scheme,
+			})
+			require.Error(t, err)
 		})
 	}
 }
