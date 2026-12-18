@@ -1,0 +1,36 @@
+---
+title: Pass
+---
+
+### 结构
+
+```json
+{
+  "type": "pass",
+  "tag": "pass"
+}
+```
+
+出站为 `pass` 出站的路由规则不会命中：路由继续匹配下一条规则，就像这条规则不存在一样。
+
+当前选中 `pass` 出站的 [选择器](/configuration/outbound/selector/) 同样如此，因此带 `pass` 成员的选择器可以在 Clash API 或图形客户端中开关它所在的规则：
+
+```json
+{
+  "outbounds": [
+    { "type": "pass", "tag": "pass" },
+    { "type": "selector", "tag": "streaming", "outbounds": ["proxy-us", "pass"] }
+  ],
+  "route": {
+    "rules": [
+      { "rule_set": "geosite-netflix", "outbound": "streaming" }
+    ]
+  }
+}
+```
+
+只检查规则所指出站本身选中的成员，不检查嵌套组的成员。直接经 `pass` 出站拨号会失败。
+
+### 字段
+
+无字段。

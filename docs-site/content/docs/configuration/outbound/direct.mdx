@@ -1,0 +1,62 @@
+---
+title: Direct
+---
+
+<Callout type="info" title="Changes in sing-box 1.11.0">
+
+- ⏳ [override_address](#override_address)
+- ⏳ [override_port](#override_port)
+
+</Callout>
+
+`direct` outbound send requests directly.
+
+### Structure
+
+```json
+{
+  "type": "direct",
+  "tag": "direct-out",
+  
+  "override_address": "1.0.0.1",
+  "override_port": 53,
+  "proxy_protocol": 0,
+  
+  ... // Dial Fields
+}
+```
+
+### Fields
+
+#### override_address
+
+<Callout type="error" title="Deprecated in sing-box 1.11.0">
+
+Destination override fields are deprecated in sing-box 1.11.0 and will be removed in sing-box 1.13.0, see [Migration](/migration/#migrate-destination-override-fields-to-route-options).
+
+</Callout>
+
+Override the connection destination address.
+
+#### override_port
+
+<Callout type="error" title="Deprecated in sing-box 1.11.0">
+
+Destination override fields are deprecated in sing-box 1.11.0 and will be removed in sing-box 1.13.0, see [Migration](/migration/#migrate-destination-override-fields-to-route-options).
+
+</Callout>
+
+Override the connection destination port.
+
+#### proxy_protocol
+
+Write [Proxy Protocol](https://www.haproxy.org/download/1.8/doc/proxy-protocol.txt) in the connection header.
+
+Protocol value can be `1` or `2`.
+
+### Dial Fields
+
+The `domain_resolver` field is also used to resolve unresolved domain destinations
+when Direct is selected for L3 ICMP forwarding.
+
+See [Dial Fields](/configuration/shared/dial/) for details.

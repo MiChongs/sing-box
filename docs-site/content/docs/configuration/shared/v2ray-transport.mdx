@@ -1,0 +1,468 @@
+---
+title: V2Ray Transport
+---
+
+V2Ray Transport is a set of private protocols invented by v2ray, and has contaminated the names of other protocols, such
+as `trojan-grpc` in clash.
+
+### Structure
+
+```json
+{
+  "type": ""
+}
+```
+
+Available transports:
+
+* HTTP
+* WebSocket
+* QUIC
+* gRPC
+* HTTPUpgrade
+* XHTTP
+
+<Callout type="warn" title="Difference from v2ray-core">
+
+* No TCP transport, plain HTTP is merged into the HTTP transport.
+* No mKCP transport.
+* No DomainSocket transport.
+
+</Callout>
+
+<Callout type="info">
+
+You can ignore the JSON Array [] tag when the content is only one item
+
+</Callout>
+
+### HTTP
+
+```json
+{
+  "type": "http",
+  "host": [],
+  "path": "",
+  "method": "",
+  "headers": {},
+  "idle_timeout": "15s",
+  "ping_timeout": "15s"
+}
+```
+
+<Callout type="warn" title="Difference from v2ray-core">
+
+TLS is not enforced. If TLS is not configured, plain HTTP 1.1 is used.
+
+</Callout>
+
+#### host
+
+List of host domain.
+
+The client will choose randomly and the server will verify if not empty.
+
+#### path
+
+<Callout type="warn">
+
+V2Ray's documentation says that the path between the server and the client must be consistent, 
+but the actual code allows the client to add any suffix to the path.
+sing-box uses the same behavior as V2Ray, but note that the behavior does not exist in `WebSocket` and `HTTPUpgrade` transport.
+
+</Callout>
+
+Path of HTTP request.
+
+The server will verify.
+
+#### method
+
+Method of HTTP request.
+
+The server will verify if not empty.
+
+#### headers
+
+Extra headers of HTTP request.
+
+The server will write in response if not empty.
+
+#### idle_timeout
+
+In HTTP2 server:
+
+Specifies the time until idle clients should be closed with a GOAWAY frame. PING frames are not considered as activity.
+
+In HTTP2 client:
+
+Specifies the period of time after which a health check will be performed using a ping frame if no frames have been
+received on the connection.Please note that a ping response is considered a received frame, so if there is no other
+traffic on the connection, the health check will be executed every interval. If the value is zero, no health check will
+be performed.
+
+Zero is used by default.
+
+#### ping_timeout
+
+In HTTP2 client:
+
+Specifies the timeout duration after sending a PING frame, within which a response must be received.
+If a response to the PING frame is not received within the specified timeout duration, the connection will be closed.
+The default timeout duration is 15 seconds.
+
+### WebSocket
+
+```json
+{
+  "type": "ws",
+  "path": "",
+  "headers": {},
+  "max_early_data": 0,
+  "early_data_header_name": ""
+}
+```
+
+#### path
+
+Path of HTTP request.
+
+The server will verify.
+
+#### headers
+
+Extra headers of HTTP request.
+
+The server will write in response if not empty.
+
+#### max_early_data
+
+Allowed payload size is in the request. Enabled if not zero.
+
+#### early_data_header_name
+
+Early data is sent in path instead of header by default.
+
+To be compatible with Xray-core, set this to `Sec-WebSocket-Protocol`.
+
+It needs to be consistent with the server.
+
+### QUIC
+
+```json
+{
+  "type": "quic"
+}
+```
+
+<Callout type="warn" title="Difference from v2ray-core">
+
+No additional encryption support:
+It's basically duplicate encryption. And Xray-core is not compatible with v2ray-core in here.
+
+</Callout>
+
+### gRPC
+
+<Callout type="info">
+
+standard gRPC has good compatibility but poor performance and is not included by default, see [Installation](/installation/build-from-source/#build-tags).
+
+</Callout>
+
+```json
+{
+  "type": "grpc",
+  "service_name": "TunService",
+  "idle_timeout": "15s",
+  "ping_timeout": "15s",
+  "permit_without_stream": false
+}
+```
+
+#### service_name
+
+Service name of gRPC.
+
+#### idle_timeout
+
+In standard gRPC server/client:
+
+If the transport doesn't see any activity after a duration of this time,
+it pings the client to check if the connection is still active.
+
+In default gRPC server/client:
+
+It has the same behavior as the corresponding setting in HTTP transport.
+
+#### ping_timeout
+
+In standard gRPC server/client:
+
+The timeout that after performing a keepalive check, the client will wait for activity.
+If no activity is detected, the connection will be closed.
+
+In default gRPC server/client:
+
+It has the same behavior as the corresponding setting in HTTP transport.
+
+#### permit_without_stream
+
+In standard gRPC client:
+
+If enabled, the client transport sends keepalive pings even with no active connections.
+If disabled, when there are no active connections, `idle_timeout` and `ping_timeout` will be ignored and no keepalive
+pings will be sent.
+
+Disabled by default.
+
+### HTTPUpgrade
+
+```json
+{
+  "type": "httpupgrade",
+  "host": "",
+  "path": "",
+  "headers": {}
+}
+```
+
+#### host
+
+Host domain.
+
+The server will verify if not empty.
+
+#### path
+
+Path of HTTP request.
+
+The server will verify.
+
+#### headers
+
+Extra headers of HTTP request.
+
+The server will write in response if not empty.
+
+### XHTTP
+
+```json
+{
+  "type": "xhttp",
+  "host": [],
+  "path": "",
+  "mode": "auto",
+  "headers": {},
+  "user_agent": "",
+
+  "x_padding_bytes": "100-1000",
+  "x_padding_obfs_mode": false,
+  "x_padding_key": "",
+  "x_padding_header": "",
+  "x_padding_placement": "",
+  "x_padding_method": "",
+
+  "uplink_http_method": "",
+  "session_placement": "",
+  "session_key": "",
+  "session_id_table": "",
+  "session_id_length": 0,
+  "seq_placement": "",
+  "seq_key": "",
+  "uplink_data_placement": "",
+  "uplink_data_key": "",
+  "uplink_chunk_size": 0,
+  "no_grpc_header": false,
+  "no_sse_header": false,
+
+  "sc_max_each_post_bytes": 1000000,
+  "sc_min_posts_interval_ms": 30,
+  "sc_max_buffered_posts": 30,
+  "sc_stream_up_server_secs": "20-80",
+  "server_max_header_bytes": 8192,
+
+  "xmux": {
+    "max_concurrency": 0,
+    "max_connections": 0,
+    "c_max_reuse_times": 0,
+    "h_max_request_times": "600-900",
+    "h_max_reusable_secs": "1800-3000",
+    "h_keep_alive_period": 0
+  },
+  "download_settings": {
+    "enabled": true,
+    "server": "",
+    "server_port": 0,
+    "tls": {},
+
+    ... // XHTTP fields
+    ... // Dial Fields
+  },
+
+  "quic_congestion": "",
+  "quic_up": 0
+}
+```
+
+XHTTP (SplitHTTP) of Xray-core, compatible with Xray-core v26.9.30. It carries the stream over ordinary HTTP requests: the download is one long response, the upload is a stream or a series of POST requests.
+
+The HTTP version follows TLS: HTTP/1.1 without TLS or with only `http/1.1` in `alpn`, HTTP/3 with only `h3` in `alpn`, HTTP/2 otherwise (always HTTP/2 with REALITY).
+
+Range fields accept a number (`1000`) or a range string (`"100-1000"`); a value is picked at random in the range each time.
+
+#### host
+
+Host domain, or a list of domains: the client picks one at random for each connection.
+
+If empty, the client uses the TLS server name or the server address. The server verifies it if not empty.
+
+#### path
+
+Path of HTTP requests. A query (`/path?key=value`) is sent unchanged with every request.
+
+#### mode
+
+| Mode         | Upload                                  | Download                    |
+|--------------|-----------------------------------------|-----------------------------|
+| `packet-up`  | A series of POST requests               | One GET response            |
+| `stream-up`  | One streaming POST request              | One GET response            |
+| `stream-one` | The request body of one request         | The response of that request |
+| `auto`       | Client: `stream-one` with REALITY (`stream-up` with `download_settings`), `packet-up` otherwise. Server: accept all modes. |
+
+`auto` is used by default.
+
+#### headers
+
+Extra headers of HTTP requests. `Host` is not allowed here, use `host`.
+
+#### user_agent
+
+Client only. The `User-Agent` header, unless `headers` already sets it.
+
+`chrome`, `firefox`, `safari`, `edge`, `curl` and `golang` apply the whole header set of that client. Chrome headers are used by default.
+
+#### x_padding_bytes
+
+Length of the random padding added to requests and responses. Default `100-1000`; padding cannot be disabled.
+
+#### x_padding_obfs_mode
+
+Place the padding with the fields below instead of the fixed `Referer` query and `X-Padding` header. Both sides must match.
+
+#### x_padding_key
+
+Name of the padding query parameter or cookie. `x_padding` by default.
+
+#### x_padding_header
+
+Name of the padding header. `X-Padding` by default.
+
+#### x_padding_placement
+
+Where the padding goes: `queryInHeader` (default), `query`, `header` or `cookie`.
+
+#### x_padding_method
+
+How padding is generated: `repeat-x` (default) or `tokenish`.
+
+#### uplink_http_method
+
+HTTP method of upload requests, `POST` by default. `GET` is only allowed in `packet-up` mode.
+
+#### session_placement
+
+Where the session ID goes: `path` (default), `query`, `header` or `cookie`.
+
+#### session_key
+
+Name of the session ID parameter. `X-Session` for headers, `x_session` otherwise.
+
+#### session_id_table
+
+Characters of generated session IDs, or a predefined table: `number`, `hex`, `HEX`, `alphabet`, `ALPHABET`, `Alphabet`, `base36`, `BASE36`, `Base62`. Requires `session_id_length`.
+
+A UUID is used by default. The table and length must allow at least 2^31 IDs.
+
+#### session_id_length
+
+Length (range) of generated session IDs, used with `session_id_table`.
+
+#### seq_placement
+
+Where the sequence number of `packet-up` requests goes: `path` (default), `query`, `header` or `cookie`.
+
+#### seq_key
+
+Name of the sequence number parameter. `X-Seq` for headers, `x_seq` otherwise.
+
+#### uplink_data_placement
+
+Where `packet-up` puts upload data: `auto` (default), `body`, or, in `packet-up` mode only, `header` or `cookie`.
+
+#### uplink_data_key
+
+Name of the upload data header or cookie. `X-Data` for headers, `x_data` for cookies.
+
+#### uplink_chunk_size
+
+Client only. Size (range) of each upload chunk in `packet-up` mode, at least 64.
+
+Defaults to `sc_max_each_post_bytes`, `3000-4000` with `header` placement and `2048-3072` with `cookie` placement.
+
+#### no_grpc_header
+
+Client only. Do not send `Content-Type: application/grpc` with streaming uploads.
+
+#### no_sse_header
+
+Server only. Do not answer with `Content-Type: text/event-stream`.
+
+#### sc_max_each_post_bytes
+
+Maximum size (range) of each `packet-up` POST request. `1000000` by default.
+
+#### sc_min_posts_interval_ms
+
+Client only. Minimum interval (range) between `packet-up` POST requests in milliseconds. `30` by default.
+
+#### sc_max_buffered_posts
+
+Server only. Maximum number of out-of-order `packet-up` requests buffered per session. `30` by default.
+
+#### sc_stream_up_server_secs
+
+Server only. Interval (range) in seconds at which the server sends keepalive padding on streaming uploads. `20-80` by default.
+
+#### server_max_header_bytes
+
+Server only. Maximum size of request headers. `8192` by default.
+
+#### xmux
+
+Client only. Connection reuse, like Xray `xmux`:
+
+| Field                 | Description                                                      |
+|-----------------------|------------------------------------------------------------------|
+| `max_concurrency`     | Maximum streams on one connection. Conflicts with `max_connections`. |
+| `max_connections`     | Number of connections to spread streams over.                     |
+| `c_max_reuse_times`   | Maximum times a connection is reused.                             |
+| `h_max_request_times` | Maximum HTTP requests on a connection.                            |
+| `h_max_reusable_secs` | Seconds a connection stays reusable.                              |
+| `h_keep_alive_period` | Keepalive period in seconds: `0` for the default (HTTP/2 45s, HTTP/3 10s), negative to disable. |
+
+If no field is set: `max_connections` `3`, `h_max_request_times` `600-900`, `h_max_reusable_secs` `1800-3000`.
+
+#### download_settings
+
+Client only. Split upload and download: the upload uses this outbound's server, TLS and dialer, the download (GET) uses the server, TLS, dial fields and XHTTP fields here.
+
+As in Xray, the XHTTP fields (path, host, headers, padding, xmux...) are not inherited from the upload and must be set again. An empty `server` / `server_port` uses the upload address, and the upload dialer is reused when no dial field is set. Set `enabled` to `false` to keep the settings but not use them.
+
+#### quic_congestion
+
+Client only. QUIC congestion control of HTTP/3 (`alpn` `["h3"]`): `bbr` (default), `reno` or `force-brutal`.
+
+#### quic_up
+
+Send bandwidth in bytes per second for `force-brutal`, at least `65536`.

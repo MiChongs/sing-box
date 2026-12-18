@@ -1,0 +1,405 @@
+---
+title: 示例配置
+description: 八份可直接使用的 Smart 配置：最小配置、调整检查与选择、LightGBM、prefer_asn 与 GeoX、按服务分流、嵌套策略组、Smart 负载均衡与嵌套代理前置。每份都说明适合谁、做了什么、用之前要改哪里。
+---
+
+这一页收集了八份常见场景的配置，可以直接复制后修改。不确定从哪份开始时，先用第一份跑起来，再按需要参考其他几份。每个字段的详细说明见 [配置字段](/smart/config/)。
+
+所有示例都通过了 `sing-box check` 校验。除第一份外，示例只列出与 Smart 相关的部分；订阅 `my-subscription`、`direct` 出站与 `cache_file` 的写法见第一份，使用时要合并进你自己的配置。
+
+<Callout type="info" title="把示例用到自己的配置里">
+
+示例中的 `my-subscription` 是订阅的标签，`https://example.com/subscription` 是占位地址，请换成你自己的订阅。节点名称的写法（如 `HK`、`香港`）因机场而异，用到名称的字段（`exclude`、`policy_priority`、地区规则）要按你订阅里的实际名称调整，匹配区分大小写。
+
+</Callout>
+
+## 最小配置
+
+```json
+// 01-minimal.json
+{
+  "providers": [
+    {
+      "type": "remote",
+      "tag": "my-subscription",
+      "url": "https://example.com/subscription",
+      "update_interval": "12h"
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"]
+    },
+    { "type": "direct", "tag": "direct" }
+  ],
+  "route": {
+    "final": "auto"
+  },
+  "experimental": {
+    "cache_file": { "enabled": true },
+    "clash_api": { "external_controller": "127.0.0.1:9090" }
+  }
+}
+```
+
+**适合**：第一次使用 Smart。
+
+- 引用一个订阅的全部节点，其余字段都用默认值。Smart 在组使用中时每 5 分钟检查一次成员，并为每个服务学习最可靠的节点。
+- `cache_file` 让学到的数据跨重启保留；不开启时每次重启都从零开始。
+- `clash_api` 用来在面板中查看排名、手动指定节点，不需要时可以删除。
+
+**使用前修改**：订阅的 `url`；按需修改 `update_interval`（订阅的更新周期）。
+
+## 调整检查与选择
+
+```json
+// 02-tuned.json
+{
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"],
+      "exclude": "(?i)剩余|到期|官网|expire",
+      "url": "https://www.gstatic.com/generate_204",
+      "expected_status": "204",
+      "interval": "5m",
+      "idle_timeout": "30m",
+      "timeout": "5s",
+      "tolerance": 50,
+      "max_failed_times": 5,
+      "policy_priority": "香港|HK:1.2;日本|JP:1.1;(?i)x[2-9]:0.7",
+      "interrupt_exist_connections": true
+    }
+  ]
+}
+```
+
+**适合**：已经跑起来，想减少误判、偏好某些地区的节点，或者希望切换节点时立即生效。
+
+- `exclude` 去掉订阅里的流量、到期提示等非节点条目，`(?i)` 表示忽略大小写。
+- `expected_status: "204"` 要求检查地址必须返回 204，避免强制门户（酒店、机场 Wi-Fi 登录页）把不通的节点误判为可用。
+- `interval`、`idle_timeout`、`timeout` 写的是默认值，方便你按需调整；`interval` 不能大于 `idle_timeout`。
+- `tolerance: 50`：服务池之外的备用成员，健康检查延迟相差 50 ms 以内的按配置顺序排列。
+- `max_failed_times: 5`：同一网站连续 5 次错误就把节点对它封锁 24 小时。
+- `policy_priority` 让名称含“香港”或 `HK` 的节点系数为 1.2、“日本”或 `JP` 的为 1.1，并用正则把带 `x2`–`x9` 倍率标记的节点降为 0.7。按顺序取第一条命中的规则，见 [节点偏好](/smart/scoring/#节点偏好)。
+- `interrupt_exist_connections: true`：在面板中切换手动指定时，已有连接立即断开重连。
+
+**使用前修改**：`exclude` 里的关键词换成你订阅中提示条目的写法；`policy_priority` 里的名称换成你订阅节点名称的实际写法。
+
+## 启用 LightGBM
+
+```json
+// 03-lightgbm.json
+{
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"],
+      "use_lightgbm": true,
+      "collect_data": true,
+      "sample_rate": 0.3
+    },
+    { "type": "direct", "tag": "direct" }
+  ],
+  "experimental": {
+    "cache_file": { "enabled": true },
+    "smart": {
+      "lightgbm": {
+        "auto_update": true,
+        "update_interval": "72h",
+        "download_detour": "direct"
+      },
+      "collector": {
+        "path": "smart_weight_data.csv",
+        "size_limit_mb": 100
+      }
+    }
+  }
+}
+```
+
+**适合**：想用 vernesong/mihomo 发布的模型代替场景公式计算连接质量，或想采集自己的数据训练模型。
+
+- 首次启动时在后台下载 `Model.bin`，下载完成前使用场景公式，不影响使用。`auto_update` 每 72 小时检查一次新模型。
+- `download_detour: "direct"` 直连下载模型，避免经过还没学好的 Smart 组。也可以改用 `http_client`，见 [配置字段](/smart/config/#lightgbm-http_client)。
+- `collect_data` 与 `sample_rate: 0.3` 以约 30% 的比例采集训练数据，文件达到 100 MB 后停止写入。
+
+**使用前修改**：不打算训练模型时，删掉 `collect_data`、`sample_rate` 和 `collector`；直连无法访问 GitHub 时，把 `download_detour` 换成能访问的出站，或把模型 `url` 换成可访问的镜像。
+
+## prefer_asn 与 GeoX
+
+```json
+// 04-asn-geox.json
+{
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"],
+      "prefer_asn": true,
+      "use_lightgbm": true
+    },
+    { "type": "direct", "tag": "direct" }
+  ],
+  "experimental": {
+    "cache_file": { "enabled": true },
+    "geox": {
+      "enabled": true,
+      "auto_update": true,
+      "update_interval": "168h",
+      "download_detour": "direct",
+      "url": {
+        "asn": "https://github.com/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-ASN.mmdb",
+        "mmdb": "https://github.com/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-Country.mmdb"
+      }
+    }
+  }
+}
+```
+
+**适合**：大量流量经 `route.final` 进入 Smart，希望同一网络上的网站共享学习结果。
+
+- `prefer_asn` 让没有规则、或大合集规则下的网站按 ASN 归并为同一个服务，Cloudflare 等共用网络仍按网站区分，见 [服务键](/smart/service-keys/#prefer_asn)。
+- GeoX 每周更新 ASN 与国家数据库；ASN 数据库供 `prefer_asn` 与 LightGBM 使用，国家数据库供 LightGBM 使用。
+- 首次下载需要一点时间，下载完成后自动生效，无需重启。
+
+**使用前修改**：不需要 LightGBM 时删掉 `use_lightgbm`；只用默认数据库时可以删掉整个 `geox` 块，Smart 会自动下载 GeoLite2。
+
+## 按服务分流
+
+```json
+// 05-service-keys.json
+{
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"],
+      "prefer_asn": true,
+      "policy_priority": "(?i)iplc|iepl:1.3;香港|HK:1.1;(?i)x[2-9]:0.6"
+    },
+    { "type": "direct", "tag": "direct" }
+  ],
+  "route": {
+    "rule_set": [
+      {
+        "type": "remote",
+        "tag": "geosite-netflix",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-netflix.srs",
+        "download_detour": "direct"
+      },
+      {
+        "type": "remote",
+        "tag": "geosite-openai",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-openai.srs",
+        "download_detour": "direct"
+      },
+      {
+        "type": "remote",
+        "tag": "geosite-geolocation-!cn",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-geolocation-!cn.srs",
+        "download_detour": "direct"
+      }
+    ],
+    "rules": [
+      { "action": "sniff" },
+      { "rule_set": "geosite-netflix", "outbound": "auto" },
+      { "rule_set": "geosite-openai", "outbound": "auto" },
+      { "domain_suffix": "github.com", "outbound": "auto" },
+      { "rule_set": "geosite-geolocation-!cn", "outbound": "auto" }
+    ],
+    "final": "direct"
+  },
+  "experimental": {
+    "cache_file": { "enabled": true }
+  }
+}
+```
+
+**适合**：希望某些服务（流媒体、AI 服务、代码托管）各自收敛到一个稳定的出口，其余海外网站也能共享经验。
+
+- 每条指向 `auto` 的规则都是一个服务：`RuleSet [geosite-netflix]`、`RuleSet [geosite-openai]`、`DomainSuffix [github.com]` 各自独立学习、各自有在任节点，一个服务内的所有域名共用同一个出口。
+- `geosite-geolocation-!cn` 是大合集规则，开启 `prefer_asn` 后它覆盖的网站按 ASN 归并，而不是全部算成一个服务。
+- ASN 认领会把落在 Netflix、OpenAI 网络上、但规则集还没收录的新域名归到对应服务，见 [ASN 认领](/smart/service-keys/#asn-认领)。
+- `policy_priority` 优先专线节点，其次香港节点，并回避高倍率节点。
+- `sniff` 让只有 IP 的连接也能拿到域名；`final` 为 `direct`，其余流量直连。
+
+**使用前修改**：按需要增删规则集；规则集经 `direct` 下载，网络不通时换成能访问的出站。
+
+## 嵌套策略组
+
+```json
+// 06-nested.json
+{
+  "outbounds": [
+    {
+      "type": "urltest",
+      "tag": "HK",
+      "providers": ["my-subscription"],
+      "include": "香港|HK"
+    },
+    {
+      "type": "urltest",
+      "tag": "JP",
+      "providers": ["my-subscription"],
+      "include": "日本|JP"
+    },
+    {
+      "type": "urltest",
+      "tag": "US",
+      "providers": ["my-subscription"],
+      "include": "美国|US"
+    },
+    {
+      "type": "smart",
+      "tag": "auto",
+      "outbounds": ["HK", "JP", "US"],
+      "policy_priority": "^HK$:1.2"
+    },
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": ["auto", "HK", "JP", "US"],
+      "default": "auto"
+    }
+  ],
+  "route": {
+    "final": "proxy"
+  }
+}
+```
+
+**适合**：节点很多，但只关心用哪个地区。
+
+- 三个 `urltest` 组各自从订阅中挑出一个地区的最快节点，Smart 在三个地区之间学习选择。
+- Smart 把成员组当作普通节点：评分记在 `HK`、`JP`、`US` 名下，反映的是该组当时选中的节点。
+- `policy_priority: "^HK$:1.2"` 用锚定的正则只匹配名为 `HK` 的成员；不锚定时，`HK` 会匹配任何名称中含 `HK` 的成员。
+- 最外层的 `selector` 默认使用 `auto`，需要时可以在面板中切到固定地区。
+- 这种结构候选少、学习快；代价是 Smart 看不到地区内具体节点的差异。想让 Smart 直接管理所有节点并按地区分摊连接，用下面的 [Smart 负载均衡](#smart-负载均衡)。
+
+**使用前修改**：`include` 中的地区关键词换成你订阅中节点名称的写法。
+
+## Smart 负载均衡
+
+```json
+// 07-smart-loadbalance.json
+{
+  "outbounds": [
+    {
+      "type": "smart-loadbalance",
+      "tag": "balance",
+      "providers": ["my-subscription"],
+      "exclude": "(?i)剩余|到期|官网|traffic|expire",
+      "balance": {
+        "strategy": "smart",
+        "affinity": "site",
+        "max_connections_per_node": 64
+      },
+      "region": {
+        "mode": "auto",
+        "priority": ["HK", "JP", "SG"],
+        "deny": ["CN"],
+        "weights": { "HK": 1.1 },
+        "rules": [
+          { "region": "IPLC", "name": "专线", "match": "(?i)IPLC|IEPL" }
+        ],
+        "outbounds": {
+          "enabled": true,
+          "regions": ["HK", "JP", "SG", "US"],
+          "tag": "{flag} {name}负载"
+        }
+      }
+    },
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": ["balance", "🇭🇰 香港负载", "🇯🇵 日本负载", "🇸🇬 新加坡负载", "🇺🇸 美国负载"],
+      "default": "balance"
+    }
+  ],
+  "route": {
+    "final": "proxy"
+  }
+}
+```
+
+**适合**：大订阅，想把全部节点交给一个组、按地区自动分组，并把连接分摊到多个节点上，同时让同一网站的出口保持稳定。
+
+- 订阅的全部节点交给一个 `smart-loadbalance` 组，按名称自动分到各地区；名称中带 `IPLC`、`IEPL` 的节点归入自定义地区“专线”，`deny` 排除中国大陆节点。
+- `mode: auto` 为每个网站学习最优地区，`weights` 让香港略占优势；`affinity: site` 让同一网站固定使用一个节点，避免登录状态因出口 IP 变化而失效。
+- `max_connections_per_node: 64` 防止单个节点并发连接过多。
+- `region.outbounds` 为四个地区生成 `🇭🇰 香港负载` 等出站。组在面板中把它们列为成员，点选即锁定地区；它们也可以像 `proxy` 这样被 `selector` 直接引用。
+- 详细说明见 [Smart 负载均衡](/smart/smart-loadbalance/)。
+
+**使用前修改**：`regions` 只写你订阅里确实有的地区（`selector` 引用的地区出站要与它对应）；不需要固定出口时把 `affinity` 改回 `none`，分摊效果更好。
+
+## 嵌套代理前置
+
+```json
+// 08-chain.json
+{
+  "outbounds": [
+    {
+      "type": "smart-loadbalance",
+      "tag": "front",
+      "providers": ["my-subscription"],
+      "region": {
+        "mode": "destination",
+        "destination": {
+          "map": { "US": ["US", "JP"], "GB": ["DE", "NL"] }
+        },
+        "outbounds": {
+          "enabled": true,
+          "regions": ["HK", "JP"],
+          "fallback": true,
+          "members": "nodes"
+        }
+      }
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "landing-us",
+      "server": "us.landing.example.com",
+      "server_port": 8388,
+      "method": "aes-256-gcm",
+      "password": "landing-password",
+      "detour": "front"
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "landing-hk",
+      "server": "hk.landing.example.com",
+      "server_port": 8388,
+      "method": "aes-256-gcm",
+      "password": "landing-password",
+      "detour": "front-HK"
+    },
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": ["landing-us", "landing-hk"],
+      "default": "landing-us"
+    }
+  ],
+  "route": {
+    "final": "proxy"
+  }
+}
+```
+
+**适合**：有自己的落地节点（VPS、静态住宅 IP 等），想经机场节点连接落地，并把前置连接分摊到多个机场节点上。
+
+- 两个落地节点经机场节点连接。`front` 把前置连接分摊到选中地区的多个机场节点上，避免单个机场节点限速或失效时影响全部连接。
+- `landing-us` 以 `front` 为前置：`destination` 模式按落地服务器所在国家选地区，`map` 让美国落地优先用美国、其次日本的前置，英国落地用德国、荷兰的前置。落地服务器以域名填写时，组会先解析域名再判断国家。
+- `landing-hk` 固定用 `front-HK`（香港前置）。`fallback: true` 让香港前置全部不可用时改用其他地区；不开启时，始终只会尝试香港的节点。
+- `members: "nodes"` 让 `front` 在面板中仍列出节点。
+- 前置组保持默认的 `affinity: none`；设置 `site` 或 `target` 会让到同一落地服务器的所有连接落在同一个前置节点上，失去分摊的意义。
+
+**使用前修改**：把两个 `shadowsocks` 落地节点换成你自己的落地节点（协议、地址、端口、密码），保留 `detour`；`regions` 与 `map` 按你订阅中的地区和落地所在国家调整。

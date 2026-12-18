@@ -1,0 +1,263 @@
+.configuration {
+  --field-muted: #60636a;
+  --field-alert: #b54132;
+  --server-background: #dcf0f2;
+  --client-background: #ebe8fa;
+  --client-foreground: #5447a1;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.dark .configuration {
+  --field-muted: #b3b5ba;
+  --field-alert: #ff9783;
+  --server-background: var(--color-fd-accent);
+  --client-background: #292440;
+  --client-foreground: #c0b4ff;
+}
+
+.configuration > p {
+  margin-bottom: 0.625rem;
+}
+
+.configuration > p + p {
+  margin-top: 0.625rem;
+}
+
+.configuration > ul {
+  margin-block: 0.625rem 1rem;
+}
+
+.configuration > p code {
+  box-decoration-break: clone;
+}
+
+.configuration > p > code {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 4px;
+  line-height: 1.125rem;
+}
+
+.configuration .config-field {
+  margin-block: 1.6875rem 0.4375rem;
+  min-height: 1.625rem;
+}
+
+.configuration :is(h2, h3, h4):not(.config-field) + .config-field {
+  margin-top: 1.25rem;
+}
+
+.config-field > a,
+.field-names,
+.field-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 6px 11px;
+}
+
+.config-field > button {
+  margin-inline-start: auto;
+}
+
+.config-field > button:focus-visible {
+  opacity: 1;
+}
+
+.field-names {
+  gap: 5px 8px;
+  direction: ltr;
+}
+
+.configuration .field-names code {
+  padding: 1px 6px;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-weight: 600;
+  text-wrap: balance;
+  border-radius: 6px;
+  background: var(--color-fd-secondary);
+}
+
+.config-field > a:hover code,
+.config-changes a:hover code {
+  color: var(--color-fd-primary);
+  border-color: currentColor;
+}
+
+.field-meta:empty {
+  display: none;
+}
+
+.field-meta,
+.field-badge {
+  color: var(--field-muted);
+  font-size: 0.78125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.field-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-weight: 550;
+}
+
+.field-badge svg {
+  flex: none;
+}
+
+.field-badge.server {
+  color: var(--color-fd-primary);
+  background: var(--server-background);
+}
+
+.field-badge.client {
+  color: var(--client-foreground);
+  background: var(--client-background);
+}
+
+.field-badge.required {
+  font-weight: 500;
+  padding: 0;
+  gap: 3px;
+}
+
+.field-badge.required svg,
+.config-changes :is(.deprecated, .removed) {
+  color: var(--field-alert);
+}
+
+.field-badge.required svg {
+  stroke-width: 2.5;
+}
+
+.config-changes {
+  margin-block: 1rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 10px;
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-card);
+}
+
+.config-changes details + details {
+  border-top: 1px solid var(--color-fd-border);
+}
+
+.config-changes summary {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  cursor: pointer;
+  list-style: none;
+  padding: 12px 16px;
+  font-weight: 550;
+}
+
+.config-changes summary::-webkit-details-marker {
+  display: none;
+}
+
+.config-changes summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--field-muted);
+  border-bottom: 1.5px solid var(--field-muted);
+  rotate: -45deg;
+}
+
+.config-changes summary:dir(rtl)::before {
+  rotate: 135deg;
+}
+
+.config-changes details[open] summary::before {
+  rotate: 45deg;
+  translate: 0 -2px;
+}
+
+.config-changes summary:hover,
+.config-changes .added {
+  color: var(--color-fd-primary);
+}
+
+.config-changes dl {
+  display: grid;
+  grid-template-columns: fit-content(35%) minmax(0, 1fr);
+  gap: 8px 1rem;
+  padding: 4px 16px 18px;
+  font-size: 0.8125rem;
+  line-height: 1.5rem;
+}
+
+.config-changes dl > div {
+  display: contents;
+}
+
+.config-changes dt {
+  min-width: 5rem;
+  color: var(--field-muted);
+  font-size: 0.75rem;
+  font-weight: 550;
+}
+
+.config-changes dd {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.config-changes code {
+  display: block;
+  line-height: 1.375rem;
+  padding-inline: 5px;
+  background: var(--color-fd-secondary);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 5px;
+}
+
+@container (max-width: 460px) {
+  .config-field > a,
+  .field-meta {
+    gap: 6px 8px;
+  }
+
+  .config-field > button {
+    padding-inline: 0;
+  }
+
+  .configuration .field-names code {
+    font-size: 0.875rem;
+  }
+
+  .field-meta,
+  .field-badge {
+    font-size: 0.75rem;
+  }
+
+  .field-badge:not(.required) {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+
+  .config-changes dl {
+    display: block;
+  }
+
+  .config-changes dt + dd {
+    margin-top: 3px;
+  }
+
+  .config-changes dl > div + div dt {
+    margin-top: 8px;
+  }
+}

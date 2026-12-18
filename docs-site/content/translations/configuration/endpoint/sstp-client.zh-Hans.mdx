@@ -1,0 +1,140 @@
+---
+title: SSTP 客户端
+---
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+`sstp-client` 端点是一个 [SSTP](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-sstp/) 客户端。
+
+## 结构
+
+```json
+{
+  "type": "sstp-client",
+  "tag": "sstp-client",
+
+  "server": "vpn.example.com",
+  "server_port": 443,
+  "host": "",
+  "tls": {
+    "enabled": true
+  },
+  "username": "",
+  "password": "",
+  "identity": "",
+  "auth_methods": [],
+  "eap_tls": {
+    "server_name": "",
+    "insecure": false,
+    "certificate": [],
+    "certificate_path": "",
+    "client_certificate": [],
+    "client_certificate_path": "",
+    "client_key": [],
+    "client_key_path": ""
+  },
+  "mppe": false,
+  "system": false,
+  "name": "",
+  "mtu": 1500,
+  "on_demand": false,
+
+  ... // UDP NAT 字段
+  ... // 拨号字段
+}
+```
+
+## 字段
+
+### server
+
+**必填**
+
+SSTP 服务器地址。
+
+### server_port
+
+SSTP 服务器端口。
+
+### host
+
+HTTP `Host` 头。
+
+### tls
+
+**必填**
+
+TLS 配置，参阅 [TLS](/configuration/shared/tls/#出站)。
+
+### username, password
+
+基于密码的 PPP 认证凭据。用户名可以包含 Windows 域。
+
+### identity
+
+外层 EAP 身份。
+
+### auth_methods
+
+按优先顺序排列的 PPP 认证方式。
+
+| 值 | 方式 |
+|-------|--------|
+| `mschapv2` | MS-CHAPv2 |
+| `mschap` | MS-CHAP |
+| `chap` | CHAP-MD5 |
+| `pap` | PAP |
+| `eap-mschapv2` | EAP-MSCHAPv2 |
+| `eap-md5` | EAP-MD5 |
+| `eap-tls` | EAP-TLS |
+| `peap` | 使用 EAP-MSCHAPv2 或 EAP-TLS 的 PEAPv0 |
+
+### eap_tls
+
+EAP-TLS 和 PEAP 使用的 TLS 配置。
+
+#### server_name, insecure
+
+内层 TLS 连接的服务器名称和证书验证设置，参阅 [TLS](/configuration/shared/tls/#出站)。
+
+#### certificate, certificate_path
+
+受信任的 CA 证书，PEM 格式，或 PEM 文件路径。
+
+#### client_certificate, client_certificate_path
+
+客户端证书链，PEM 格式，或证书链路径。EAP-TLS 必填。
+
+#### client_key, client_key_path
+
+客户端私钥，PEM 格式，或私钥路径。EAP-TLS 必填。
+
+### mppe
+
+在 PPP 协商期间请求 Microsoft 点对点加密（MPPE）。
+
+### system
+
+使用系统接口。
+
+需要特权。
+
+### name
+
+系统接口的自定义接口名称。
+
+### mtu
+
+PPP 载荷的最大字节数。
+
+### on_demand
+
+允许该端点在需要时断开连接。
+
+## UDP NAT 字段
+
+参阅 [UDP NAT 字段](/configuration/shared/udp-nat/)。
+
+## 拨号字段
+
+参阅 [拨号字段](/configuration/shared/dial/)。

@@ -1,0 +1,885 @@
+---
+title: Configuration
+description: Every field of the Smart outbound group, smart-loadbalance and smart-region, experimental.smart and experimental.geox, plus a mapping of the removed fields. Each entry gives the effect, default, range and what happens on a bad value, all checked against the source.
+---
+
+This page is the reference for every Smart setting. Come here to tune a default, look up a field, or understand a startup error. New users should start with [Quick start](/smart/quick-start/); unfamiliar terms are in the [Glossary](/smart/glossary/).
+
+## Reading this page
+
+Smart configuration lives in four places:
+
+- **The group itself**, in `outbounds`, with type `smart` (picks the most reliable node per connection) or `smart-loadbalance` (pools nodes by region and spreads connections across them).
+- **`experimental.smart`**: the LightGBM model and training-data collector shared by all groups; usually not needed.
+- **`experimental.geox`**: download settings for the ASN and country databases; usually not needed.
+- **`experimental.cache_file`**: learned data is saved here; recommended. Without it Smart still learns, but starts from zero after a restart.
+
+Every field shows its type and default; fields without a default are empty by default. Type notation:
+
+| Type | Written as |
+|---|---|
+| `duration` | A duration string such as `30s`, `5m`, `72h` |
+| `regex` | A Go RE2 regex string such as `(?i)Hong Kong\|HK`; an invalid one fails when the config is read |
+| `string \| string[]` | A single string or an array of strings |
+| `object` | A JSON object such as `{"HK": 1.2}` |
+
+Unknown fields are a config error, for example `outbounds[0].algorithm: json: unknown field "algorithm"`. Every field of the old Smart has been removed; see [Removed fields](#removed-fields).
+
+## From minimal to typical
+
+### Minimal
+
+All Smart needs is its nodes:
+
+```json
+{
+  "outbounds": [
+    { "type": "smart", "tag": "auto", "providers": ["my-subscription"] }
+  ],
+  "experimental": {
+    "cache_file": { "enabled": true }
+  }
+}
+```
+
+Everything else uses defaults: while the group is in use its members are checked every 5 minutes, and every service gets its most reliable node.
+
+### Typical
+
+On top of the minimal config, most people add:
+
+```json
+{
+  "type": "smart",
+  "tag": "auto",
+  "providers": ["my-subscription"],
+  "exclude": "(?i)traffic|expire|website",
+  "expected_status": "204",
+  "policy_priority": "Hong Kong|HK:1.2;Japan|JP:1.1",
+  "prefer_asn": true
+}
+```
+
+- `exclude` drops the "traffic left" and "expires on" entries some subscriptions include; they are not real nodes.
+- `expected_status: "204"` requires the check URL to answer 204, so a hotel or airport Wi-Fi login page cannot make a dead node look alive.
+- `policy_priority` prefers nodes whose names contain "Hong Kong" or "Japan"; see [Node preferences](/smart/scoring/#node-preferences).
+- `prefer_asn` groups sites that arrive through `route.final` or broad rules by network; see [Service keys](/smart/service-keys/#prefer_asn).
+
+Complete working examples are in [Examples](/smart/examples/).
+
+### Every field at a glance
+
+All fields of a `smart` group and the two global blocks, with their defaults, for reference. Do not copy it wholesale; write only what you change.
+
+```json
+{
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+
+      "outbounds": [],
+      "providers": [],
+      "use_all_providers": false,
+      "include": "",
+      "exclude": "",
+      "include_type": [],
+      "exclude_type": [],
+      "include_transport": [],
+      "exclude_transport": [],
+      "network": [],
+
+      "url": "https://www.gstatic.com/generate_204",
+      "interval": "5m",
+      "idle_timeout": "30m",
+      "timeout": "5s",
+      "expected_status": "*",
+
+      "policy_priority": "",
+      "prefer_asn": false,
+      "tolerance": 0,
+      "max_failed_times": 5,
+      "interrupt_exist_connections": false,
+      "disable_udp": false,
+
+      "use_lightgbm": false,
+      "collect_data": false,
+      "sample_rate": 1,
+
+      "hidden": false,
+      "icon": ""
+    }
+  ],
+  "experimental": {
+    "cache_file": { "enabled": true },
+    "smart": {
+      "lightgbm": {
+        "model_path": "Model.bin",
+        "url": "https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model.bin",
+        "auto_update": false,
+        "update_interval": "72h",
+        "http_client": "",
+        "download_detour": ""
+      },
+      "collector": {
+        "path": "smart_weight_data.csv",
+        "size_limit_mb": 100
+      }
+    },
+    "geox": {
+      "enabled": false,
+      "auto_update": false,
+      "update_interval": "24h",
+      "download_detour": "",
+      "url": { "asn": [], "mmdb": "", "geoip": "", "geosite": "" }
+    }
+  }
+}
+```
+
+## Group fields
+
+These fields go in an outbound of type `smart`; `smart-loadbalance` accepts them too, with the same meaning.
+
+### Members
+
+Which nodes join the group. The filters only apply to subscription nodes; outbounds listed in `outbounds` always join.
+
+#### outbounds [#field-outbounds]
+
+Type: `string[]`
+
+Members of the group, as outbound tags. A member can be a plain node or another group such as `selector` or `urltest`.
+
+Set at least one of `outbounds` and `providers`, otherwise startup fails with `missing outbound and provider tags`. Outbounds listed here always join the group; none of the filters below apply to them. Listing a tag twice fails with `duplicate tag: <tag>`; a tag that does not exist fails startup with `outbound <i> not found: <tag>`.
+
+#### providers [#field-providers]
+
+Type: `string[]`
+
+Tags of the subscriptions (providers) to use. Their nodes join the group after the filters below. When a subscription loads or updates, the group rebuilds its member list on its own, with no restart; the learned data of nodes that leave the group is dropped.
+
+Subscription members are tagged `<provider tag>/<node name>`. A provider that does not exist fails startup with `outbound provider <i> not found: <tag>`.
+
+#### use_all_providers [#field-use_all_providers]
+
+Type: `bool` · Default: `false`
+
+Uses every subscription in the configuration; `providers` is then ignored.
+
+#### include [#field-include]
+
+Type: `regex`
+
+Keeps only the subscription members whose tag matches this regex (Go RE2 syntax), for example `Hong Kong|HK`. The pattern is matched against the full tag `<provider tag>/<node name>`, so an unanchored pattern is usually what you want. An invalid regex is a config error.
+
+#### exclude [#field-exclude]
+
+Type: `regex`
+
+Drops the subscription members whose tag matches this regex, typically the "traffic left" or "expires on" entries some subscriptions include, for example `(?i)traffic|expire`. `exclude` is applied before `include`.
+
+If no member is left, the group falls back to the built-in direct outbound `Compatible` and **traffic goes out directly, without a proxy**, so double-check your patterns.
+
+#### include_type [#field-include_type]
+
+Type: `string | string[]`
+
+Keeps only subscription members of these protocol types, such as `["vless", "hysteria2"]`. Case-insensitive; Clash subscription names and common short forms are accepted: `ss`, `socks5`, `hy`, `hy2`, `wg`, `naiveproxy`, `shadow-tls`, `openvpn`, `masque`. An unknown type fails with `include_type: unknown outbound type: <type>`.
+
+#### exclude_type [#field-exclude_type]
+
+Type: `string | string[]`
+
+Drops subscription members of these protocol types; same syntax as `include_type`, and it takes precedence.
+
+#### include_transport [#field-include_transport]
+
+Type: `string | string[]`
+
+Keeps only subscription members using these transports: `tcp` (no transport configured), `ws`, `grpc`, `http`, `httpupgrade`, `quic`, and plugin transports such as `xhttp`; aliases such as `websocket`, `h2`, `gun`, `raw` and `splithttp` are accepted. Only VMess, VLESS, Trojan and Shadowsocks (v2ray-plugin) nodes have a transport, so other protocols (hysteria2, wireguard, …) are dropped by it. An unknown name fails with `include_transport: unknown transport: <name>`.
+
+#### exclude_transport [#field-exclude_transport]
+
+Type: `string | string[]`
+
+Drops subscription members using these transports; same syntax as `include_transport`. Protocols without a transport are not affected.
+
+#### network [#field-network]
+
+Type: `string | string[]`
+
+Keeps only subscription members that support these networks (`tcp`, `udp`). With `udp`, members whose latest UDP probe failed are dropped as well.
+
+### Health checks
+
+How often members are checked, what counts as passing, and the dial timeout. Details in [Health checks](/smart/health/).
+
+#### url [#field-url]
+
+Type: `string` · Default: `https://www.gstatic.com/generate_204`
+
+The address health checks request. Smart sends an HTTP HEAD request through every member, up to 15 s each; the result goes into the delay history dashboards show and into the score as the probe delay. Groups share one prober, and a member result younger than half an `interval` is reused.
+
+Connections to this URL's host are never learned, so health checks cannot skew the score.
+
+#### interval [#field-interval]
+
+Type: `duration` · Default: `5m`
+
+Health-check period while the group is in use; the first round runs 10 s after start. It must not exceed `idle_timeout`, otherwise startup fails with `interval must be less or equal than idle_timeout`. `0` or negative values become `5m`.
+
+#### idle_timeout [#field-idle_timeout]
+
+Type: `duration` · Default: `30m`
+
+After the group has had no new connection for this long, health checks and block rechecks pause, so an idle phone does not spend battery on them; they resume with the next connection. `0` or negative values become `30m`.
+
+#### timeout [#field-timeout]
+
+Type: `duration` · Default: `5s`
+
+Upper bound of one dial. Once a member has connect-time history, its own timeout is its average connect time × 5 (at least 1 s, at most this value), so a slow node cannot hold a whole dial round. A dial that fails only because such an adaptive timeout expired does not count as a node failure. `0` or negative values become `5s`.
+
+#### expected_status [#field-expected_status]
+
+Type: `string` · Default: `*`
+
+Which HTTP status codes count as a successful health check. Same syntax as `urltest`: a single code `204`, a range `200-299`, or several joined by `/`, such as `204/300-399`.
+
+**Empty or `*` accepts any HTTP response**, including the redirects a captive portal (hotel or airport Wi-Fi login) returns. To check real internet access, set `204` with the default `url`. Bad syntax fails startup, for example `urltest: invalid expected-status: <part>`.
+
+### Selection and blocks
+
+Fields that affect the score, service grouping, fallback order and blocks. Details in [Score and selection](/smart/scoring/), [Service keys](/smart/service-keys/) and [Blocks and probes](/smart/blocks-and-probes/).
+
+#### policy_priority [#field-policy_priority]
+
+Type: `string`
+
+Adjusts priority by node name, in vernesong/mihomo syntax: `pattern:factor;pattern:factor`, for example `Hong Kong|HK:1.3;JP:1.1;(?i)x[2-9]:0.7`. Factors must be positive: above 1 prefers, below 1 avoids.
+
+A pattern that compiles as a regex (RE2) matches anywhere in the node name, otherwise it is a substring; matching is case-sensitive (add `(?i)` to a regex); write `:` inside a pattern as `\:`. **The first matching rule wins**; factors do not multiply. Bad syntax or a non-positive factor fails startup, for example `policy_priority: "HK" must be in 'pattern:factor' format`.
+
+The factor multiplies the comprehensive score, which is a strong effect, yet it never lets a clearly less reliable node win; see [Node preferences](/smart/scoring/#node-preferences).
+
+#### prefer_asn [#field-prefer_asn]
+
+Type: `bool` · Default: `false`
+
+Groups "services" by the network (ASN) of the destination IP: without a routing rule, or under a broad rule such as `geosite-cn` or `geoip-xx`, sites on the same network share what was learned and the chosen node, so a new site benefits right away. Networks shared by unrelated parties (Cloudflare, Akamai, AWS, …) are not grouped by ASN; their sites stay separate. Needs an ASN database; GeoLite2-ASN is downloaded when none is configured. See [Service keys](/smart/service-keys/#prefer_asn).
+
+#### tolerance [#field-tolerance]
+
+Type: `uint16 (ms)` · Default: `0`
+
+When ordering the fallback members outside the serving pool, probe delays within this many milliseconds count as equal and keep their configured order. `0` sorts strictly by delay. It only affects fallback order, never the primary choice.
+
+#### max_failed_times [#field-max_failed_times]
+
+Type: `int` · Default: `5`
+
+After this many connection errors in a row for the same site (dial failures or errors mid-transfer, each within 5 minutes of the previous failure there), the node is blocked for that site for 24 hours (block code `error`). `0` or negative values become `5`. See [Blocks](/smart/blocks-and-probes/#block-codes).
+
+#### interrupt_exist_connections [#field-interrupt_exist_connections]
+
+Type: `bool` · Default: `false`
+
+Whether a change of the manual pin (setting, changing or clearing it, including the automatic release by a group delay test) also closes the group's existing connections so clients reconnect to the new choice. When off, only new connections are affected; sing-box's own internal connections are always closed. The same applies to locking or unlocking a region of `smart-loadbalance`.
+
+Independently of this flag, Smart closes connections itself when needed: when a service converges on a new node, or a node gets blocked for a service; see [Service keys](/smart/service-keys/#convergence).
+
+#### disable_udp [#field-disable_udp]
+
+Type: `bool` · Default: `false`
+
+The group handles TCP only. UDP requests through it fail with `UDP is disabled for <tag>`, so route UDP traffic (QUIC, games, voice) to another outbound with rules.
+
+### Learning and models
+
+How connection quality is computed and training data collected; see [LightGBM model](/smart/lightgbm/).
+
+#### use_lightgbm [#field-use_lightgbm]
+
+Type: `bool` · Default: `false`
+
+Computes connection quality with the LightGBM model shared by all groups (`experimental.smart.lightgbm`) instead of mihomo's scene formula. A missing model is downloaded once; until it arrives, or when the model does not fit the current feature layout, the scene formula is used. See [LightGBM model](/smart/lightgbm/).
+
+#### collect_data [#field-collect_data]
+
+Type: `bool` · Default: `false`
+
+Writes the 32 features and the quality of every finished connection to a CSV, for training your own model. All groups write to one file (`experimental.smart.collector`). Leave it off unless you plan to train a model.
+
+#### sample_rate [#field-sample_rate]
+
+Type: `float` · Default: `1`
+
+Sampling ratio for `collect_data`, in (0, 1]; `0.3` records 30% of connections. `0`, negative values and values above 1 become `1`.
+
+### Dashboard display
+
+#### hidden [#field-hidden]
+
+Type: `bool` · Default: `false`
+
+Adds `hidden: true` to the group in Clash API output so dashboards hide it. Display only; routing still uses the group.
+
+#### icon [#field-icon]
+
+Type: `string`
+
+Icon shown in dashboards, returned verbatim by the Clash API: an image URL, a data URI or an emoji.
+
+## smart-loadbalance
+
+A `smart-loadbalance` group is for spreading connections across several nodes while keeping the exit region stable: a large subscription grouped by region on its own, multi-threaded downloads, or the front of chained proxies. See [Smart load balancing](/smart/smart-loadbalance/) for how it works.
+
+It accepts every field of the `smart` group above with the same meaning, plus the `balance` and `region` blocks; an invalid value in either is a config error.
+
+The simplest form looks just like a `smart` group:
+
+```json
+{ "type": "smart-loadbalance", "tag": "balance", "providers": ["my-subscription"] }
+```
+
+When you need to tune it, these are the fields and their defaults:
+
+```json
+{
+  "type": "smart-loadbalance",
+  "tag": "balance",
+  "providers": ["my-subscription"],
+
+  "balance": {
+    "strategy": "smart",
+    "affinity": "none",
+    "affinity_ttl": "10m",
+    "max_nodes": 0,
+    "min_quality": 0.5,
+    "max_connections_per_node": 0
+  },
+  "region": {
+    "mode": "auto",
+    "priority": [],
+    "allow": [],
+    "deny": [],
+    "weights": {},
+    "fallback": "auto",
+    "min_nodes": 1,
+    "sticky": "30m",
+    "switch_margin": 0.25,
+    "unknown": "keep",
+    "rules": [],
+    "destination": { "map": {}, "disable_tld": false, "disable_resolve": false },
+    "detect": {
+      "disable_name": false,
+      "exit": "fallback",
+      "exit_url": "https://www.cloudflare.com/cdn-cgi/trace",
+      "exit_ttl": "24h",
+      "exit_timeout": "8s",
+      "exit_concurrency": 4
+    },
+    "probe": { "disabled": false, "interval": "10m", "targets": 6, "regions": 5 },
+    "outbounds": {
+      "enabled": false,
+      "regions": [],
+      "auto": false,
+      "tag": "{group}-{region}",
+      "fallback": false,
+      "members": "regions",
+      "hidden": false,
+      "icon": ""
+    }
+  }
+}
+```
+
+Wherever a region is expected, you can write a region code (`HK`, `GB`; `UK` means `GB`), a Chinese or English name (`香港`, `Japan`) or a flag (`🇯🇵`), in any letter case. Anything else is upper-cased and treated as a custom region (such as `IPLC`).
+
+### balance
+
+Within the chosen region, which node carries each connection.
+
+#### strategy [#balance-strategy]
+
+Type: `string` · Default: `smart`
+
+How connections are spread across the node pool of the chosen region; see [Strategies](/smart/smart-loadbalance/#strategies):
+
+`smart` weights by quality, so better nodes with fewer live connections are picked more often, and suits most setups; `least-connections` picks the node with the fewest live connections; `round-robin` takes turns; `weighted-round-robin` takes turns in proportion to quality; `weighted-random` draws at random weighted by quality; `random` draws uniformly; `consistent-hashing` keeps the same site (or the same affinity key) on the same node.
+
+Case-insensitive; `_` and spaces count as `-`, and aliases such as `lc`, `rr`, `wrr`, `chash` are accepted. An unknown value **is an error**: `unknown balance strategy: ...`. `PUT /smart/groups/{name}/balance` switches it at runtime; the change is saved to the cache file and survives a restart.
+
+#### affinity [#balance-affinity]
+
+Type: `string` · Default: `none`
+
+Affinity: which connections stick to one node, so a site or a device does not hop between exit IPs.
+
+`none` places every connection independently and spreads the load best; `target` binds the same target (such as `*.example.com`); `site` binds the same registrable domain (such as `img.example.com` and `api.example.com`), for sites that tie logins to the exit IP; `source` binds the same client IP; `source-site` binds the same client visiting the same site.
+
+Bindings are kept per region and re-placed when their node becomes unhealthy. See [Affinity](/smart/smart-loadbalance/#affinity). Keep `none` on the front group of chained proxies.
+
+#### affinity_ttl [#balance-affinity_ttl]
+
+Type: `duration` · Default: `10m`
+
+Lifetime of an affinity binding. Every successful connection through the bound node restarts it, so a binding lasts as long as traffic keeps flowing. `0` or negative values become `10m`.
+
+#### max_nodes [#balance-max_nodes]
+
+Type: `int` · Default: `0`
+
+Keeps at most this many of the best nodes in a pool; `0` means no limit. Set it to concentrate traffic on a few top nodes. Negative values are an error.
+
+#### min_quality [#balance-min_quality]
+
+Type: `float` · Default: `0.5`
+
+Quality floor in (0, 1]: nodes below the best node of the pool × this value get no connections. `0.5` means only nodes at least half as good as the best are used. Raise it to be pickier, lower it to use more nodes. `0` or negative values mean the default; values above 1 are an error.
+
+#### max_connections_per_node [#balance-max_connections_per_node]
+
+Type: `int` · Default: `0`
+
+A node with this many live connections (dials in progress included) gets no new ones until some close; when every node of the pool is at the cap, they are used anyway. `0` means no limit; negative values are an error. Useful with providers that limit concurrent connections per node.
+
+### region
+
+Which region carries each connection, and what happens when it cannot.
+
+#### mode [#region-mode]
+
+Type: `string` · Default: `auto`
+
+How a region is chosen for each connection; see [Region modes](/smart/smart-loadbalance/#region-modes):
+
+`auto` learns the best region per target and remembers it; `destination` picks the region by the target's country, for games, local streaming and the front of chained proxies; `priority` takes the first available region of `priority`; `off` ignores regions and puts every node in one pool.
+
+Unknown values are an error. `PUT /smart/groups/{name}/regions` switches it at runtime, and the change is saved to the cache file.
+
+#### priority [#region-priority]
+
+Type: `string[]`
+
+Region order, as codes or names (`HK`, `香港`, `Japan`, `🇯🇵` all work).
+
+Required by the `priority` mode, otherwise startup fails with `region.mode priority requires region.priority`. In the other modes it sets the display order in dashboards and the order of `fallback: priority`.
+
+#### allow [#region-allow]
+
+Type: `string[]`
+
+Only these regions carry connections; empty allows all. To use only Hong Kong, Japan and Singapore, write `["HK", "JP", "SG"]`. Does not restrict a locked region or a region outbound.
+
+#### deny [#region-deny]
+
+Type: `string[]`
+
+These regions carry no connections; takes precedence over `allow`. Often used to leave out mainland China (`CN`, the "back to China" nodes some subscriptions carry). Does not restrict a locked region or a region outbound either.
+
+#### weights [#region-weights]
+
+Type: `object`
+
+Factors on region scores, such as `{"HK": 1.2, "US": 0.8}`, so the `auto` mode (and `fallback: auto` when it picks a fallback region) favors or avoids some regions. Must be positive, otherwise it is an error.
+
+#### fallback [#region-fallback]
+
+Type: `string` · Default: `auto`
+
+What happens when the chosen region cannot serve: `auto` switches to the best-scoring other region, and appends nodes of other regions to the candidate list so a failed dial can move there; `priority` falls back only along `priority`; `none` never leaves the chosen region. Use `none` when the exit region must not change.
+
+When no usable region has a healthy node at all, the group does not give up: it tries those nodes anyway, ignoring health (only the locked region's nodes when a region is locked with `none`), because health data may be stale and one success brings the group back. A connection only fails, with `no available member for ...`, when healthy nodes exist elsewhere but this setting keeps the connection away from them (`none`, or `priority` with no listed region healthy).
+
+#### min_nodes [#region-min_nodes]
+
+Type: `int` · Default: `1`
+
+A region needs at least this many healthy nodes to be chosen by `auto`, `priority` or `destination`, so traffic does not go to a region down to its last node. A locked region and region outbounds only need one. If it is set so high that no region qualifies, the best region with any healthy node is used instead; connections do not fail because of it. `0` or negative values become `1`.
+
+#### sticky [#region-sticky]
+
+Type: `duration` · Default: `30m`
+
+How long the `auto` mode remembers the region of each target; every use restarts it. Within it, the target only moves when its region becomes unavailable or another region scores `switch_margin` higher, so a site keeps its exit country. `0` or negative values become `30m`.
+
+#### switch_margin [#region-switch_margin]
+
+Type: `float` · Default: `0.25`
+
+Switching threshold: another region must score above the current one × (1 + this value) to take over. The default `0.25` means 25% higher. Raise it for stability, lower it for responsiveness. `0` or negative values mean the default.
+
+#### unknown [#region-unknown]
+
+Type: `string` · Default: `keep`
+
+What to do with members whose region cannot be detected: `keep` puts them in region `OTHER`; `exclude` leaves them out; a region code or name puts them all in that region.
+
+#### rules [#region-rules]
+
+Type: `object[]`
+
+Custom region rules, applied in order before name detection, to correct misdetections or define your own regions (a private-line region, say); fields under [region.rules](#rule-region) below.
+
+### region.rules
+
+Custom region rules: correct name-detection mistakes or define your own regions. For example:
+
+```json
+"rules": [
+  { "region": "IPLC", "name": "Private line", "match": "(?i)IPLC|IEPL" },
+  { "region": "JP", "outbounds": ["mystery-node-7"] }
+]
+```
+
+#### region [#rule-region]
+
+Type: `string` · **Required**
+
+Region code: a built-in region (names such as `香港` or `Hong Kong` work too) or a custom one such as `IPLC` or `EU`. Missing it fails with `region.rules[i]: missing region`.
+
+#### match [#rule-match]
+
+Type: `regex`
+
+Go RE2 regex matched against the member name (without the `<provider tag>/` prefix) or its full tag, for example `(?i)IPLC|IEPL`.
+
+#### outbounds [#rule-outbounds]
+
+Type: `string[]`
+
+Members that belong to the region, by full tag or by name without the provider prefix.
+
+#### name [#rule-name]
+
+Type: `string`
+
+Display name of the region, used by the Clash API and by `{name}` in region outbound tags. A rule with only `region` and `name` / `icon` matches no member; it only renames the region or gives it an icon.
+
+#### icon [#rule-icon]
+
+Type: `string`
+
+Region icon; generated region outbounds use it when `outbounds.icon` is not set.
+
+### region.destination
+
+How the `destination` mode finds the country of a connection's target.
+
+#### map [#destination-map]
+
+Type: `object`
+
+Destination country → regions, such as `{"KR": ["JP", "HK"], "GB": ["DE", "NL"]}`: a destination in Korea tries Japan, then Hong Kong; one in the UK tries Germany, then the Netherlands. Countries without a mapping look for the region of the same code.
+
+#### disable_tld [#destination-disable_tld]
+
+Type: `bool` · Default: `false`
+
+Stops guessing the destination country from country-code TLDs (`.jp`, `.co.uk`, `.de`, …). Suffixes commonly used as generic domains, such as `.io`, `.co`, `.tv`, `.me`, `.ai`, are never used.
+
+#### disable_resolve [#destination-disable_resolve]
+
+Type: `bool` · Default: `false`
+
+Stops resolving domain targets. By default a domain with no IP and no telling TLD (a landing server configured by name, for example) is resolved through the DNS router and its IP looked up; the lookup waits at most 300 ms and is cached per domain for 10 minutes (1 minute on failure). With FakeIP the answers carry no country.
+
+### region.detect
+
+How each member's region is found. By default the member name is used first, and members whose names say nothing get an exit probe.
+
+#### disable_name [#detect-disable_name]
+
+Type: `bool` · Default: `false`
+
+Stops detecting regions from member names; only `rules` and exit probes are used. Useful when member names are unreliable.
+
+#### exit [#detect-exit]
+
+Type: `string` · Default: `fallback`
+
+Exit probing: fetches `exit_url` through the member and classifies it by the country of its real exit IP.
+
+`fallback` probes only members that neither the rules nor the name could place; `prefer` probes every member not placed by a rule and lets the result override the name (for subscriptions with unreliable names or relayed entries); `off` disables it.
+
+#### exit_url [#detect-exit_url]
+
+Type: `string` · Default: `https://www.cloudflare.com/cdn-cgi/trace`
+
+Exit probe address; must be http or https, otherwise startup fails with `invalid region.detect.exit_url`. Three kinds of answers work: the `loc=` / `ip=` lines of Cloudflare trace, JSON with a `country` / `country_code` / `countryCode` field, and plain text with just the IP (looked up in the country database).
+
+#### exit_ttl [#detect-exit_ttl]
+
+Type: `duration` · Default: `24h`
+
+Lifetime of a probe result. Results are saved in the cache file and survive restarts. A failed probe is retried after 30 minutes (or `exit_ttl` if shorter). `0` or negative values become `24h`.
+
+#### exit_timeout [#detect-exit_timeout]
+
+Type: `duration` · Default: `8s`
+
+Timeout of one exit probe. `0` or negative values become `8s`.
+
+#### exit_concurrency [#detect-exit_concurrency]
+
+Type: `int` · Default: `4`
+
+How many exit probes run at once. `0` or negative values become `4`.
+
+### region.probe
+
+Region probes of the `auto` mode: comparing regions for frequently visited sites.
+
+#### disabled [#probe-disabled]
+
+Type: `bool` · Default: `false`
+
+Turns region probes off. Region probes time a TLS handshake to the most visited HTTPS sites through the best node of each region, to compare which region reaches a site fastest; see [Region probes](/smart/smart-loadbalance/#region-probes). Turn them off if the extra traffic matters to you.
+
+#### interval [#probe-interval]
+
+Type: `duration` · Default: `10m`
+
+Probe period; the first run is about 90 s after start. Results stay valid for 3 periods. Skipped while the group is idle (no new connection for 2 minutes) or during a failure flood. `0` or negative values become `10m`.
+
+#### targets [#probe-targets]
+
+Type: `int` · Default: `6`
+
+Sites probed per round at most, picked by recent visits. `0` or negative values become `6`.
+
+#### regions [#probe-regions]
+
+Type: `int` · Default: `5`
+
+Regions compared per site at most, the best-scoring ones. `0` or negative values become `5`.
+
+### region.outbounds
+
+Generates outbounds for regions (`smart-region`) that can be referenced on their own, by route rules, as the front of landing nodes or in a `selector`.
+
+#### enabled [#outbounds-enabled]
+
+Type: `bool` · Default: `false`
+
+Generates `smart-region` outbounds for regions. They can be used as route outbounds, as the `detour` of landing nodes, or as `selector` members.
+
+#### regions [#outbounds-regions]
+
+Type: `string[]`
+
+Region outbounds created at startup; only these can be referenced elsewhere in the configuration. While such a region has no members (the subscription has not loaded yet, say), connections through it fail unless `fallback` is on.
+
+#### auto [#outbounds-auto]
+
+Type: `bool` · Default: `false`
+
+Creates outbounds for regions that appear at runtime (except `OTHER`) and removes them once their region disappears. Implied when `regions` is empty. Outbounds created at runtime cannot be referenced from the configuration, but dashboards can use them.
+
+#### tag [#outbounds-tag]
+
+Type: `string` · Default: `{group}-{region}`
+
+Tag template with `{group}` (group tag), `{region}` (region code), `{name}` (display name: the `name` set in `rules`, else the built-in Chinese name), `{name_en}` (English name) and `{flag}` (flag); it must contain one of the last four, otherwise it is an error. `{flag} {name_en} LB` gives `🇭🇰 Hong Kong LB`. A clash with an existing tag fails startup.
+
+#### fallback [#outbounds-fallback]
+
+Type: `bool` · Default: `false`
+
+Whether generated region outbounds may move to other regions (per the group's `region.fallback`) when their region cannot serve. Off by default, so traffic through them always leaves from that region: when the region has no healthy node, its nodes are still tried, ignoring health, but other regions never are.
+
+#### members [#outbounds-members]
+
+Type: `string` · Default: `regions`
+
+What the group lists as its members in the Clash API and dashboards: `regions` lists the region outbounds, and picking one in a dashboard locks that region; `nodes` lists the nodes as usual.
+
+#### hidden [#outbounds-hidden]
+
+Type: `bool` · Default: `false`
+
+Marks generated region outbounds `hidden: true` so dashboards hide them.
+
+#### icon [#outbounds-icon]
+
+Type: `string`
+
+Icon of generated region outbounds; defaults to the region's `icon` from `rules`.
+
+## smart-region
+
+A `smart-region` outbound is one region of a `smart-loadbalance` group: connections through it only leave from that region's nodes, while learning, failure state and spreading stay with the group. It is usually generated by `region.outbounds`; to set `fallback` or `hidden` for one region, you can also declare it by hand:
+
+```json
+{ "type": "smart-region", "tag": "japan-front", "group": "balance", "region": "JP", "fallback": false }
+```
+
+#### group [#smart-region-group]
+
+Type: `string` · **Required**
+
+Tag of the `smart-loadbalance` group. Missing it fails with `smart-region: missing group`; a group of another type fails startup with `<group> is not a smart-loadbalance group`.
+
+#### region [#smart-region-region]
+
+Type: `string` · **Required**
+
+Region code or name, such as `JP` or `Japan`. Missing it fails with `smart-region: missing region`.
+
+#### fallback [#smart-region-fallback]
+
+Type: `bool` · Default: `false`
+
+Whether to move to other regions (per the group's `region.fallback`) when the region cannot serve. Off by default: only the region's nodes are used, and they are still tried when none of them is healthy, but other regions never are.
+
+#### hidden [#smart-region-hidden]
+
+Type: `bool` · Default: `false`
+
+Adds `hidden: true` in Clash API output so dashboards hide it.
+
+#### icon [#smart-region-icon]
+
+Type: `string`
+
+Icon shown in dashboards.
+
+## experimental.smart
+
+The LightGBM model and training-data collector shared by all Smart groups. The block has no `enabled` switch and is usually not needed: the model is only loaded and downloaded once some group sets `use_lightgbm`, and the CSV only created once some group sets `collect_data`.
+
+### lightgbm
+
+#### model_path [#lightgbm-model_path]
+
+Type: `string` · Default: `Model.bin`
+
+Path of the model file. A relative path resolves against the sing-box data directory: the directory given with `-D` for the command-line version (the working directory without it), or the app's own data directory in GUI clients.
+
+#### url [#lightgbm-url]
+
+Type: `string` · Default: `vernesong/mihomo Model.bin`
+
+Model download URL; defaults to `https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model.bin`. Point it at your own model, or replace the local file and keep `auto_update` off.
+
+#### auto_update [#lightgbm-auto_update]
+
+Type: `bool` · Default: `false`
+
+Whether to keep the model up to date. When on, it is checked every `update_interval`, and a new model takes over as soon as it is downloaded, with no restart.
+
+When off, a missing model file is still downloaded once in the background; an existing file is never downloaded again.
+
+#### update_interval [#lightgbm-update_interval]
+
+Type: `duration` · Default: `72h`
+
+How often to check for a new model; only used with `auto_update`. `0` or negative values become `72h`.
+
+#### http_client [#lightgbm-http_client]
+
+Type: `string | object`
+
+HTTP client for the model download: a tag from the top-level `http_clients`, or an inline object. Without it, `download_detour` is used; without either, the default HTTP client.
+
+#### download_detour [#lightgbm-download_detour]
+
+Type: `string`
+
+Legacy field: without `http_client`, the model is downloaded through this outbound, for example `direct`. Do not download it through the Smart group that still has to learn.
+
+### collector
+
+#### path [#collector-path]
+
+Type: `string` · Default: `smart_weight_data.csv`
+
+Path of the training-data CSV, relative to the data directory. If an existing file's header lacks the `cumul_loss_rate` or `exit_region` column (an older format), the file is renamed to `<path>.bak.<timestamp>` and a new one is created.
+
+#### size_limit_mb [#collector-size_limit_mb]
+
+Type: `float` · Default: `100`
+
+Size cap of the CSV in MB; `0` or negative values become `100`. At the cap, writing stops with one log line, with no rotation; after you delete the file, a new one is created and collection resumes within 5 s.
+
+## experimental.geox
+
+Global download settings for geo data. Smart uses two databases:
+
+- **ASN database**: used by groups with `prefer_asn`, `use_lightgbm` or `collect_data`, to look up the network of destinations and node exits;
+- **Country database**: used by groups with `use_lightgbm` or `collect_data`, and by `smart-loadbalance` groups.
+
+`geox` can be left out: groups that need them have GeoX download the default GeoLite2-ASN and GeoLite2-Country in the background, saved in the data directory.
+
+#### enabled [#geox-enabled]
+
+Type: `bool` · Default: `false`
+
+Whether to download the files configured under `url`. When off, Smart gets no database paths from here either.
+
+The default ASN and country databases Smart needs are not affected: when needed, GeoX still downloads them in the background with the download settings of this section.
+
+#### url.asn [#geox-url-asn]
+
+Type: `string | string[]`
+
+ASN mmdb download URL(s). The first is saved as `GeoLite2-ASN.mmdb`, the rest as `GeoLite2-ASN-1.mmdb`, `GeoLite2-ASN-2.mmdb` and so on; lookups go in order and the first hit wins. Without it, groups that need ASN data (`prefer_asn`, `use_lightgbm`, `collect_data`) download the default GeoLite2-ASN.
+
+#### url.mmdb [#geox-url-mmdb]
+
+Type: `string`
+
+Country mmdb download URL, saved as `country.mmdb`. Smart uses it to look up the destination country for LightGBM, training data and `smart-loadbalance`. Without it, groups that need one download the default GeoLite2-Country.
+
+#### url.geoip [#geox-url-geoip]
+
+Type: `string`
+
+geoip.dat download URL. Smart does not read this file.
+
+#### url.geosite [#geox-url-geosite]
+
+Type: `string`
+
+geosite.dat download URL. Smart does not read this file.
+
+#### auto_update [#geox-auto_update]
+
+Type: `bool` · Default: `false`
+
+Whether to keep the files up to date. When on, every file is refreshed every `update_interval`; when off, a file is downloaded only while it is missing. A downloaded or updated mmdb takes effect at once, with no restart.
+
+#### update_interval [#geox-update_interval]
+
+Type: `duration` · Default: `24h`
+
+Auto-update interval; only used with `auto_update`. `0` or negative values become `24h`.
+
+#### http_client / download_detour [#geox-http_client-download_detour]
+
+Type: `string | object`
+
+HTTP client for downloads, with the same rules as `experimental.smart.lightgbm`.
+
+<Callout type="info" title="First download and when it takes effect">
+
+GeoX downloads in the background and does not slow startup. A downloaded or updated database takes effect at once for every group, **with no restart**. Until then, no ASN or country is known.
+
+</Callout>
+
+## Removed fields
+
+After the rewrite these old fields are gone, and writing them fails with `json: unknown field "<field>"`:
+
+| Old field | Now |
+|---|---|
+| `algorithm` | Removed. The comprehensive score makes every choice, see [Score and selection](/smart/scoring/); `smart-loadbalance` uses `balance.strategy` |
+| `hysteresis` | Removed. A service's incumbent only changes when a challenger proves better, so no anti-flap window is needed |
+| `use_asn` | Replaced by `prefer_asn`, with a different meaning: broad rules are grouped by ASN, instead of recording extra per-ASN weights |
+| `asn_database` | Removed. ASN databases come from `experimental.geox.url.asn` only |
+| `max_host_failed_times` | Removed. A site counts as broken itself when more than a third of the members are blocked for it |
+| The old `SMART_*` environment variables | No longer read |
+
+New fields: `idle_timeout`, `timeout`, `tolerance`, `max_failed_times`, `prefer_asn`. The default `interval` changed from 3 to 5 minutes. `policy_priority` now uses mihomo's syntax (the first matching rule wins, regex or substring); the old `=`, `~` and `!` prefixes have no special meaning any more.

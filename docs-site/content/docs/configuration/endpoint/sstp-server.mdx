@@ -1,0 +1,129 @@
+---
+title: SSTP Server
+---
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+`sstp-server` endpoint is an [SSTP](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-sstp/) server.
+
+## Structure
+
+```json
+{
+  "type": "sstp-server",
+  "tag": "sstp-server",
+
+  ... // Listen Fields
+
+  "tls": {
+    "enabled": true,
+    "certificate_path": "server.pem",
+    "key_path": "server.key"
+  },
+  "address": ["10.8.0.1/24", "fd08::1/64"],
+  "users": [
+    {
+      "username": "",
+      "password": "",
+      "address": []
+    }
+  ],
+  "auth_methods": [],
+  "eap_tls": {
+    "client_certificate": [],
+    "client_certificate_path": ["client-ca.pem"]
+  },
+  "mppe": false,
+  "advertise_routes": [],
+  "dns": [],
+  "search_domains": [],
+  "wins": [],
+  "system": false,
+  "name": "",
+  "mtu": 1500,
+
+  ... // UDP NAT Fields
+}
+```
+
+## Listen Fields
+
+See [Listen Fields](/configuration/shared/listen/) for details.
+
+`listen_port` is the TCP port for SSTP, `443` by default.
+
+## Fields
+
+### tls
+
+**Required**
+
+TLS configuration, see [TLS](/configuration/shared/tls/#inbound).
+
+EAP-TLS and PEAP use the same server certificate as SSTP.
+
+### address
+
+**Required**
+
+Tunnel addresses with prefix lengths. The server uses each specified address and assigns client addresses from the rest of the prefix.
+
+### users
+
+Usernames and passwords for PPP authentication. The authenticated username is available to the [auth_user](/configuration/route/rule/#auth_user) route rule.
+
+### users.address
+
+List of IP prefixes within [address](#address) reserved for the user.
+
+### auth_methods
+
+[PPP authentication methods](/configuration/endpoint/sstp-client/#auth_methods) in order of preference.
+
+Configure [users](#users) or [eap_tls](#eap_tls) to require PPP authentication.
+
+### eap_tls
+
+#### client_certificate, client_certificate_path
+
+Trusted CA certificates for EAP-TLS client authentication, in PEM format or paths to PEM files.
+
+Required when `eap_tls` is set.
+
+### mppe
+
+Request Microsoft Point-to-Point Encryption (MPPE) during PPP negotiation.
+
+### advertise_routes
+
+List of IP prefixes to advertise to clients through DHCPv4 classless static routes and IPv6 Router Advertisements.
+
+### dns
+
+DNS server addresses to advertise to clients.
+
+### search_domains
+
+DNS search domains to advertise to clients.
+
+### wins
+
+IPv4 addresses of Windows Internet Name Service (WINS) servers to advertise to clients.
+
+### system
+
+Use a system interface.
+
+Requires privileges.
+
+### name
+
+Custom interface name for the system interface.
+
+### mtu
+
+Maximum PPP payload size in bytes.
+
+## UDP NAT Fields
+
+See [UDP NAT Fields](/configuration/shared/udp-nat/) for details.

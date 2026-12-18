@@ -1,0 +1,119 @@
+.static-nav,
+.static-nav + .home,
+.static-nav ~ main {
+  width: min(100% - 2.5rem, 56rem);
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+
+.static-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--color-fd-border);
+  font-size: 0.875rem;
+}
+
+.static-nav a:first-child {
+  margin-inline-end: auto;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.static-nav a:hover,
+.directory a:hover {
+  color: var(--color-fd-primary);
+  text-decoration: underline;
+}
+
+.static-nav ~ main {
+  padding-block: 2.5rem;
+}
+
+.static-nav ~ main > h1 {
+  font-size: 1.875rem;
+  font-weight: 650;
+  line-height: 1.25;
+  margin-bottom: 1.5rem;
+}
+
+.static-nav ~ main > p {
+  color: var(--color-fd-muted-foreground);
+  margin-bottom: 1.5rem;
+}
+
+.static-nav ~ main :is(pre, aside) {
+  margin-block: 1rem;
+  padding: 1rem;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.75rem;
+  overflow-x: auto;
+}
+
+.static-nav ~ main pre {
+  line-height: 1.55;
+  font-size: 0.875rem;
+}
+
+.static-nav ~ main pre code {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+}
+
+.static-nav ~ main table {
+  display: block;
+  overflow-x: auto;
+}
+
+.static-nav ~ main aside[data-title]::before {
+  content: attr(data-title);
+  font-weight: 600;
+}
+
+.static-nav ~ main section[data-tab]::before {
+  content: attr(data-tab);
+  font-weight: 600;
+}
+
+.directory > ul {
+  columns: 16rem;
+  column-gap: 2rem;
+}
+
+.directory li {
+  margin-bottom: 0.375rem;
+  break-inside: avoid;
+}
+
+.directory li:has(> ul) {
+  break-inside: auto;
+}
+
+.directory > ul > li {
+  margin-bottom: 1.25rem;
+  font-weight: 650;
+}
+
+.directory li ul {
+  margin-block: 0.375rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--color-fd-border);
+  font-weight: 400;
+}
+
+.directory h2 {
+  margin-block: 2.5rem 1rem;
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.directory nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.5rem 1rem;
+}

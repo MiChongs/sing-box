@@ -1,0 +1,405 @@
+---
+title: Examples
+description: Eight ready-to-use Smart configurations. Minimal, tuned checks and selection, LightGBM, prefer_asn with GeoX, per-service routing, nested groups, Smart load balancing and the front of chained proxies. Each says who it is for, what it does and what to change first.
+---
+
+Eight configurations for common situations, ready to copy and adapt. If you are not sure where to start, get the first one running, then borrow from the others as needed. Every field is explained in [Configuration](/smart/config/).
+
+All examples pass `sing-box check`. Apart from the first, each lists only the Smart-related parts; take the `my-subscription` subscription, the `direct` outbound and `cache_file` from the first one and merge everything into your own configuration.
+
+<Callout type="info" title="Adapting an example">
+
+`my-subscription` is the subscription's tag and `https://example.com/subscription` is a placeholder; use your own subscription. Node naming (`HK`, `Hong Kong`, `香港`) differs between providers, so fields that match names (`exclude`, `policy_priority`, region rules) must follow the names in your subscription. Matching is case-sensitive.
+
+</Callout>
+
+## Minimal configuration
+
+```json
+// 01-minimal.json
+{
+  "providers": [
+    {
+      "type": "remote",
+      "tag": "my-subscription",
+      "url": "https://example.com/subscription",
+      "update_interval": "12h"
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"]
+    },
+    { "type": "direct", "tag": "direct" }
+  ],
+  "route": {
+    "final": "auto"
+  },
+  "experimental": {
+    "cache_file": { "enabled": true },
+    "clash_api": { "external_controller": "127.0.0.1:9090" }
+  }
+}
+```
+
+**For**: your first Smart group.
+
+- Uses every node of one subscription, with defaults for everything else. While the group is in use, Smart checks its members every 5 minutes and learns the most reliable node for each service.
+- `cache_file` keeps what was learned across restarts; without it every restart starts from zero.
+- `clash_api` lets you view the ranking and pin nodes in a dashboard; remove it if you do not need it.
+
+**Change before use**: the subscription `url`, and `update_interval` (how often the subscription refreshes) if you like.
+
+## Tuning checks and selection
+
+```json
+// 02-tuned.json
+{
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"],
+      "exclude": "(?i)剩余|到期|官网|expire",
+      "url": "https://www.gstatic.com/generate_204",
+      "expected_status": "204",
+      "interval": "5m",
+      "idle_timeout": "30m",
+      "timeout": "5s",
+      "tolerance": 50,
+      "max_failed_times": 5,
+      "policy_priority": "香港|HK:1.2;日本|JP:1.1;(?i)x[2-9]:0.7",
+      "interrupt_exist_connections": true
+    }
+  ]
+}
+```
+
+**For**: a running setup where you want fewer false verdicts, a preference for some regions, or node switches that take effect immediately.
+
+- `exclude` drops non-node entries such as traffic or expiry notices; `(?i)` makes it case-insensitive.
+- `expected_status: "204"` requires the check URL to answer 204, so a captive portal (a hotel or airport Wi-Fi login page) cannot make a dead node look alive.
+- `interval`, `idle_timeout` and `timeout` are written with their defaults so you can adjust them; `interval` must not exceed `idle_timeout`.
+- `tolerance: 50`: fallback members outside the serving pool whose probe delays are within 50 ms keep their configured order.
+- `max_failed_times: 5`: 5 errors in a row on one site block the node for that site for 24 hours.
+- `policy_priority` gives nodes named "香港" or `HK` a factor of 1.2 and "日本" or `JP` 1.1, and uses a regex to lower nodes marked `x2`–`x9` (premium multipliers) to 0.7. The first matching rule wins; see [Node preferences](/smart/scoring/#node-preferences).
+- `interrupt_exist_connections: true`: changing the pin in the dashboard drops existing connections so they reconnect at once.
+
+**Change before use**: the keywords in `exclude` to match the notice entries in your subscription; the names in `policy_priority` to match your node names.
+
+## Enabling LightGBM
+
+```json
+// 03-lightgbm.json
+{
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"],
+      "use_lightgbm": true,
+      "collect_data": true,
+      "sample_rate": 0.3
+    },
+    { "type": "direct", "tag": "direct" }
+  ],
+  "experimental": {
+    "cache_file": { "enabled": true },
+    "smart": {
+      "lightgbm": {
+        "auto_update": true,
+        "update_interval": "72h",
+        "download_detour": "direct"
+      },
+      "collector": {
+        "path": "smart_weight_data.csv",
+        "size_limit_mb": 100
+      }
+    }
+  }
+}
+```
+
+**For**: computing connection quality with the model published by vernesong/mihomo instead of the scene formula, or collecting your own data to train a model.
+
+- On first start `Model.bin` downloads in the background; until then the scene formula is used, so nothing breaks. `auto_update` checks for a new model every 72 hours.
+- `download_detour: "direct"` downloads the model directly instead of through a Smart group that is still learning. You can use `http_client` instead; see [Configuration](/smart/config/#lightgbm-http_client).
+- `collect_data` with `sample_rate: 0.3` records about 30% of connections as training data, and stops at 100 MB.
+
+**Change before use**: if you do not plan to train a model, remove `collect_data`, `sample_rate` and `collector`; if GitHub is unreachable directly, point `download_detour` at an outbound that can reach it, or the model `url` at a reachable mirror.
+
+## prefer_asn and GeoX
+
+```json
+// 04-asn-geox.json
+{
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"],
+      "prefer_asn": true,
+      "use_lightgbm": true
+    },
+    { "type": "direct", "tag": "direct" }
+  ],
+  "experimental": {
+    "cache_file": { "enabled": true },
+    "geox": {
+      "enabled": true,
+      "auto_update": true,
+      "update_interval": "168h",
+      "download_detour": "direct",
+      "url": {
+        "asn": "https://github.com/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-ASN.mmdb",
+        "mmdb": "https://github.com/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-Country.mmdb"
+      }
+    }
+  }
+}
+```
+
+**For**: setups where much traffic reaches Smart through `route.final`, and sites on the same network should share what was learned.
+
+- `prefer_asn` groups sites without a rule, or under broad rules, into one service per ASN; shared networks such as Cloudflare stay per site. See [Service keys](/smart/service-keys/#prefer_asn).
+- GeoX refreshes the ASN and country databases weekly; the ASN database serves `prefer_asn` and LightGBM, the country database LightGBM.
+- The first download takes a moment; the databases are used as soon as they arrive, with no restart.
+
+**Change before use**: remove `use_lightgbm` if you do not need LightGBM; to use the default databases only, drop the whole `geox` block and Smart downloads GeoLite2 itself.
+
+## Routing by service
+
+```json
+// 05-service-keys.json
+{
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"],
+      "prefer_asn": true,
+      "policy_priority": "(?i)iplc|iepl:1.3;香港|HK:1.1;(?i)x[2-9]:0.6"
+    },
+    { "type": "direct", "tag": "direct" }
+  ],
+  "route": {
+    "rule_set": [
+      {
+        "type": "remote",
+        "tag": "geosite-netflix",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-netflix.srs",
+        "download_detour": "direct"
+      },
+      {
+        "type": "remote",
+        "tag": "geosite-openai",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-openai.srs",
+        "download_detour": "direct"
+      },
+      {
+        "type": "remote",
+        "tag": "geosite-geolocation-!cn",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-geolocation-!cn.srs",
+        "download_detour": "direct"
+      }
+    ],
+    "rules": [
+      { "action": "sniff" },
+      { "rule_set": "geosite-netflix", "outbound": "auto" },
+      { "rule_set": "geosite-openai", "outbound": "auto" },
+      { "domain_suffix": "github.com", "outbound": "auto" },
+      { "rule_set": "geosite-geolocation-!cn", "outbound": "auto" }
+    ],
+    "final": "direct"
+  },
+  "experimental": {
+    "cache_file": { "enabled": true }
+  }
+}
+```
+
+**For**: services (streaming, AI, code hosting) that should each converge on one stable exit, while other foreign sites still share experience.
+
+- Every rule pointing at `auto` is a service: `RuleSet [geosite-netflix]`, `RuleSet [geosite-openai]` and `DomainSuffix [github.com]` each learn on their own and have their own incumbent, and all domains of one service share one exit.
+- `geosite-geolocation-!cn` is a broad rule; with `prefer_asn` its sites are grouped by ASN instead of counting as one giant service.
+- ASN claims attach new domains on Netflix's or OpenAI's networks, not yet listed in the rule sets, to the matching service; see [ASN claims](/smart/service-keys/#asn-claims).
+- `policy_priority` prefers private-line nodes, then Hong Kong nodes, and avoids premium-multiplier nodes.
+- `sniff` gives IP-only connections a domain; `final` is `direct`, so everything else goes out directly.
+
+**Change before use**: add or remove rule sets as you need; they download through `direct`, so switch to an outbound that works if that fails.
+
+## Nested groups
+
+```json
+// 06-nested.json
+{
+  "outbounds": [
+    {
+      "type": "urltest",
+      "tag": "HK",
+      "providers": ["my-subscription"],
+      "include": "香港|HK"
+    },
+    {
+      "type": "urltest",
+      "tag": "JP",
+      "providers": ["my-subscription"],
+      "include": "日本|JP"
+    },
+    {
+      "type": "urltest",
+      "tag": "US",
+      "providers": ["my-subscription"],
+      "include": "美国|US"
+    },
+    {
+      "type": "smart",
+      "tag": "auto",
+      "outbounds": ["HK", "JP", "US"],
+      "policy_priority": "^HK$:1.2"
+    },
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": ["auto", "HK", "JP", "US"],
+      "default": "auto"
+    }
+  ],
+  "route": {
+    "final": "proxy"
+  }
+}
+```
+
+**For**: many nodes, when all you care about is which region to use.
+
+- Three `urltest` groups each pick the fastest node of one region from the subscription, and Smart learns which of the three regions to use.
+- Smart treats member groups like ordinary nodes: scores are recorded under `HK`, `JP` and `US`, and reflect whichever node that group had selected at the time.
+- `policy_priority: "^HK$:1.2"` uses an anchored regex so it only matches the member named `HK`; unanchored, `HK` would match any member whose name contains it.
+- The outer `selector` uses `auto` by default; switch it to a fixed region in the dashboard when you need to.
+- With few candidates Smart learns fast; the cost is that it cannot see the differences between nodes inside a region. To let Smart manage every node directly and spread connections within regions, use [Smart load balancing](#smart-load-balancing) below.
+
+**Change before use**: the region keywords in `include`, to match how your nodes are named.
+
+## Smart load balancing
+
+```json
+// 07-smart-loadbalance.json
+{
+  "outbounds": [
+    {
+      "type": "smart-loadbalance",
+      "tag": "balance",
+      "providers": ["my-subscription"],
+      "exclude": "(?i)剩余|到期|官网|traffic|expire",
+      "balance": {
+        "strategy": "smart",
+        "affinity": "site",
+        "max_connections_per_node": 64
+      },
+      "region": {
+        "mode": "auto",
+        "priority": ["HK", "JP", "SG"],
+        "deny": ["CN"],
+        "weights": { "HK": 1.1 },
+        "rules": [
+          { "region": "IPLC", "name": "专线", "match": "(?i)IPLC|IEPL" }
+        ],
+        "outbounds": {
+          "enabled": true,
+          "regions": ["HK", "JP", "SG", "US"],
+          "tag": "{flag} {name}负载"
+        }
+      }
+    },
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": ["balance", "🇭🇰 香港负载", "🇯🇵 日本负载", "🇸🇬 新加坡负载", "🇺🇸 美国负载"],
+      "default": "balance"
+    }
+  ],
+  "route": {
+    "final": "proxy"
+  }
+}
+```
+
+**For**: a large subscription you want to hand to one group that sorts nodes by region and spreads connections across several nodes, while each site keeps a stable exit.
+
+- Every node of the subscription goes into one `smart-loadbalance` group and is sorted into regions by name; nodes whose names contain `IPLC` or `IEPL` go to a custom region named "专线" (private line), and `deny` leaves out mainland-China nodes.
+- `mode: auto` learns the best region per site, `weights` gives Hong Kong a slight edge, and `affinity: site` keeps each site on one node so logins do not break when the exit IP changes.
+- `max_connections_per_node: 64` keeps any one node from taking too many concurrent connections.
+- `region.outbounds` generates outbounds such as `🇭🇰 香港负载` for four regions. The group lists them as its members in dashboards (picking one locks that region), and a `selector` such as `proxy` can reference them directly.
+- Details in [Smart load balancing](/smart/smart-loadbalance/).
+
+**Change before use**: list in `regions` only the regions your subscription actually has (the region outbounds the `selector` references must match). If a stable exit per site does not matter to you, set `affinity` back to `none` to spread the load better.
+
+## Front of chained proxies
+
+```json
+// 08-chain.json
+{
+  "outbounds": [
+    {
+      "type": "smart-loadbalance",
+      "tag": "front",
+      "providers": ["my-subscription"],
+      "region": {
+        "mode": "destination",
+        "destination": {
+          "map": { "US": ["US", "JP"], "GB": ["DE", "NL"] }
+        },
+        "outbounds": {
+          "enabled": true,
+          "regions": ["HK", "JP"],
+          "fallback": true,
+          "members": "nodes"
+        }
+      }
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "landing-us",
+      "server": "us.landing.example.com",
+      "server_port": 8388,
+      "method": "aes-256-gcm",
+      "password": "landing-password",
+      "detour": "front"
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "landing-hk",
+      "server": "hk.landing.example.com",
+      "server_port": 8388,
+      "method": "aes-256-gcm",
+      "password": "landing-password",
+      "detour": "front-HK"
+    },
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": ["landing-us", "landing-hk"],
+      "default": "landing-us"
+    }
+  ],
+  "route": {
+    "final": "proxy"
+  }
+}
+```
+
+**For**: your own landing nodes (a VPS, a static residential IP and so on) reached through provider nodes, with the front connections spread over several provider nodes.
+
+- Two landing nodes connect through provider nodes. `front` spreads the front connections over several provider nodes of the chosen region, so one throttled or failing provider node does not take every connection down.
+- `landing-us` uses `front` itself: the `destination` mode picks the region by the landing server's country, and `map` sends US landing servers through US, then Japanese, fronts and UK ones through German or Dutch fronts. A landing server given by domain is resolved first.
+- `landing-hk` always uses `front-HK`, the Hong Kong front. `fallback: true` lets it move to another region when every Hong Kong front is down; without it, only Hong Kong nodes would ever be tried.
+- `members: "nodes"` keeps `front` listing nodes in dashboards.
+- The front group keeps the default `affinity: none`; `site` or `target` would put every connection to one landing server on a single front node, which defeats the spreading.
+
+**Change before use**: replace the two `shadowsocks` landing nodes with your own (protocol, address, port, password) and keep their `detour`; adjust `regions` and `map` to the regions in your subscription and the countries of your landing servers.

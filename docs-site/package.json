@@ -1,24 +1,43 @@
 {
-  "name": "sing-box-xiaobaf14g-docs",
-  "type": "module",
-  "version": "0.2.0",
+  "name": "sing-box.sagernet.org",
+  "version": "0.0.0",
   "private": true,
-  "description": "Bilingual docs site for the Smart outbound group of the sing-box xiaobaf14g fork",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview",
-    "check": "astro check"
+    "build": "bun scripts/prepare.ts && bun scripts/build.ts",
+    "dev": "bun scripts/dev.ts",
+    "update-release-times": "bun scripts/update-release-times.ts",
+    "types:check": "bun scripts/prepare.ts && tsc --noEmit",
+    "format": "prettier --write app components lib scripts"
   },
   "dependencies": {
-    "@astrojs/mdx": "^3.1.9",
-    "@astrojs/tailwind": "^5.1.5",
-    "@fontsource-variable/inter": "^5.3.0",
-    "@fontsource-variable/jetbrains-mono": "^5.3.0",
-    "astro": "^4.16.18",
-    "tailwindcss": "^3.4.17"
+    "@base-ui/react": "^1.9.0",
+    "@fuma-translate/react": "^1.0.2",
+    "@fumadocs/language": "^0.2.18",
+    "beautiful-mermaid": "^1.1.3",
+    "entities": "^7.0.1",
+    "fumadocs-core": "16.17.10",
+    "fumadocs-ui": "npm:@fumadocs/base-ui@16.17.10",
+    "github-slugger": "2.0.0",
+    "hast-util-from-html-isomorphic": "^2.0.0",
+    "hast-util-to-jsx-runtime": "^2.3.7",
+    "hastscript": "^9.0.3",
+    "lucide-react": "1.68.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-router": "7.18.5",
+    "shiki": "^4.6.0",
+    "unist-util-visit": "^5.2.0"
   },
-  "engines": {
-    "node": ">=20"
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/bun": "^1.4.5",
+    "@types/hast": "^3.0.5",
+    "@types/node": "^26.6.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "postcss": "^8.5.31",
+    "prettier": "^3.10.2",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2"
   }
 }

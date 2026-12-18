@@ -1,0 +1,70 @@
+---
+title: SSTP
+---
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+### Structure
+
+```json
+{
+  "dns": {
+    "servers": [
+      {
+        "type": "sstp",
+        "tag": "",
+
+        "endpoint": "sstp-client",
+        "accept_default_resolvers": false,
+        "accept_search_domain": false
+      }
+    ]
+  }
+}
+```
+
+### Fields
+
+#### endpoint
+
+**Required**
+
+The tag of the [SSTP Client Endpoint](/configuration/endpoint/sstp-client/).
+
+DNS queries are sent through the endpoint to the DNS servers advertised by the SSTP server.
+
+#### accept_default_resolvers
+
+Use the VPN's DNS servers for queries outside the advertised search domains.
+
+#### accept_search_domain
+
+Try each advertised search domain in order when resolving a single-label name.
+
+### Example
+
+```json
+{
+  "dns": {
+    "servers": [
+      {
+        "type": "local",
+        "tag": "local"
+      },
+      {
+        "type": "sstp",
+        "tag": "sstp-dns",
+        "endpoint": "sstp-client"
+      }
+    ],
+    "rules": [
+      {
+        "preferred_by": "sstp-dns",
+        "action": "route",
+        "server": "sstp-dns"
+      }
+    ],
+    "final": "local"
+  }
+}
+```

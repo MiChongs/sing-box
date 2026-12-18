@@ -1,0 +1,457 @@
+---
+title: V2Ray 传输层
+---
+
+V2Ray Transport 是 v2ray 发明的一组私有协议，并污染了其他协议的名称，如 clash 中的 `trojan-grpc`。
+
+### 结构
+
+```json
+{
+  "type": ""
+}
+```
+
+可用的传输协议：
+
+* HTTP
+* WebSocket
+* QUIC
+* gRPC
+* HTTPUpgrade
+* XHTTP
+
+<Callout type="warn" title="与 v2ray-core 的区别">
+
+* 没有 TCP 传输层, 纯 HTTP 已合并到 HTTP 传输层。
+* 没有 mKCP 传输层。
+* 没有 DomainSocket 传输层。
+
+</Callout>
+
+<Callout type="info">
+
+当内容只有一项时，可以忽略 JSON 数组 [] 标签。
+
+</Callout>
+
+### HTTP
+
+```json
+{
+  "type": "http",
+  "host": [],
+  "path": "",
+  "method": "",
+  "headers": {},
+  "idle_timeout": "15s",
+  "ping_timeout": "15s"
+}
+```
+
+<Callout type="warn" title="与 v2ray-core 的区别">
+
+不强制执行 TLS。如果未配置 TLS，将使用纯 HTTP 1.1。
+
+</Callout>
+
+#### host
+
+主机域名列表。
+
+如果设置，客户端将随机选择，服务器将验证。
+
+#### path
+
+<Callout type="warn">
+
+V2Ray 文档称服务端和客户端的路径必须一致，但实际代码允许客户端向路径添加任何后缀。
+sing-box 使用与 V2Ray 相同的行为，但请注意，该行为在 `WebSocket` 和 `HTTPUpgrade` 传输层中不存在。
+
+</Callout>
+
+HTTP 请求路径
+
+服务器将验证。
+
+#### method
+
+HTTP 请求方法
+
+如果设置，服务器将验证。
+
+#### headers
+
+HTTP 请求的额外标头
+
+如果设置，服务器将写入响应。
+
+#### idle_timeout
+
+在 HTTP2 服务器中：
+
+指定闲置客户端应在多长时间内使用 GOAWAY 帧关闭。PING 帧不被视为活动。
+
+在 HTTP2 客户端中：
+
+如果连接上没有收到任何帧，指定一段时间后将使用 PING 帧执行健康检查。需要注意的是，PING 响应被视为已接收的帧，因此如果连接上没有其他流量，则健康检查将在每个间隔执行一次。如果值为零，则不会执行健康检查。
+
+默认使用零。
+
+#### ping_timeout
+
+在 HTTP2 客户端中：
+
+指定发送 PING 帧后，在指定的超时时间内必须接收到响应。如果在指定的超时时间内没有收到 PING 帧的响应，则连接将关闭。默认超时持续时间为 15 秒。
+
+### WebSocket
+
+```json
+{
+  "type": "ws",
+  "path": "",
+  "headers": {},
+  "max_early_data": 0,
+  "early_data_header_name": ""
+}
+```
+
+#### path
+
+HTTP 请求路径
+
+服务器将验证。
+
+#### headers
+
+HTTP 请求的额外标头
+
+如果设置，服务器将写入响应。
+
+#### max_early_data
+
+请求中允许的最大有效负载大小。默认启用。
+
+#### early_data_header_name
+
+默认情况下，早期数据在路径而不是标头中发送。
+
+要与 Xray-core 兼容，请将其设置为 `Sec-WebSocket-Protocol`。
+
+它需要与服务器保持一致。
+
+### QUIC
+
+```json
+{
+  "type": "quic"
+}
+```
+
+<Callout type="warn" title="与 v2ray-core 的区别">
+
+没有额外的加密支持：
+它基本上是重复加密。 并且 Xray-core 在这里与 v2ray-core 不兼容。
+
+</Callout>
+
+### gRPC
+
+<Callout type="info">
+
+默认安装不包含标准 gRPC (兼容性好，但性能较差), 参阅 [安装](/installation/build-from-source/#构建标记)。
+
+</Callout>
+
+```json
+{
+  "type": "grpc",
+  "service_name": "TunService",
+  "idle_timeout": "15s",
+  "ping_timeout": "15s",
+  "permit_without_stream": false
+}
+```
+
+#### service_name
+
+gRPC 服务名称。
+
+#### idle_timeout
+
+在标准 gRPC 服务器/客户端：
+
+如果传输在此时间段后没有看到任何活动，它会向客户端发送 ping 请求以检查连接是否仍然活动。
+
+在默认 gRPC 服务器/客户端：
+
+它的行为与 HTTP 传输层中的相应设置相同。
+
+#### ping_timeout
+
+在标准 gRPC 服务器/客户端：
+
+经过一段时间之后，客户端将执行 keepalive 检查并等待活动。如果没有检测到任何活动，则会关闭连接。
+
+在默认 gRPC 服务器/客户端：
+
+它的行为与 HTTP 传输层中的相应设置相同。
+
+#### permit_without_stream
+
+在标准 gRPC 客户端：
+
+如果启用，客户端传输即使没有活动连接也会发送 keepalive ping。如果禁用，则在没有活动连接时，将忽略 `idle_timeout` 和 `ping_timeout`，并且不会发送 keepalive ping。
+
+默认禁用。
+
+### HTTPUpgrade
+
+```json
+{
+  "type": "httpupgrade",
+  "host": "",
+  "path": "",
+  "headers": {}
+}
+```
+
+#### host
+
+主机域名。
+
+服务器将验证。
+
+#### path
+
+HTTP 请求路径
+
+服务器将验证。
+
+#### headers
+
+HTTP 请求的额外标头。
+
+如果设置，服务器将写入响应。
+
+### XHTTP
+
+```json
+{
+  "type": "xhttp",
+  "host": [],
+  "path": "",
+  "mode": "auto",
+  "headers": {},
+  "user_agent": "",
+
+  "x_padding_bytes": "100-1000",
+  "x_padding_obfs_mode": false,
+  "x_padding_key": "",
+  "x_padding_header": "",
+  "x_padding_placement": "",
+  "x_padding_method": "",
+
+  "uplink_http_method": "",
+  "session_placement": "",
+  "session_key": "",
+  "session_id_table": "",
+  "session_id_length": 0,
+  "seq_placement": "",
+  "seq_key": "",
+  "uplink_data_placement": "",
+  "uplink_data_key": "",
+  "uplink_chunk_size": 0,
+  "no_grpc_header": false,
+  "no_sse_header": false,
+
+  "sc_max_each_post_bytes": 1000000,
+  "sc_min_posts_interval_ms": 30,
+  "sc_max_buffered_posts": 30,
+  "sc_stream_up_server_secs": "20-80",
+  "server_max_header_bytes": 8192,
+
+  "xmux": {
+    "max_concurrency": 0,
+    "max_connections": 0,
+    "c_max_reuse_times": 0,
+    "h_max_request_times": "600-900",
+    "h_max_reusable_secs": "1800-3000",
+    "h_keep_alive_period": 0
+  },
+  "download_settings": {
+    "enabled": true,
+    "server": "",
+    "server_port": 0,
+    "tls": {},
+
+    ... // XHTTP 字段
+    ... // 拨号字段
+  },
+
+  "quic_congestion": "",
+  "quic_up": 0
+}
+```
+
+Xray-core 的 XHTTP（SplitHTTP），与 Xray-core v26.9.30 互通。它用普通 HTTP 请求承载数据流：下行是一个长响应，上行是一个流式请求或一系列 POST 请求。
+
+HTTP 版本由 TLS 决定：无 TLS 或 `alpn` 只有 `http/1.1` 时用 HTTP/1.1，`alpn` 只有 `h3` 时用 HTTP/3，其他情况用 HTTP/2（REALITY 总是 HTTP/2）。
+
+范围字段接受数字（`1000`）或范围字符串（`"100-1000"`），每次在范围内随机取值。
+
+#### host
+
+主机域名，或域名列表：客户端每个连接随机选用一个。
+
+留空时客户端使用 TLS 服务器名称或服务器地址。非空时服务器会校验。
+
+#### path
+
+HTTP 请求路径。路径中的查询部分（`/path?key=value`）会原样附加到每个请求。
+
+#### mode
+
+| 模式           | 上行                       | 下行             |
+|--------------|--------------------------|----------------|
+| `packet-up`  | 一系列 POST 请求              | 一个 GET 响应      |
+| `stream-up`  | 一个流式 POST 请求             | 一个 GET 响应      |
+| `stream-one` | 同一个请求的请求体               | 该请求的响应         |
+| `auto`       | 客户端：使用 REALITY 时为 `stream-one`（配置 `download_settings` 时为 `stream-up`），否则为 `packet-up`。服务器：接受全部模式。 |
+
+默认使用 `auto`。
+
+#### headers
+
+HTTP 请求的额外标头。不能在此设置 `Host`，请使用 `host`。
+
+#### user_agent
+
+仅客户端。`User-Agent` 标头，`headers` 已设置时不生效。
+
+`chrome`、`firefox`、`safari`、`edge`、`curl`、`golang` 会套用对应客户端的整套标头。默认使用 Chrome 的标头。
+
+#### x_padding_bytes
+
+请求与响应中随机填充的长度。默认 `100-1000`，不能关闭。
+
+#### x_padding_obfs_mode
+
+按下面的字段放置填充，而不是固定的 `Referer` 查询参数与 `X-Padding` 标头。两端必须一致。
+
+#### x_padding_key
+
+填充所用的查询参数或 Cookie 名。默认 `x_padding`。
+
+#### x_padding_header
+
+填充所用的标头名。默认 `X-Padding`。
+
+#### x_padding_placement
+
+填充的位置：`queryInHeader`（默认）、`query`、`header` 或 `cookie`。
+
+#### x_padding_method
+
+填充的生成方式：`repeat-x`（默认）或 `tokenish`。
+
+#### uplink_http_method
+
+上行请求的 HTTP 方法，默认 `POST`。`GET` 仅可用于 `packet-up` 模式。
+
+#### session_placement
+
+会话 ID 的位置：`path`（默认）、`query`、`header` 或 `cookie`。
+
+#### session_key
+
+会话 ID 参数名。标头默认 `X-Session`，其他位置默认 `x_session`。
+
+#### session_id_table
+
+生成会话 ID 所用的字符，或预定义字符表：`number`、`hex`、`HEX`、`alphabet`、`ALPHABET`、`Alphabet`、`base36`、`BASE36`、`Base62`。需要同时设置 `session_id_length`。
+
+默认使用 UUID。字符表与长度至少要能组合出 2^31 个 ID。
+
+#### session_id_length
+
+生成会话 ID 的长度（范围），与 `session_id_table` 一起使用。
+
+#### seq_placement
+
+`packet-up` 请求序号的位置：`path`（默认）、`query`、`header` 或 `cookie`。
+
+#### seq_key
+
+序号参数名。标头默认 `X-Seq`，其他位置默认 `x_seq`。
+
+#### uplink_data_placement
+
+`packet-up` 上行数据的位置：`auto`（默认）、`body`，以及仅 `packet-up` 模式可用的 `header` 或 `cookie`。
+
+#### uplink_data_key
+
+上行数据所用的标头或 Cookie 名。标头默认 `X-Data`，Cookie 默认 `x_data`。
+
+#### uplink_chunk_size
+
+仅客户端。`packet-up` 模式每个上行分块的大小（范围），至少 64。
+
+默认等于 `sc_max_each_post_bytes`；`header` 位置默认 `3000-4000`，`cookie` 位置默认 `2048-3072`。
+
+#### no_grpc_header
+
+仅客户端。流式上行不发送 `Content-Type: application/grpc`。
+
+#### no_sse_header
+
+仅服务器。响应不使用 `Content-Type: text/event-stream`。
+
+#### sc_max_each_post_bytes
+
+每个 `packet-up` POST 请求的最大大小（范围）。默认 `1000000`。
+
+#### sc_min_posts_interval_ms
+
+仅客户端。`packet-up` POST 请求之间的最小间隔（范围），单位毫秒。默认 `30`。
+
+#### sc_max_buffered_posts
+
+仅服务器。每个会话缓冲的乱序 `packet-up` 请求数上限。默认 `30`。
+
+#### sc_stream_up_server_secs
+
+仅服务器。流式上行时服务器发送保活填充的间隔（范围），单位秒。默认 `20-80`。
+
+#### server_max_header_bytes
+
+仅服务器。请求标头的最大大小。默认 `8192`。
+
+#### xmux
+
+仅客户端。连接复用，对应 Xray 的 `xmux`：
+
+| 字段                    | 说明                                     |
+|-----------------------|----------------------------------------|
+| `max_concurrency`     | 单个连接上的最大流数，与 `max_connections` 冲突。     |
+| `max_connections`     | 分摊流的连接数。                               |
+| `c_max_reuse_times`   | 单个连接的最大复用次数。                           |
+| `h_max_request_times` | 单个连接上的最大 HTTP 请求数。                     |
+| `h_max_reusable_secs` | 连接可被复用的秒数。                             |
+| `h_keep_alive_period` | 保活间隔，单位秒：`0` 为默认（HTTP/2 45 秒，HTTP/3 10 秒），负数为关闭。 |
+
+均未设置时：`max_connections` 为 `3`，`h_max_request_times` 为 `600-900`，`h_max_reusable_secs` 为 `1800-3000`。
+
+#### download_settings
+
+仅客户端。上下行分离：上行使用本出站的服务器、TLS 与拨号器，下行（GET）使用此处的服务器、TLS、拨号字段与 XHTTP 字段。
+
+与 Xray 一致，XHTTP 字段（path、host、headers、填充、xmux 等）不从上行继承，需要重新设置。`server` / `server_port` 留空时使用上行地址；未设置任何拨号字段时复用上行拨号器。`enabled` 设为 `false` 可保留配置但不启用。
+
+#### quic_congestion
+
+仅客户端。HTTP/3（`alpn` 为 `["h3"]`）的 QUIC 拥塞控制：`bbr`（默认）、`reno` 或 `force-brutal`。
+
+#### quic_up
+
+`force-brutal` 的发送带宽，单位字节每秒，至少 `65536`。

@@ -1,0 +1,36 @@
+---
+title: Pass
+---
+
+### Structure
+
+```json
+{
+  "type": "pass",
+  "tag": "pass"
+}
+```
+
+A route rule whose outbound is a `pass` outbound does not match: routing continues with the next rule, as if the rule were not there.
+
+This also applies to a [Selector](/configuration/outbound/selector/) that currently selects a `pass` outbound, so a selector with a `pass` member turns its rules on and off from the Clash API or a graphical client:
+
+```json
+{
+  "outbounds": [
+    { "type": "pass", "tag": "pass" },
+    { "type": "selector", "tag": "streaming", "outbounds": ["proxy-us", "pass"] }
+  ],
+  "route": {
+    "rules": [
+      { "rule_set": "geosite-netflix", "outbound": "streaming" }
+    ]
+  }
+}
+```
+
+Only the selected member of the rule's own outbound is checked, not members of nested groups. Dialing a `pass` outbound directly fails.
+
+### Fields
+
+No fields.

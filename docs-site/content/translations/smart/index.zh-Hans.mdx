@@ -1,0 +1,92 @@
+---
+title: Smart 出站组
+description: "按服务学习，为每条连接挑最可靠的节点"
+---
+
+Smart 结合了 honk 的综合评分与 vernesong/mihomo Smart 的服务识别、封锁与探测：先看可靠性，延迟、吞吐与连接质量只在难分高下时起作用；同一服务收敛到一个出口，节点只在出问题的网站上被避开。它还能按地区分摊连接、用 LightGBM 计算连接质量，并在面板里随时查看与控制。
+
+- [快速开始](/smart/quick-start/)
+- [工作原理](/smart/how-it-works/)
+
+```json
+// 01-minimal.json
+{
+  "providers": [
+    {
+      "type": "remote",
+      "tag": "my-subscription",
+      "url": "https://example.com/subscription",
+      "update_interval": "12h"
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+      "providers": ["my-subscription"]
+    },
+    { "type": "direct", "tag": "direct" }
+  ],
+  "route": {
+    "final": "auto"
+  },
+  "experimental": {
+    "cache_file": { "enabled": true },
+    "clash_api": { "external_controller": "127.0.0.1:9090" }
+  }
+}
+```
+
+## 核心能力
+
+每一项都对应源码中的实际行为。点击卡片，查看对应章节的细节与参数。
+
+- [可靠性优先的综合评分](/smart/scoring/): 来自 honk：按衰减的成功率与置信区间判断哪些节点“可靠”，再在可靠的节点之间比较延迟、吞吐与连接质量。已经在用的节点只有被证明更差时才会被换掉，不会来回跳。
+- [按服务归并与收敛](/smart/service-keys/): 来自 mihomo Smart：命中的路由规则（如 `RuleSet [geosite-netflix]`）就是一个服务，同一服务的所有域名共享学习结果并收敛到同一个出口；开启 `prefer_asn` 后按网络归并大合集规则。
+- [封锁、响应探测与出口识别](/smart/blocks-and-probes/): 连接报错、长时间无响应、质量过低或丢包严重时，只对出问题的网站封锁节点；短连接经同一节点复查网站的真实响应，识别“该地区不可用”，并比较各节点的实际出口。
+- [按地区负载均衡](/smart/smart-loadbalance/): `smart-loadbalance` 把全部节点按地区自动分池，为每个网站选定出口地区，再按学到的质量与连接数在地区内分摊连接；可以锁定地区，也可以为每个地区生成出站。
+- [LightGBM 连接质量](/smart/lightgbm/): 用 vernesong/mihomo 发布的模型（32 个特征，含节点实际出口）计算每条连接的质量，代替场景公式；也可以采集自己的数据训练模型。
+- [健康检查与稳定性](/smart/health/): 只在组被使用时定期测速；按最近 10 次延迟的中位数绝对偏差找出抖动、变慢的节点，暂时移出候选。
+
+## 与其他策略组对比
+
+本分支提供五种策略组。节点多、质量起伏大、不同网站适合不同节点时，用 smart；想把连接分摊到多个节点、又要保持出口地区不变时，用 smart-loadbalance。
+
+| 能力 | selector | urltest | loadbalance | smart | smart-loadbalance |
+|---|---|---|---|---|---|
+| 怎么选节点 | 手动 | 测速延迟最低 | 轮询 / 哈希 / 粘性会话 | 按服务的综合评分，可靠性优先 | 先按网站选地区，再在地区内按质量与连接数分摊 |
+| 定时测速 | — | ✓ | ✓ | ✓ | ✓ |
+| 按网站区分节点表现 | — | — | — | ✓ | ✓ |
+| 按地区自动分池 | — | — | — | — | ✓ |
+| 连接级故障识别 | — | — | — | ✓ | ✓ |
+| 只对出问题的网站封锁节点 | — | — | — | ✓ | △ |
+| 手动指定节点 | ✓ | ✓ | — | ✓ | ✓（节点或地区） |
+| 学习数据跨重启保留 | — | — | — | ✓ | ✓ |
+
+✓ 支持　△ 部分支持（只读取封锁记录）　— 不支持
+
+## 从哪里开始
+
+### 第一次使用
+
+用最小配置跑起来，再确认它确实在学习；遇到不熟悉的词，查术语表。
+
+- [快速开始](/smart/quick-start/)
+- [示例配置](/smart/examples/)
+- [术语表](/smart/glossary/)
+
+### 想知道它为什么选了这个节点
+
+从识别服务、过滤候选、综合评分到拨号与判定，一条连接的完整流程。
+
+- [工作原理](/smart/how-it-works/)
+- [综合评分与选择](/smart/scoring/)
+- [封锁与探测](/smart/blocks-and-probes/)
+
+### 调参与排障
+
+查字段默认值、用 Clash API 查看与控制、按症状排查问题。
+
+- [配置字段](/smart/config/)
+- [Clash API](/smart/clash-api/)
+- [故障排查](/smart/troubleshooting/)

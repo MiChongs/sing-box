@@ -1,0 +1,134 @@
+---
+title: 变更记录
+description: 2026 年 4 月文档站上线以来 Smart 出站组的行为变化，包括 10 月底 Smart 的整体重写。
+---
+
+只列出影响使用的变化，按时间倒序。完整提交历史见 [GitHub](https://github.com/MiChongs/sing-box/commits/xiaobaf14g-testing)。
+
+## 2026-10
+
+**Smart 重写：honk 综合评分 + mihomo Smart（不兼容的变更）**（10-29）
+
+Smart 组被删除后从头重写：评分与选择改用 [honk](https://github.com/daeuniverse/honk) 的 Score 策略，服务识别、封锁、探测与收敛沿用 [vernesong/mihomo](https://github.com/vernesong/mihomo) 的 Smart 组。旧配置需要修改，旧的学习数据不迁移。
+
+- **删除的字段**（写在配置中会报错 `json: unknown field`）：`algorithm`、`hysteresis`、`use_asn`、`asn_database`、`max_host_failed_times`；旧的 `SMART_*` 环境变量不再读取。对照见 [已删除的字段](/smart/config/#已删除的字段)。
+- **新增的字段**：`idle_timeout`（默认 30 分钟）、`timeout`（默认 5 秒）、`tolerance`、`max_failed_times`（默认 5）、`prefer_asn`。`interval` 默认值由 3 分钟改为 5 分钟；`policy_priority` 改用 mihomo 的写法：`模式:系数`，第一条命中的规则生效，模式是正则或子串，系数必须为正，写错会报错。
+- **选择**：可靠性优先的综合分（衰减的 Beta 置信区间，延迟、吞吐、连接质量与丢包只作微调）；按服务键记住在任节点，挑战者证明更好才换；服务池与探索预算。见 [综合评分与选择](/smart/scoring/)。
+- **服务键**：命中的路由规则就是服务（`RuleSet [geosite-netflix]` 等）；`prefer_asn` 按 ASN 归并大合集规则，支持共用网络、网站键与 ASN 认领；主选失败由备用接通时，同一服务的连接收敛到新节点。见 [服务键](/smart/service-keys/)。
+- **封锁与探测**：按网站的封锁代码 `manual`、`answer`、`error`、`lowWeight`、`loss`、`stalled`；短连接的响应探测（`robots.txt`）；出口识别与出口嫌疑；失败风暴时暂停学习；MAD 稳定性检查。取代了旧的 Watchdog、熔断器、劣化系数与目标可疑度。见 [封锁与探测](/smart/blocks-and-probes/)。
+- **手动指定**：只用指定的节点，不再在故障时临时改用其他节点（`fixedSuspended` 始终为 `false`），也不再有“手动指定认可”加成；组测速（`GET /group/{name}/delay`）会解除指定。
+- **LightGBM**：特征改为 mihomo 当前的 32 维布局（新增 `exit_region`、`exit_asn_hash`），按位置读取；默认模型改为 `Model.bin`，默认路径 `Model.bin`；训练数据 CSV 改为 42 列，旧格式的文件会被改名备份。见 [LightGBM 模型](/smart/lightgbm/)。
+- **存储**：缓存文件中的 bucket 由 `smart_stats` 改为 `smart_score`，旧 bucket 在打开缓存文件时被删除。没有缓存文件时 Smart 也会学习，只是不能跨重启保留。见 [存储与性能](/smart/storage-performance/)。
+- **Clash API**：
+  - 删除 `PUT /smart/groups/{name}/algorithm`；
+  - 新增 `GET /group/weights` 与 `GET /group/{name}/weights`（与 mihomo 相同）；
+  - 排名的键改为 mihomo 的 `Name`、`Rank`、`Weight`（0–100），并附带 `Alive`、`Pool`、`Utility`、`Reliability` 等综合分字段；
+  - `POST`/`DELETE /cache/smart/flush` 与 `/cache/smart/flush/{name}` 成功时返回 204，不再返回统计；`DELETE /proxies/{name}/weights` 返回 `{"group", "deleted": {"aggregate", "site", "exact", "blocks"}}`；
+  - `DELETE /connections/smart/{id}` 把节点对这条连接的网站永久封锁（`manual`），直到清空数据，不再是 30 分钟的整组屏蔽；
+  - `/proxies` 中的 Smart 字段改为 mihomo 的 `testUrl`、`expectedStatus`、`policy-priority`、`preferASN`、`tolerance` 等，删除 `useASN`、`algorithm`、`hysteresis`、`pinEndorsements`；
+  - 新增 `DELETE /smart/groups/{name}/block/{node}` 提前解除整组封锁；`DELETE /proxies/{name}` 的返回改为 `{"group", "previous_pin", "now", "interrupted"}`；`/smart/groups/{name}/diag` 的内容全部更新。见 [Clash API](/smart/clash-api/)。
+- **smart-loadbalance**：配置与地区接口不变。节点质量改为引擎学到的连接质量（`policy_priority` 现在作用于所有质量），拨号轮次与 `smart` 相同（前 3 个逐个，之后每批并发 5 个）；`/proxies` 中的 `now` 仍显示地区出站。
+
+**新增 smart-loadbalance：按地区分池的智能负载均衡**（10-07）
+
+- 新出站类型 `smart-loadbalance`：订阅的全部节点按地区自动分池，每条连接先选地区，再在地区内的好节点之间按 Smart 学到的质量与实时连接数分摊。学习、熔断、Watchdog、持久化、LightGBM、ASN 与 `smart` 组完全相同。见 [Smart 负载均衡](/smart/smart-loadbalance/)。
+- 地区识别：自定义规则、节点名称（旗帜、中英文国名与城市、ISO / 机场代码、`沪日` `广港` 等专线写法、中转名称）与出口探测（经节点请求 Cloudflare trace，按真实出口国家归类，结果保存 24 小时）。
+- 地区模式：`auto` 按目标学习最优地区并记住 30 分钟、明显更好才换；`destination` 按目标所在国家匹配（IP、国家顶级域或解析域名）；`priority` 按顺序；`off` 不分地区。可在面板或 Clash API 中锁定地区，`fallback` 控制跨地区回退。`auto` 模式还会为常访问的网站主动比较各地区的 TLS 握手耗时。
+- 分配策略 `smart`、`least-connections`、`round-robin`、`weighted-round-robin`、`weighted-random`、`random`、`consistent-hashing`，会话亲和 `target`、`site`、`source`、`source-site`，以及质量下限、节点数与单节点连接数上限。
+- 新出站类型 `smart-region`：组可以为每个地区生成出站，供路由规则、落地节点的 `detour` 与 `selector` 引用；在面板中点选即锁定地区。作为嵌套代理前置时，组按落地服务器而不是网站学习和选地区。
+- 新增 Clash API：`GET/PUT /smart/groups/{name}/regions`、`DELETE /smart/groups/{name}/regions/lock`、`POST /smart/groups/{name}/regions/detect`、`PUT /smart/groups/{name}/balance`；`/proxies` 新增 `loadBalance` 块；`/smart/groups` 新增 `type` 字段。地区锁定与运行时设置保存在缓存文件中，重启后恢复。
+- 测速记录过期（组空闲一段时间后的常态）不再让节点被视为不可用；允许范围内一个可用节点都没有时，按质量顺序尝试未被屏蔽的成员作为兜底，而不是直接报错。
+- 使用 `destination` 模式（或设置了 `destination.map`）的 `smart-loadbalance` 组也会打开国家数据库，由 GeoX 在后台下载。
+
+**ASN 与国家数据库热重载，下载完整接入 http_client**（10-07）
+
+- GeoX 下载或更新 ASN、国家数据库后立即重新加载，所有 Smart 组随即使用新数据；启动时还没下载好的数据库在下载完成后自动启用。此前都需要重启。
+- 默认的 ASN、国家数据库改由 GeoX 在后台下载，使用 GeoX 的 `http_client`、`auto_update` 与 `update_interval`。启动不再被下载阻塞，已有的 ASN 库也不再在每次启动时重新下载。
+- GeoX、LightGBM 模型与默认数据库的下载使用 `http_client` 的全部设置（出站与其他拨号选项、TLS、请求头、HTTP 版本），此前只采用其中的出站。都没有设置时使用默认 HTTP 客户端。
+- 缺失文件下载失败时按 30 秒起、最长 30 分钟的间隔重试，不再等到下一个更新周期或重启。
+- 国家数据库只在开启 `use_lightgbm` 或 `collect_data` 的组中打开与下载。
+
+**LightGBM 兼容 v4 模型**（10-07）
+
+- 模型解析改为支持 LightGBM v2–v4 文本格式，包括线性树。此前默认模型 `Model-large.bin`（v4 格式）无法加载，启用 `use_lightgbm` 实际一直使用传统公式。
+- 模型输入改为按 `feature_names` 匹配特征名，默认模型的 30 维布局得以正确读取；新增 `history_duration_minutes`、`loss_rate`、`cumul_loss_rate` 三个特征。
+- 无法使用的模型会被拒绝并记录原因，启动日志显示 `ml=unusable`。`[transforms]` 块校验失败时不再忽略该块继续加载模型。
+- `auto_update` 关闭时，已存在但无法使用的模型文件不再在每次启动时重新下载。
+- 训练数据格式升级到第 5 版：新增第 59–61 列，共 63 列。
+
+**学习数据真正生效并跨重启保留**（10-07）
+
+- 修复 Smart 组拿不到缓存文件数据库的问题。自 2026-06-08 起，统计、权重、LightGBM 推理、训练数据采集与持久化实际都没有工作，Smart 只按测速延迟选路。
+- 修复缓存文件打开时删除 `smart_stats` 的问题，此前学习数据会在每次启动、SIGHUP 或 Clash API 重载时被清空。
+- 重新加载配置后，Smart 改用新打开的缓存文件，不再读写已关闭的旧数据库。
+
+**训练数据 CSV 表头与数据列对齐**（10-07）
+
+- 表头改为与数据行一致的 60 个列名（当时的第 4 版格式），可以直接按列名读取。
+- 表头与当前格式不一致的已有文件（包括旧的 37 列表头）会被改名为 `.bak.<时间戳>` 备份后新建；空文件会补写表头。
+
+**连接出站链补全到实际节点**（10-06）
+
+- `/connections` 中经过 Smart 的连接，`chains` 现在包含实际拨通的节点，最终节点在前，如 `["HK-01", "auto", "proxy"]`。成员是嵌套策略组时逐级展开。
+- `DELETE /connections/smart/{id}` 屏蔽这条连接**实际使用**的节点，而不是组当前的 `now`。
+- SFA / SFW / SFL 的连接列表同步显示实际节点。
+
+**修复长连接 30 秒被切断**（10-05）
+
+- 首字节超时改为在客户端首次写入时开始、收到首字节即解除；卡死只认“写出后 60 秒无任何回应”。此前经过 Smart 的长连接会在第 30 秒被切断，并把健康节点误判为失败。
+- 探测超时改为从开始执行时计算，排队时间不再被当作节点失败。
+- 探测与统计改用专用队列：相同节点的探测跨组合并；统计队列满时丢弃样本，不再阻塞连接关闭。
+- 设备休眠或时钟跳变后，周期任务从当前时间继续，不再连续补跑。
+- 每条连接的 Info 日志降为 Debug；国家查询只在启用 LightGBM 或数据采集时执行。
+
+**存储层重构**（10-05）
+
+- 预取与按目标选路改用增量统计索引：预取 800 个目标从约 745 ms 降到约 32 ms，按目标选路从约 530 µs 降到约 0.6 µs。
+- 移除每条记录约 22 KB 的 t-digest，旧数据照常加载。
+- 修复：删除 `node-1` 会连带删除 `node-10`；扫描组 `HK` 会扫到 `HK-Auto`；写入后最多 300 秒读到旧值；名称含 `/` 的节点在清理时被误删统计。
+
+## 2026-06
+
+**大规模节点下降低占用**（06-12）
+
+- 健康检查改为“前 16 名必测 + 轮转预算 + 失败指数退避”，500 个节点时每轮探测从约 500 次降到约 66 次。
+- 排名重算的最小间隔随节点数放宽。
+- 内存缓存改为按实际字节计量，`SMART_CACHE_BUDGET_MB` 成为真实的内存上限。
+- LightGBM 推理结果缓存 30 秒；事件计数表设上限 4096。
+
+**启动时自动下载缺失文件**（06-08）
+
+- 启用 `use_lightgbm` 而模型文件不存在时，即使没有开启 `auto_update` 也会下载一次。
+- 启用 `use_asn` 而没有 ASN 数据库时自动下载 GeoLite2-ASN；缺少国家数据库时自动下载 GeoLite2-Country。
+
+**LightGBM 特征扩展到 35 维**（06-08）
+
+- 新增延迟与建连标准差、短长期 RTT 差、短期成功率、活跃连接数、TLS 握手耗时、小时、TCP 重传共 8 维；27 维旧模型仍可使用。
+- 训练数据格式升级到第 4 版。
+- 新增 `POST /smart/groups/{name}/recompute` 与 `POST /smart/groups/{name}/clear-selection`；`/smart/groups` 新增 `pinSuspended` 字段。
+
+## 2026-04
+
+- **切网与内存**：修复网络切换、中断时 CPU 占满与内存暴涨；新增失败风暴门控；切网时取消进行中的拨号并优先预热手动指定的节点。
+- **快速切换**：新增对冲拨号与并发恢复，节点断开后更快切走；单节点失败即标记不可用；竞速失败方的连接会被关闭。
+- **手动指定**：只在真实拨号失败时临时绕过，失败后的回退同样遵循选路算法（TCP 与 UDP），状态同步到 Clash API；修复指定后不生效、未遵循 `interrupt_exist_connections` 的问题。
+- **目标可疑度**：按目标过滤“假存活”节点，新增 TLS 握手探测。
+- **新能力**：`consistent-hashing` 算法；请求场景重排与自适应并行拨号；流媒体与下载场景的带宽加分；`expected_status`；LightGBM 与 GeoX 支持 `http_client`。
+
+## 本次文档重写更正的内容
+
+旧文档中与源码不符的内容：
+
+| 旧文档 | 实际 |
+|---|---|
+| 字段 `tolerance`、`idle_timeout` | Smart 不支持，写入会导致配置报错 |
+| 11 种排序算法 | 10 种 |
+| LightGBM 使用 27 维以上特征，与传统权重结合 | 按模型的特征名从 38 个特征中取值（默认模型用 30 个）；模型输出直接替代传统公式 |
+| 识别 22 种致命错误 | 7 个重置子串 + 系统错误码，首字节之后另有 26 个子串与 GOAWAY 规则 |
+| 首字节后 30 秒无数据即判卡死 | 写出后 60 秒无任何回应才判卡死，空闲连接不受影响 |
+| 线性降权 + 30 分钟以上冷却 | 单次失败即不可用 3 分钟；熔断 15 秒起；累计 30 次失败才屏蔽 93 分钟起 |
+| 按（目标 ASN, 节点）独立学习 | 统计按（目标, 节点）；ASN 只决定权重槽位，选路时汇总同 ASN 的所有目标 |
+| `max_host_failed_times` 超过后不再降级该 host 对应的节点 | 计数按（组, 目标），劣化 +1、正常 −1 |
+| `PUT /smart/groups/{name}/algorithm` 的请求体为字符串 | 必须是 `{"algorithm": "..."}` |
+| 屏蔽节点时长取熔断配置 | 默认固定 30 分钟，可用 `duration` 参数指定 |
+| GeoX 的 `geoip`、`geosite` 供其他场景使用 | 目前没有组件读取这两个文件 |

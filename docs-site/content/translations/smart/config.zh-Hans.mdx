@@ -1,0 +1,885 @@
+---
+title: 配置字段
+description: Smart 出站组、smart-loadbalance 与 smart-region、experimental.smart、experimental.geox 的全部字段，以及旧版字段的对照。每个字段都写明作用、默认值、取值范围和写错时的表现，均以源码为准。
+---
+
+这一页是 Smart 全部配置项的参考。想调整默认行为、查某个字段的默认值，或弄清启动报错的原因时来这里查。第一次使用请先看 [快速开始](/smart/quick-start/)，不熟悉的词可以查 [术语表](/smart/glossary/)。
+
+## 如何阅读这一页
+
+Smart 的配置分布在四处：
+
+- **出站组本身**：写在 `outbounds` 里，类型为 `smart`（为每条连接选最可靠的节点），或 `smart-loadbalance`（按地区分池、把连接分摊到多个节点）。
+- **`experimental.smart`**：所有组共用的 LightGBM 模型与训练数据采集，一般不用写。
+- **`experimental.geox`**：ASN 与国家数据库的下载设置，一般不用写。
+- **`experimental.cache_file`**：学习数据保存在这里，建议开启；不开启时 Smart 照样学习，但重启后从零开始。
+
+每个字段都标出了类型和默认值，没有标默认值的字段默认为空。几种类型的写法：
+
+| 类型 | 写法 |
+|---|---|
+| `duration` | 时长字符串，如 `30s`、`5m`、`72h` |
+| `regex` | Go RE2 正则字符串，如 `(?i)香港\|HK`；写错时读取配置就会报错 |
+| `string \| string[]` | 可以写一个字符串，也可以写字符串数组 |
+| `object` | JSON 对象，如 `{"HK": 1.2}` |
+
+配置中出现不认识的字段会直接报错，例如 `outbounds[0].algorithm: json: unknown field "algorithm"`。旧版 Smart 的字段已全部删除，对照见 [已删除的字段](#已删除的字段)。
+
+## 从最小到常用
+
+### 最小配置
+
+只需要告诉 Smart 用哪些节点：
+
+```json
+{
+  "outbounds": [
+    { "type": "smart", "tag": "auto", "providers": ["my-subscription"] }
+  ],
+  "experimental": {
+    "cache_file": { "enabled": true }
+  }
+}
+```
+
+其余字段全部使用默认值：组在使用中时每 5 分钟检查一次成员，并为每个服务选出最可靠的节点。
+
+### 常用配置
+
+在最小配置的基础上，多数人会加上这几项：
+
+```json
+{
+  "type": "smart",
+  "tag": "auto",
+  "providers": ["my-subscription"],
+  "exclude": "(?i)剩余|到期|官网",
+  "expected_status": "204",
+  "policy_priority": "香港|HK:1.2;日本|JP:1.1",
+  "prefer_asn": true
+}
+```
+
+- `exclude` 去掉订阅里“剩余流量”“到期时间”之类的提示条目，它们不是真正的节点。
+- `expected_status: "204"` 要求检查地址必须返回 204，避免酒店、机场 Wi-Fi 的登录页把不通的节点误判为可用。
+- `policy_priority` 让名称含“香港”“日本”的节点更优先，见 [节点偏好](/smart/scoring/#节点偏好)。
+- `prefer_asn` 让通过 `route.final` 或大合集规则进来的网站按网络归并学习，见 [服务键](/smart/service-keys/#prefer_asn)。
+
+完整的可用示例见 [示例配置](/smart/examples/)。
+
+### 全部字段一览
+
+下面列出 `smart` 组和两个全局块的全部字段及默认值，便于对照。不需要照抄，只写要改的字段即可。
+
+```json
+{
+  "outbounds": [
+    {
+      "type": "smart",
+      "tag": "auto",
+
+      "outbounds": [],
+      "providers": [],
+      "use_all_providers": false,
+      "include": "",
+      "exclude": "",
+      "include_type": [],
+      "exclude_type": [],
+      "include_transport": [],
+      "exclude_transport": [],
+      "network": [],
+
+      "url": "https://www.gstatic.com/generate_204",
+      "interval": "5m",
+      "idle_timeout": "30m",
+      "timeout": "5s",
+      "expected_status": "*",
+
+      "policy_priority": "",
+      "prefer_asn": false,
+      "tolerance": 0,
+      "max_failed_times": 5,
+      "interrupt_exist_connections": false,
+      "disable_udp": false,
+
+      "use_lightgbm": false,
+      "collect_data": false,
+      "sample_rate": 1,
+
+      "hidden": false,
+      "icon": ""
+    }
+  ],
+  "experimental": {
+    "cache_file": { "enabled": true },
+    "smart": {
+      "lightgbm": {
+        "model_path": "Model.bin",
+        "url": "https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model.bin",
+        "auto_update": false,
+        "update_interval": "72h",
+        "http_client": "",
+        "download_detour": ""
+      },
+      "collector": {
+        "path": "smart_weight_data.csv",
+        "size_limit_mb": 100
+      }
+    },
+    "geox": {
+      "enabled": false,
+      "auto_update": false,
+      "update_interval": "24h",
+      "download_detour": "",
+      "url": { "asn": [], "mmdb": "", "geoip": "", "geosite": "" }
+    }
+  }
+}
+```
+
+## 出站组字段
+
+以下字段写在 `type` 为 `smart` 的出站中；`smart-loadbalance` 组同样接受，含义不变。
+
+### 成员
+
+决定哪些节点进入本组。筛选字段只作用于订阅节点，`outbounds` 中直接列出的出站总会加入。
+
+#### outbounds [#field-outbounds]
+
+类型：`string[]`
+
+本组的成员，写出站的标签（tag）。成员可以是普通节点，也可以是 `selector`、`urltest` 等其他策略组。
+
+`outbounds` 与 `providers` 至少写一个，否则启动报错 `missing outbound and provider tags`。这里列出的出站一定会加入本组，不受下面各项筛选的影响。同一标签写两次报错 `duplicate tag: <tag>`；写了不存在的标签，启动报错 `outbound <i> not found: <tag>`。
+
+#### providers [#field-providers]
+
+类型：`string[]`
+
+要使用的订阅（Provider）的标签。订阅中的节点经下面各项筛选后成为本组成员。订阅加载或更新后，本组自动重建成员列表，不需要重启；离开本组的节点，其学习数据随之删除。
+
+订阅节点的标签形如 `<订阅标签>/<节点名>`。写了不存在的订阅，启动报错 `outbound provider <i> not found: <tag>`。
+
+#### use_all_providers [#field-use_all_providers]
+
+类型：`bool` · 默认：`false`
+
+使用配置中的全部订阅，此时忽略 `providers`。
+
+#### include [#field-include]
+
+类型：`regex`
+
+只保留标签匹配这个正则（Go RE2 语法）的订阅节点，例如 `香港|HK`。匹配的是完整标签 `<订阅标签>/<节点名>`，所以一般写不锚定的模式。正则写错时读取配置就会报错。
+
+#### exclude [#field-exclude]
+
+类型：`regex`
+
+去掉标签匹配这个正则的订阅节点，常用来排除“剩余流量”“到期时间”之类的提示条目，例如 `(?i)剩余|到期|官网`。先按 `exclude` 排除，再按 `include` 筛选。
+
+筛选后一个成员都不剩时，本组改用内置的直连出站 `Compatible`，**流量会直接连出、不经过代理**，请确认筛选条件没有写错。
+
+#### include_type [#field-include_type]
+
+类型：`string | string[]`
+
+只保留这些协议类型的订阅节点，如 `["vless", "hysteria2"]`。不区分大小写，接受 Clash 订阅中的写法与常见简称：`ss`、`socks5`、`hy`、`hy2`、`wg`、`naiveproxy`、`shadow-tls`、`openvpn`、`masque`。写了不认识的类型报错 `include_type: unknown outbound type: <type>`。
+
+#### exclude_type [#field-exclude_type]
+
+类型：`string | string[]`
+
+去掉这些协议类型的订阅节点，写法同 `include_type`，优先于它。
+
+#### include_transport [#field-include_transport]
+
+类型：`string | string[]`
+
+只保留使用这些传输层的订阅节点：`tcp`（未配置传输层）、`ws`、`grpc`、`http`、`httpupgrade`、`quic`，以及插件提供的传输（如 `xhttp`）；也接受 `websocket`、`h2`、`gun`、`raw`、`splithttp` 等别名。只有 VMess、VLESS、Trojan、Shadowsocks（v2ray-plugin）节点有传输层，其他协议（如 hysteria2、wireguard）会被它去掉。写错报错 `include_transport: unknown transport: <name>`。
+
+#### exclude_transport [#field-exclude_transport]
+
+类型：`string | string[]`
+
+去掉使用这些传输层的订阅节点，写法同 `include_transport`。没有传输层的协议不受影响。
+
+#### network [#field-network]
+
+类型：`string | string[]`
+
+只保留支持这些网络（`tcp`、`udp`）的订阅节点。要求 `udp` 时，最近一次 UDP 探测失败的节点也会被去掉。
+
+### 健康检查
+
+决定多久检查一次成员、怎样算通过，以及拨号超时。细节见 [健康检查](/smart/health/)。
+
+#### url [#field-url]
+
+类型：`string` · 默认：`https://www.gstatic.com/generate_204`
+
+健康检查访问的地址。Smart 经每个成员发出 HTTP HEAD 请求，单次最长 15 秒；结果写入面板显示的延迟记录，并作为探测延迟参与评分。多个组共用一个探测器，同一成员半个 `interval` 内的结果会直接复用。
+
+发往这个地址所在主机的连接不参与学习，避免健康检查本身影响评分。
+
+#### interval [#field-interval]
+
+类型：`duration` · 默认：`5m`
+
+本组在使用中时的健康检查周期，第一轮在启动 10 秒后。必须不大于 `idle_timeout`，否则启动报错 `interval must be less or equal than idle_timeout`。`0` 或负数按 `5m` 处理。
+
+#### idle_timeout [#field-idle_timeout]
+
+类型：`duration` · 默认：`30m`
+
+本组超过这么久没有新连接后，暂停健康检查与封锁复查，手机待机时不耗电；有新连接后自动恢复。`0` 或负数按 `30m` 处理。
+
+#### timeout [#field-timeout]
+
+类型：`duration` · 默认：`5s`
+
+单次拨号的上限。成员积累了建连耗时后，它自己的超时是平均建连耗时 × 5（至少 1 秒，不超过本值），这样慢节点不会拖住整批拨号。因自适应超时到期而失败的拨号不计为节点失败。`0` 或负数按 `5s` 处理。
+
+#### expected_status [#field-expected_status]
+
+类型：`string` · 默认：`*`
+
+哪些 HTTP 状态码算健康检查成功。写法与 `urltest` 相同：单个状态码 `204`、范围 `200-299`，或用 `/` 连接多项，如 `204/300-399`。
+
+**留空或写 `*` 时任何 HTTP 响应都算成功**，包括强制门户（酒店、机场 Wi-Fi 的登录页）返回的重定向。要严格判断能否上网，写 `204` 并使用默认的 `url`。格式错误时启动报错，如 `urltest: invalid expected-status: <part>`。
+
+### 选择与封锁
+
+影响评分、服务归并、备用顺序与封锁的字段。细节见 [综合评分与选择](/smart/scoring/)、[服务键](/smart/service-keys/) 与 [封锁与探测](/smart/blocks-and-probes/)。
+
+#### policy_priority [#field-policy_priority]
+
+类型：`string`
+
+按节点名称调整优先级，写法同 vernesong/mihomo：`模式:系数;模式:系数`，例如 `香港|HK:1.3;JP:1.1;(?i)x[2-9]:0.7`。系数必须是正数，大于 1 偏好、小于 1 回避。
+
+模式能编译为正则（RE2）时按正则匹配节点名称的任意位置，否则按子串匹配；区分大小写（正则可以加 `(?i)`）；模式中的 `:` 写成 `\:`；**按顺序取第一条命中的规则**，不相乘。格式错误或系数不是正数时启动报错，如 `policy_priority: "HK" must be in 'pattern:factor' format`。
+
+系数乘在综合分上，作用很强，但不会让可靠性明显落后的节点胜出，见 [节点偏好](/smart/scoring/#节点偏好)。
+
+#### prefer_asn [#field-prefer_asn]
+
+类型：`bool` · 默认：`false`
+
+按目标 IP 所属的网络（ASN）归并“服务”：没有路由规则、或规则是 `geosite-cn`、`geoip-xx` 这类大合集时，同一网络的网站共享学习结果与选中的节点，新网站也能沿用经验。Cloudflare、Akamai、AWS 等多方共用的网络不按 ASN 归并，而是按网站区分。需要 ASN 数据库，未配置时自动下载 GeoLite2-ASN。详见 [服务键](/smart/service-keys/#prefer_asn)。
+
+#### tolerance [#field-tolerance]
+
+类型：`uint16 (ms)` · 默认：`0`
+
+排序服务池之外的备用成员时，探测延迟相差不超过这么多毫秒的视为相同，保持配置中的先后顺序。`0` 表示严格按延迟排序。只影响备用顺序，不影响主选。
+
+#### max_failed_times [#field-max_failed_times]
+
+类型：`int` · 默认：`5`
+
+同一网站上连续出现这么多次连接错误（拨号失败或传输中出错，每次距上次失败不超过 5 分钟），就把这个节点对该网站封锁 24 小时（封锁代码 `error`）。`0` 或负数按 `5` 处理。见 [封锁](/smart/blocks-and-probes/#封锁代码)。
+
+#### interrupt_exist_connections [#field-interrupt_exist_connections]
+
+类型：`bool` · 默认：`false`
+
+手动指定的节点变化时（指定、更换、取消，包括组测速自动解除指定），是否同时关闭本组已有的连接，让客户端重连到新选择。关闭时只影响新连接；sing-box 自身的内部连接总会被关闭。`smart-loadbalance` 锁定或解锁地区时同样适用。
+
+与此无关，Smart 自己也会在需要时关闭连接：服务收敛到新节点、节点对某服务被封锁时，见 [服务键](/smart/service-keys/#收敛)。
+
+#### disable_udp [#field-disable_udp]
+
+类型：`bool` · 默认：`false`
+
+本组只处理 TCP。经本组的 UDP 请求会失败，报错 `UDP is disabled for <tag>`，所以要用路由规则把 UDP（如 QUIC、游戏、语音）交给其他出站。
+
+### 学习与模型
+
+连接质量的计算方式与训练数据采集，见 [LightGBM 模型](/smart/lightgbm/)。
+
+#### use_lightgbm [#field-use_lightgbm]
+
+类型：`bool` · 默认：`false`
+
+用 LightGBM 模型（`experimental.smart.lightgbm` 中所有组共用的那一个）计算连接质量，代替 mihomo 的场景公式。模型缺失时自动下载一次；下载完成前、或模型与当前特征布局不兼容时，仍用场景公式。见 [LightGBM 模型](/smart/lightgbm/)。
+
+#### collect_data [#field-collect_data]
+
+类型：`bool` · 默认：`false`
+
+每条连接结束时把它的 32 个特征与质量写入 CSV，用来训练自己的模型。所有组写入同一个文件（`experimental.smart.collector`）。不打算训练模型时不要开启。
+
+#### sample_rate [#field-sample_rate]
+
+类型：`float` · 默认：`1`
+
+`collect_data` 的采样比例，取值 (0, 1]，如 `0.3` 只记录 30% 的连接。`0`、负数或大于 1 按 `1` 处理。
+
+### 面板显示
+
+#### hidden [#field-hidden]
+
+类型：`bool` · 默认：`false`
+
+在 Clash API 返回的组信息中带上 `hidden: true`，让面板隐藏本组。只影响显示，路由照常使用本组。
+
+#### icon [#field-icon]
+
+类型：`string`
+
+面板中显示的图标，原样通过 Clash API 返回，可以是图片 URL、data URI 或 emoji。
+
+## smart-loadbalance
+
+`smart-loadbalance` 组适合想把连接分摊到多个节点、同时保持出口地区稳定的场景，例如大订阅按地区自动分组、多线程下载、嵌套代理的前置。工作方式见 [Smart 负载均衡](/smart/smart-loadbalance/)。
+
+它接受上面 `smart` 组的全部字段，含义不变，另外加上 `balance` 与 `region` 两块；这两块中的取值写错会直接报配置错误。
+
+最简单的写法与 `smart` 组一样：
+
+```json
+{ "type": "smart-loadbalance", "tag": "balance", "providers": ["my-subscription"] }
+```
+
+需要调整时，可用的字段及默认值如下：
+
+```json
+{
+  "type": "smart-loadbalance",
+  "tag": "balance",
+  "providers": ["my-subscription"],
+
+  "balance": {
+    "strategy": "smart",
+    "affinity": "none",
+    "affinity_ttl": "10m",
+    "max_nodes": 0,
+    "min_quality": 0.5,
+    "max_connections_per_node": 0
+  },
+  "region": {
+    "mode": "auto",
+    "priority": [],
+    "allow": [],
+    "deny": [],
+    "weights": {},
+    "fallback": "auto",
+    "min_nodes": 1,
+    "sticky": "30m",
+    "switch_margin": 0.25,
+    "unknown": "keep",
+    "rules": [],
+    "destination": { "map": {}, "disable_tld": false, "disable_resolve": false },
+    "detect": {
+      "disable_name": false,
+      "exit": "fallback",
+      "exit_url": "https://www.cloudflare.com/cdn-cgi/trace",
+      "exit_ttl": "24h",
+      "exit_timeout": "8s",
+      "exit_concurrency": 4
+    },
+    "probe": { "disabled": false, "interval": "10m", "targets": 6, "regions": 5 },
+    "outbounds": {
+      "enabled": false,
+      "regions": [],
+      "auto": false,
+      "tag": "{group}-{region}",
+      "fallback": false,
+      "members": "regions",
+      "hidden": false,
+      "icon": ""
+    }
+  }
+}
+```
+
+凡是要写地区的地方，都可以写地区代码（`HK`、`GB`，`UK` 等同于 `GB`）、中文或英文名称（`香港`、`Japan`）或旗帜（`🇯🇵`），不区分大小写；不认识的值会转成大写，作为自定义地区（如 `IPLC`）。
+
+### balance
+
+决定在选中的地区内，把每条连接分给哪个节点。
+
+#### strategy [#balance-strategy]
+
+类型：`string` · 默认：`smart`
+
+在选中地区的节点池内分配连接的方式，见 [分配策略](/smart/smart-loadbalance/#分配策略)：
+
+`smart` 按质量加权分配，质量越好、当前连接越少的节点越容易被选中，适合大多数场景；`least-connections` 选当前连接最少的节点；`round-robin` 轮流使用；`weighted-round-robin` 按质量比例轮流；`weighted-random` 按质量加权随机；`random` 均匀随机；`consistent-hashing` 让同一网站（或同一亲和键）固定落到同一节点。
+
+不区分大小写，`_` 和空格等同于 `-`，接受别名（如 `lc`、`rr`、`wrr`、`chash`）。写错**会报错**：`unknown balance strategy: ...`。运行时可用 `PUT /smart/groups/{name}/balance` 切换，切换会保存到缓存文件，重启后保持。
+
+#### affinity [#balance-affinity]
+
+类型：`string` · 默认：`none`
+
+会话亲和：让哪些连接固定使用同一个节点，避免同一网站或同一设备在多个出口 IP 之间跳动。
+
+`none` 每条连接独立分配，分摊效果最好；`target` 同一目标（如 `*.example.com`）；`site` 同一可注册域名（如 `img.example.com` 与 `api.example.com`），适合登录状态与出口 IP 绑定的网站；`source` 同一客户端 IP；`source-site` 同一客户端访问同一网站。
+
+绑定按地区分别记录，节点不健康时自动重新分配。见 [会话亲和](/smart/smart-loadbalance/#会话亲和)。嵌套代理的前置组请保持 `none`。
+
+#### affinity_ttl [#balance-affinity_ttl]
+
+类型：`duration` · 默认：`10m`
+
+亲和绑定的有效期。每次经绑定节点成功连接都会重新计时，所以只要持续有流量，绑定就一直有效。`0` 或负数按 `10m` 处理。
+
+#### max_nodes [#balance-max_nodes]
+
+类型：`int` · 默认：`0`
+
+节点池最多保留几个质量最好的节点，`0` 表示不限制。想把流量集中在少数最好的节点上时设置。负数报错。
+
+#### min_quality [#balance-min_quality]
+
+类型：`float` · 默认：`0.5`
+
+质量下限，取值 (0, 1]：质量低于池内最佳节点 × 该值的节点不分配连接。例如 `0.5` 表示只用质量不低于最佳节点一半的节点。调高更挑剔，调低能用上更多节点。`0` 或负数按默认值处理，大于 1 报错。
+
+#### max_connections_per_node [#balance-max_connections_per_node]
+
+类型：`int` · 默认：`0`
+
+单个节点的活跃连接（包括正在拨号的）达到这个数后，暂时不再分配新连接；池内所有节点都达到上限时仍照常分配。`0` 表示不限制，负数报错。适合限制每节点并发连接数的机场。
+
+### region
+
+决定每条连接由哪个地区承载，以及地区不可用时怎么办。
+
+#### mode [#region-mode]
+
+类型：`string` · 默认：`auto`
+
+为每条连接选择地区的方式，见 [地区模式](/smart/smart-loadbalance/#地区模式)：
+
+`auto` 按目标学习最优地区并记住它；`destination` 按目标所在国家选地区，适合游戏、本地流媒体和嵌套代理前置；`priority` 按 `priority` 的顺序取第一个可用地区；`off` 不分地区，所有节点组成一个池。
+
+写错报错。运行时可用 `PUT /smart/groups/{name}/regions` 切换，切换会保存到缓存文件。
+
+#### priority [#region-priority]
+
+类型：`string[]`
+
+地区的优先顺序，写地区代码或名称（`HK`、`香港`、`Japan`、`🇯🇵` 都可以）。
+
+`priority` 模式必填，否则报错 `region.mode priority requires region.priority`。其他模式下，它决定地区在面板中的显示顺序，以及 `fallback: priority` 时的回退顺序。
+
+#### allow [#region-allow]
+
+类型：`string[]`
+
+只允许这些地区承载连接，不写表示全部允许。例如只想用香港、日本、新加坡时写 `["HK", "JP", "SG"]`。不限制锁定的地区和地区出站。
+
+#### deny [#region-deny]
+
+类型：`string[]`
+
+这些地区不承载连接，优先于 `allow`。常用来排除中国大陆（`CN`，订阅中的“回国”节点）。同样不限制锁定的地区和地区出站。
+
+#### weights [#region-weights]
+
+类型：`object`
+
+地区评分的系数，如 `{"HK": 1.2, "US": 0.8}`：让 `auto` 模式（以及 `fallback: auto` 选备选地区时）更偏向或更避开某些地区。必须是正数，否则报错。
+
+#### fallback [#region-fallback]
+
+类型：`string` · 默认：`auto`
+
+选中的地区无法服务时怎么办：`auto` 改用评分最高的其他地区，并在候选列表末尾附上其他地区的节点，拨号失败时可以切过去；`priority` 只按 `priority` 的顺序回退；`none` 不离开选中的地区。需要严格保证出口地区时用 `none`。
+
+所有能用的地区都没有健康节点时，组不会直接放弃，而是忽略健康状态尝试这些节点（锁定了地区且为 `none` 时，只尝试该地区的节点），因为健康数据可能已经过时，一次成功就能恢复。只有在别处明明有健康节点，却因为这里设为 `none`（或 `priority` 而列出的地区都没有健康节点）不能使用时，连接才会失败，报错 `no available member for ...`。
+
+#### min_nodes [#region-min_nodes]
+
+类型：`int` · 默认：`1`
+
+一个地区至少要有这么多健康节点，才会被 `auto`、`priority`、`destination` 选中，避免把流量交给只剩一个节点的地区。锁定的地区和地区出站只要求 1 个。设得过高、所有地区都达不到时，改用有健康节点的最佳地区，不会因此失败。`0` 或负数按 `1` 处理。
+
+#### sticky [#region-sticky]
+
+类型：`duration` · 默认：`30m`
+
+`auto` 模式下，每个目标记住所用地区的时长，每次使用都会重新计时。在此期间，只有当前地区不可用，或其他地区评分高出 `switch_margin` 时才换地区，所以同一网站的出口国家保持稳定。`0` 或负数按 `30m` 处理。
+
+#### switch_margin [#region-switch_margin]
+
+类型：`float` · 默认：`0.25`
+
+换地区的门槛：其他地区的评分要高于当前地区 × (1 + 该值) 才会换。默认 `0.25` 即要高出 25%。调大更稳定，调小更灵敏。`0` 或负数按默认值处理。
+
+#### unknown [#region-unknown]
+
+类型：`string` · 默认：`keep`
+
+识别不出地区的节点怎么处理：`keep` 放入地区 `OTHER`（显示为“其他”）；`exclude` 不使用这些节点；写地区代码或名称则全部归入该地区。
+
+#### rules [#region-rules]
+
+类型：`object[]`
+
+自定义地区规则，按顺序在名称识别之前生效，用来纠正识别错误或定义自己的地区（如专线），字段见下方 [region.rules](#rule-region)。
+
+### region.rules
+
+自定义地区规则：纠正名称识别的错误，或定义自己的地区。例如：
+
+```json
+"rules": [
+  { "region": "IPLC", "name": "专线", "match": "(?i)IPLC|IEPL" },
+  { "region": "JP", "outbounds": ["mystery-node-7"] }
+]
+```
+
+#### region [#rule-region]
+
+类型：`string` · **必填**
+
+地区代码。可以是内置地区（写名称也可以，如 `香港`），也可以是自定义地区，如 `IPLC`、`EU`。不写时报错 `region.rules[i]: missing region`。
+
+#### match [#rule-match]
+
+类型：`regex`
+
+Go RE2 正则，匹配节点名称（去掉订阅前缀 `<订阅标签>/` 之后）或完整标签，例如 `(?i)IPLC|IEPL`。
+
+#### outbounds [#rule-outbounds]
+
+类型：`string[]`
+
+直接列出属于该地区的节点，写完整标签或去掉订阅前缀的名称都可以。
+
+#### name [#rule-name]
+
+类型：`string`
+
+地区的显示名称，用于 Clash API 和地区出站标签模板中的 `{name}`。只写 `region` 与 `name` / `icon` 的规则不匹配任何节点，只用来给地区改名或配图标。
+
+#### icon [#rule-icon]
+
+类型：`string`
+
+地区图标；生成的地区出站没有设置 `outbounds.icon` 时使用它。
+
+### region.destination
+
+`destination` 模式如何判断目标所在国家。
+
+#### map [#destination-map]
+
+类型：`object`
+
+目标国家 → 地区列表，例如 `{"KR": ["JP", "HK"], "GB": ["DE", "NL"]}`：目标在韩国时依次尝试日本、香港，在英国时依次尝试德国、荷兰。没有写映射的国家，默认找同名地区。
+
+#### disable_tld [#destination-disable_tld]
+
+类型：`bool` · 默认：`false`
+
+不再根据域名的国家顶级域（`.jp`、`.co.uk`、`.de` 等）判断目标国家。`.io`、`.co`、`.tv`、`.me`、`.ai` 等常被当作通用域名使用的后缀本来就不参与判断。
+
+#### disable_resolve [#destination-disable_resolve]
+
+类型：`bool` · 默认：`false`
+
+不再解析域名目标。默认情况下，没有 IP、顶级域也看不出国家的域名（例如以域名填写的落地服务器）会经 DNS 路由解析，再按 IP 查国家；最多等待 300 ms，结果按域名缓存 10 分钟（失败缓存 1 分钟）。使用 FakeIP 时解析结果查不到国家。
+
+### region.detect
+
+如何判断每个节点属于哪个地区。默认先看节点名称，名称看不出来的再用出口探测。
+
+#### disable_name [#detect-disable_name]
+
+类型：`bool` · 默认：`false`
+
+不根据节点名称识别地区，只用 `rules` 和出口探测。节点名称不规范、经常误判时使用。
+
+#### exit [#detect-exit]
+
+类型：`string` · 默认：`fallback`
+
+出口探测：经节点请求 `exit_url`，按节点真实出口 IP 所在国家归类。
+
+`fallback` 只探测规则和名称都识别不了的节点；`prefer` 探测除规则命中外的所有节点，探测结果优先于名称（适合名称不可信、入口是中转的订阅）；`off` 关闭。
+
+#### exit_url [#detect-exit_url]
+
+类型：`string` · 默认：`https://www.cloudflare.com/cdn-cgi/trace`
+
+出口探测的地址，必须是 http 或 https，否则报错 `invalid region.detect.exit_url`。支持三种响应：Cloudflare trace 的 `loc=`、`ip=` 行；带 `country` / `country_code` / `countryCode` 字段的 JSON；只返回 IP 的纯文本（此时用国家数据库查询）。
+
+#### exit_ttl [#detect-exit_ttl]
+
+类型：`duration` · 默认：`24h`
+
+探测结果的有效期。结果保存在缓存文件中，重启后继续使用。失败的探测在 30 分钟（`exit_ttl` 更短时以它为准）后重试。`0` 或负数按 `24h` 处理。
+
+#### exit_timeout [#detect-exit_timeout]
+
+类型：`duration` · 默认：`8s`
+
+单次出口探测的超时。`0` 或负数按 `8s` 处理。
+
+#### exit_concurrency [#detect-exit_concurrency]
+
+类型：`int` · 默认：`4`
+
+同时进行的出口探测数。`0` 或负数按 `4` 处理。
+
+### region.probe
+
+`auto` 模式的地区探测：为常访问的网站比较各地区的速度。
+
+#### disabled [#probe-disabled]
+
+类型：`bool` · 默认：`false`
+
+关闭地区探测。地区探测会为最常访问的 HTTPS 网站，测量经各地区最佳节点的 TLS 握手耗时，用来比较哪个地区访问它更快，见 [地区探测](/smart/smart-loadbalance/#地区探测)。在意额外流量时可以关闭。
+
+#### interval [#probe-interval]
+
+类型：`duration` · 默认：`10m`
+
+探测周期，首次约在启动 90 秒后。结果在 3 个周期内有效。本组空闲（2 分钟内没有新连接）或失败风暴期间跳过。`0` 或负数按 `10m` 处理。
+
+#### targets [#probe-targets]
+
+类型：`int` · 默认：`6`
+
+每轮最多探测几个网站，按近期访问次数选取。`0` 或负数按 `6` 处理。
+
+#### regions [#probe-regions]
+
+类型：`int` · 默认：`5`
+
+每个网站最多比较几个地区，取当前评分最高的几个。`0` 或负数按 `5` 处理。
+
+### region.outbounds
+
+为地区生成可以单独引用的出站（`smart-region`），用于路由规则、落地节点的前置或 `selector`。
+
+#### enabled [#outbounds-enabled]
+
+类型：`bool` · 默认：`false`
+
+为地区生成 `smart-region` 出站。生成的出站可以作为路由规则的出站、落地节点的 `detour`，或 `selector` 的成员。
+
+#### regions [#outbounds-regions]
+
+类型：`string[]`
+
+启动时就创建的地区出站，只有它们能在配置的其他地方被引用。地区暂时没有节点时（例如订阅还没加载），经它的连接会失败，除非开启了 `fallback`。
+
+#### auto [#outbounds-auto]
+
+类型：`bool` · 默认：`false`
+
+运行中为新出现的地区自动创建出站（`OTHER` 除外），地区消失后删除这些自动创建的出站。`regions` 为空时自动开启。运行中创建的出站不能在配置文件中引用，但可以在面板中使用。
+
+#### tag [#outbounds-tag]
+
+类型：`string` · 默认：`{group}-{region}`
+
+出站标签的模板，可用 `{group}`（组标签）、`{region}`（地区代码）、`{name}`（显示名称：`rules` 中设置的 `name`，否则为内置的中文名）、`{name_en}`（英文名）、`{flag}`（旗帜），必须包含后四个之一，否则报错。例如 `{flag} {name}负载` 生成 `🇭🇰 香港负载`。与已有出站重名时启动报错。
+
+#### fallback [#outbounds-fallback]
+
+类型：`bool` · 默认：`false`
+
+生成的地区出站在本地区无法服务时，是否按组的 `region.fallback` 改用其他地区。默认关闭，保证经它的流量一定从该地区出去：本地区没有健康节点时，仍会忽略健康状态尝试本地区的节点，但不会改用其他地区。
+
+#### members [#outbounds-members]
+
+类型：`string` · 默认：`regions`
+
+组在 Clash API 和面板中列出的成员：`regions` 列出地区出站，在面板中点选一个即锁定该地区；`nodes` 照常列出节点。
+
+#### hidden [#outbounds-hidden]
+
+类型：`bool` · 默认：`false`
+
+生成的地区出站带上 `hidden: true`，让面板隐藏它们。
+
+#### icon [#outbounds-icon]
+
+类型：`string`
+
+生成的地区出站的图标，不写时使用 `rules` 中为该地区设置的 `icon`。
+
+## smart-region
+
+`smart-region` 是 `smart-loadbalance` 组中某个地区的出站，经它的连接只会从该地区的节点出去，学习、失败状态与分摊仍由所属组统一处理。通常由 `region.outbounds` 自动生成；需要单独设置 `fallback`、`hidden` 时，也可以手动声明：
+
+```json
+{ "type": "smart-region", "tag": "日本前置", "group": "balance", "region": "JP", "fallback": false }
+```
+
+#### group [#smart-region-group]
+
+类型：`string` · **必填**
+
+所属的 `smart-loadbalance` 组的标签。不写时报错 `smart-region: missing group`；不是该类型的组时，启动报错 `<group> is not a smart-loadbalance group`。
+
+#### region [#smart-region-region]
+
+类型：`string` · **必填**
+
+地区代码或名称，如 `JP`、`日本`。不写时报错 `smart-region: missing region`。
+
+#### fallback [#smart-region-fallback]
+
+类型：`bool` · 默认：`false`
+
+本地区无法服务时，是否按组的 `region.fallback` 改用其他地区。默认关闭：只用本地区的节点，本地区没有健康节点时仍会尝试它们，但不会改用其他地区。
+
+#### hidden [#smart-region-hidden]
+
+类型：`bool` · 默认：`false`
+
+在 Clash API 中带上 `hidden: true`，让面板隐藏它。
+
+#### icon [#smart-region-icon]
+
+类型：`string`
+
+面板中显示的图标。
+
+## experimental.smart
+
+所有 Smart 组共用的 LightGBM 模型和训练数据采集器。这一块没有 `enabled` 开关，通常也不用写：只有某个组开启了 `use_lightgbm`，才会加载、下载模型；只有某个组开启了 `collect_data`，才会创建 CSV。
+
+### lightgbm
+
+#### model_path [#lightgbm-model_path]
+
+类型：`string` · 默认：`Model.bin`
+
+模型文件的路径。相对路径基于 sing-box 的数据目录：命令行版本是 `-D` 指定的目录（未指定时为当前工作目录），图形客户端是应用自己的数据目录。
+
+#### url [#lightgbm-url]
+
+类型：`string` · 默认：`vernesong/mihomo Model.bin`
+
+模型的下载地址，默认 `https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model.bin`。换成自己训练的模型时改这里，或者直接替换本地文件并关闭 `auto_update`。
+
+#### auto_update [#lightgbm-auto_update]
+
+类型：`bool` · 默认：`false`
+
+是否定期更新模型。开启后每隔 `update_interval` 检查一次，新模型下载完成后立即换用，无需重启。
+
+关闭时，模型文件缺失也会在后台下载一次；文件已存在就不再下载。
+
+#### update_interval [#lightgbm-update_interval]
+
+类型：`duration` · 默认：`72h`
+
+检查模型更新的间隔，只在 `auto_update` 开启时生效。`0` 或负数按 `72h` 处理。
+
+#### http_client [#lightgbm-http_client]
+
+类型：`string | object`
+
+下载模型使用的 HTTP 客户端：顶层 `http_clients` 中的标签，或直接写一个对象。不写时使用 `download_detour`；两者都没有时使用默认 HTTP 客户端。
+
+#### download_detour [#lightgbm-download_detour]
+
+类型：`string`
+
+旧字段：没有设置 `http_client` 时，经这个出站下载模型，例如 `direct`。不要让模型经过还没学好的 Smart 组本身下载。
+
+### collector
+
+#### path [#collector-path]
+
+类型：`string` · 默认：`smart_weight_data.csv`
+
+训练数据 CSV 的路径，相对路径基于数据目录。已有文件的表头缺少 `cumul_loss_rate` 或 `exit_region` 列（旧格式）时，先改名为 `<path>.bak.<时间戳>` 备份，再新建文件。
+
+#### size_limit_mb [#collector-size_limit_mb]
+
+类型：`float` · 默认：`100`
+
+CSV 文件的大小上限（MB），`0` 或负数按 `100` 处理。达到上限后停止写入并记录一条日志，不会轮转；删除文件后 5 秒内自动新建并恢复采集。
+
+## experimental.geox
+
+全局的地理数据下载设置。Smart 用到其中两种数据库：
+
+- **ASN 数据库**：开启 `prefer_asn`、`use_lightgbm` 或 `collect_data` 的组使用，用来查目标与节点出口所属的网络；
+- **国家数据库**：开启 `use_lightgbm` 或 `collect_data` 的组，以及 `smart-loadbalance` 组使用。
+
+不写 `geox` 也可以：需要的组会让 GeoX 在后台下载默认的 GeoLite2-ASN 与 GeoLite2-Country，文件保存在数据目录下。
+
+#### enabled [#geox-enabled]
+
+类型：`bool` · 默认：`false`
+
+是否下载 `url` 中配置的文件。关闭时 Smart 也不会从这里取得数据库路径。
+
+Smart 需要的默认 ASN、国家数据库不受这个开关影响：需要时仍由 GeoX 在后台下载，并使用本节的下载设置。
+
+#### url.asn [#geox-url-asn]
+
+类型：`string | string[]`
+
+ASN mmdb 的下载地址，可以写多个。第一个保存为 `GeoLite2-ASN.mmdb`，其余依次保存为 `GeoLite2-ASN-1.mmdb`、`GeoLite2-ASN-2.mmdb`……查询时按顺序，取第一个查到的结果。不写时，需要 ASN 的组（`prefer_asn`、`use_lightgbm`、`collect_data`）自动下载默认的 GeoLite2-ASN。
+
+#### url.mmdb [#geox-url-mmdb]
+
+类型：`string`
+
+国家 mmdb 的下载地址，保存为 `country.mmdb`。Smart 用它查目标所在国家，供 LightGBM、训练数据采集与 `smart-loadbalance` 使用。不写时，需要的组自动下载默认的 GeoLite2-Country。
+
+#### url.geoip [#geox-url-geoip]
+
+类型：`string`
+
+geoip.dat 的下载地址。Smart 不读取这个文件。
+
+#### url.geosite [#geox-url-geosite]
+
+类型：`string`
+
+geosite.dat 的下载地址。Smart 不读取这个文件。
+
+#### auto_update [#geox-auto_update]
+
+类型：`bool` · 默认：`false`
+
+是否定期更新。开启后每隔 `update_interval` 更新一次每个文件；关闭时只在文件缺失时下载。mmdb 下载或更新后立即生效，无需重启。
+
+#### update_interval [#geox-update_interval]
+
+类型：`duration` · 默认：`24h`
+
+自动更新的间隔，只在 `auto_update` 开启时生效。`0` 或负数按 `24h` 处理。
+
+#### http_client / download_detour [#geox-http_client-download_detour]
+
+类型：`string | object`
+
+下载使用的 HTTP 客户端，规则与 `experimental.smart.lightgbm` 相同。
+
+<Callout type="info" title="首次下载与生效时机">
+
+GeoX 在后台下载，不会拖慢启动。数据库下载或更新完成后立即生效，所有组随即使用新数据，**无需重启**。下载完成前，相当于查不到 ASN 或国家。
+
+</Callout>
+
+## 已删除的字段
+
+Smart 重写后，以下旧字段已删除，写在配置中会报错 `json: unknown field "<字段>"`：
+
+| 旧字段 | 现在 |
+|---|---|
+| `algorithm` | 删除。选择统一由综合评分决定，见 [综合评分与选择](/smart/scoring/)；`smart-loadbalance` 用 `balance.strategy` |
+| `hysteresis` | 删除。服务的在任节点只在挑战者证明更好时才更换，不需要防抖窗口 |
+| `use_asn` | 改为 `prefer_asn`，含义也不同：按 ASN 归并大合集规则，而不是额外记录 ASN 维度的权重 |
+| `asn_database` | 删除。ASN 数据库统一由 `experimental.geox.url.asn` 提供 |
+| `max_host_failed_times` | 删除。网站本身故障的判断改为“超过 1/3 的成员被封锁” |
+| 旧的 `SMART_*` 环境变量 | 不再读取 |
+
+新增的字段：`idle_timeout`、`timeout`、`tolerance`、`max_failed_times`、`prefer_asn`。`interval` 的默认值由 3 分钟改为 5 分钟。`policy_priority` 改用 mihomo 的写法（第一条命中的规则生效，正则或子串），旧写法中的 `=`、`~`、`!` 前缀不再有特殊含义。

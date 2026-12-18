@@ -7,7 +7,9 @@
 [![Last Commit](https://img.shields.io/github/last-commit/MiChongs/sing-box/xiaobaf14g-testing)](https://github.com/MiChongs/sing-box/commits/xiaobaf14g-testing)
 [![Code Size](https://img.shields.io/github/languages/code-size/MiChongs/sing-box)](https://github.com/MiChongs/sing-box)
 
-本项目是 [sing-box](https://github.com/SagerNet/sing-box) 的衍生版本，基于 [reF1nd/sing-box](https://github.com/reF1nd/sing-box) 维护。在兼容上游配置格式的前提下，本分支新增 Smart 出站组、XHTTP 传输、VLESS Encryption、QUICX、Nowhere 与 AnyX 协议（含 PseudoVPN 三层透传）以及 EasyTier 端点，增强了订阅 Provider，扩展了 Clash API，并为 Windows、Linux、macOS、FreeBSD 与 Android 提供命令行程序的发布构建，SFA、SFW、SFL 图形客户端按需构建。
+本项目是 [sing-box](https://github.com/SagerNet/sing-box) 的衍生版本，基于 [reF1nd/sing-box](https://github.com/reF1nd/sing-box) 维护。在兼容上游配置格式的前提下，本分支新增 Smart 出站组、XHTTP 传输、VLESS Encryption、QUICX、Nowhere、AnyX（含 PseudoVPN 三层透传）与 mieru 协议、幻影 TLS、nested 嵌套代理组以及 EasyTier 端点，增强了订阅 Provider，扩展了 Clash API，并为 Windows、Linux、macOS、FreeBSD 与 Android 提供命令行程序的发布构建，SFA、SFW、SFL 图形客户端按需构建。当前同步至上游 sing-box 1.15.0-beta.2。
+
+完整文档：<https://michongs.github.io/sing-box/>（[简体中文](https://michongs.github.io/sing-box/zh-Hans/docs/) · [English](https://michongs.github.io/sing-box/en/docs/)）
 
 ## 目录
 
@@ -18,6 +20,8 @@
 - [QUICX 协议](#quicx-协议)
 - [Nowhere 协议](#nowhere-协议)
 - [AnyX 协议与 PseudoVPN](#anyx-协议与-pseudovpn)
+- [mieru 协议](#mieru-协议)
+- [nested 嵌套代理组](#nested-嵌套代理组)
 - [EasyTier 端点](#easytier-端点)
 - [eBPF 入站](#ebpf-入站)
 - [TCP 并发拨号](#tcp-并发拨号)
@@ -43,8 +47,11 @@
 | QUICX 入站与出站；QUIC 丢包检测自适应乱序 | [BanYeHanFeng/sing-box](https://github.com/BanYeHanFeng/sing-box)、[BanYeHanFeng/quic-go](https://github.com/BanYeHanFeng/quic-go) | `with_quic`（默认启用） |
 | Nowhere 2.1 入站与出站（含 Morph、Portal 链式转发） | [ohmycggk/sing-box](https://github.com/ohmycggk/sing-box) | 无需；QUIC carrier 需 `with_quic`（默认启用） |
 | AnyX 入站与出站、PseudoVPN 三层透传 | 本分支 | 无需 |
+| mieru 入站与出站 | 本分支，参照 [enfein/mbox](https://github.com/enfein/mbox) | 无需 |
+| 幻影 TLS（`phantom`） | 本分支 | 无需 |
+| `nested` 嵌套代理组 | 本分支 | 无需 |
 | EasyTier 端点与 Magic DNS | 本分支 | `with_easytier`（实验性，默认不启用） |
-| Clash API 扩展：规则命中统计、Smart 管理接口 | 本分支 | `with_clash_api`（默认启用） |
+| Clash API 扩展：规则命中统计、Smart 管理接口、nested 组适配 | 本分支 | `with_clash_api`（默认启用） |
 | eBPF 入站 | reF1nd；本分支改用 [MiChongs/sing-ebpf](https://github.com/MiChongs/sing-ebpf) | `with_ebpf`（默认不启用） |
 | 订阅 Provider | reF1nd；`provider_domain_resolver`、全协议 `override_dialer`、`use_anyx` 由本分支新增 | 无需 |
 | URLTest 故障转移、`loadbalance` 出站组、`pass` 出站 | reF1nd | 无需 |
@@ -52,77 +59,28 @@
 
 ## Smart 出站组
 
-`smart` 出站组根据各节点对不同目标的历史表现选择出站。节点评分基于 EWMA 短窗口与长窗口统计，并可选择启用 LightGBM 模型。统计数据保存在缓存文件（`experimental.cache_file`）中，进程重启后恢复；未启用缓存文件时不记录统计，仅按 URL 测速延迟选路。
+`smart` 出站组为每一条连接单独挑选节点：先从目标得出服务键（命中的路由规则、通配主机或 ASN），过滤掉健康检查失败、被封锁或有出口嫌疑的成员，再在服务池里按“可靠性优先”的综合分选出主选节点，并分轮拨号。评分与选择沿用 [honk](https://github.com/daeuniverse/honk) 的 Score 策略，服务识别、封锁、探测与收敛沿用 [vernesong/mihomo](https://github.com/vernesong/mihomo) 的 Smart 组。学到的数据保存在缓存文件（`experimental.cache_file`）中，重启后继续使用。
 
-主要特性如下：
-
-- **选路算法**：`algorithm` 支持 `strict-best`（默认）、`weighted-random`、`least-loaded`、`fastest-recent`、`sticky-session`、`round-robin`、`weighted-rr`、`p2c`、`latency-banded` 与 `consistent-hashing`。
-- **节点优先级**：`policy_priority` 按节点名称规则设置权重系数，支持子串、`=`、`~`、`!` 与通配符匹配，多条规则的系数相乘。
-- **手动指定**：通过 Clash API 指定节点后，若该节点不可用，则临时改用其他节点，待其恢复后自动切回。手动指定状态在重启后保留。
-- **故障判定**：拨号或探测失败的节点被标记为不可用，标记持续 3 分钟，期间任意一次成功的拨号或探测即解除标记。60 秒内出现两次 TCP RST 的节点同样被判定为不可用。
-- **对冲拨号**：首选节点状态异常且 250 ms 内未完成连接时，并行向次优节点发起拨号，采用先建立的连接。
-- **连接监测**：客户端写入后 5 秒内未收到首字节，或写入后 60 秒内无任何响应，即判定连接停滞。空闲的长连接（如 WebSocket 与推送连接）不受影响。
-- **网络切换**：检测到网络变化时清除可用性与探测缓存，并取消进行中的拨号；30 秒内失败达到 5 次时暂停后台探测。
-
-### 配置示例
+- **在任节点与收敛**：每个服务保留一个在任节点，只有挑战者在成熟数据上证明更好、或在任节点失败时才更换；主选失败由备用节点接通时，备用节点成为在任节点。
+- **封锁与探测**：连接结束时判定成功、失败或“说明不了什么”，据此更新评分与按网站的封锁记录，必要时发起响应探测；多数节点对同一网站失败时判定为网站本身的问题。
+- **探索预算**：偶尔试用缺少数据的节点，使新节点与恢复的节点有机会被比较。
+- **`smart-loadbalance`**：按地区自动分组，每条连接先选地区，再在该地区的好节点之间按质量与负载分摊，可作为嵌套代理的前置；`smart-region` 为单个地区生成出站。
+- **LightGBM**：可选启用 LightGBM 模型参与评分，并可采集训练数据。
 
 ```json
 {
   "outbounds": [
-    {
-      "type": "smart",
-      "tag": "auto",
-      "outbounds": ["hk-01", "jp-01", "us-01"],
-      "algorithm": "strict-best",
-      "use_lightgbm": true
-    }
+    { "type": "smart", "tag": "auto", "providers": ["my-subscription"] }
   ],
   "experimental": {
-    "cache_file": { "enabled": true },
-    "smart": {
-      "lightgbm": { "auto_update": true, "update_interval": "72h" }
-    }
+    "cache_file": { "enabled": true }
   }
 }
 ```
 
-### 出站组字段
+常用字段：`url`、`interval`、`idle_timeout`、`timeout`、`expected_status`、`tolerance`、`policy_priority`、`prefer_asn`、`max_failed_times`、`use_lightgbm`、`collect_data`、`sample_rate`；全局设置位于 `experimental.smart`（`path`、`lightgbm`、`collector`）与 `experimental.geox`。旧版 Smart 的 `algorithm`、`hysteresis` 等字段已移除。
 
-| 字段 | 类型 | 默认值 | 说明 |
-|---|---|---|---|
-| `outbounds` | 字符串数组 | | 成员出站 |
-| `providers` | 字符串数组 | | 引用的订阅 Provider |
-| `use_all_providers` | 布尔 | `false` | 使用全部订阅 Provider 的节点 |
-| `include` / `exclude` | 正则表达式 | | 按名称筛选节点 |
-| `url` | 字符串 | `https://www.gstatic.com/generate_204` | 探测地址 |
-| `interval` | 时长 | `3m` | 探测间隔 |
-| `expected_status` | 字符串 | | 视为探测成功的 HTTP 状态码；留空时任何状态码均视为成功 |
-| `algorithm` | 字符串 | `strict-best` | 选路算法 |
-| `hysteresis` | 时长 | `0` | 防抖窗口，大于 0 时同一目标优先沿用上次选择的节点；`0` 表示关闭 |
-| `policy_priority` | 字符串 | | 节点优先级规则 |
-| `use_lightgbm` | 布尔 | `false` | 使用 LightGBM 模型评分 |
-| `collect_data` | 布尔 | `false` | 采集模型训练数据 |
-| `sample_rate` | 浮点数 | `1.0` | 训练数据采样比例，取值范围 (0, 1] |
-| `use_asn` | 布尔 | `false` | 启用 ASN 特征 |
-| `asn_database` | 字符串或数组 | | ASN 数据库地址；未指定时使用 `experimental.geox` 中的配置 |
-| `max_host_failed_times` | 整数 | `10` | 目标主机失败次数上限（与 mihomo 一致） |
-| `interrupt_exist_connections` | 布尔 | `false` | 切换节点时中断现有连接 |
-| `disable_udp` | 布尔 | `false` | 禁用 UDP |
-| `hidden` / `icon` | 布尔 / 字符串 | | Clash 面板中的显示属性 |
-
-### 全局字段（`experimental.smart`）
-
-| 字段 | 默认值 | 说明 |
-|---|---|---|
-| `lightgbm.model_path` | `smart_lgbm_model.bin` | 模型文件路径 |
-| `lightgbm.url` | vernesong/mihomo 发布的 `Model-large.bin` | 模型下载地址 |
-| `lightgbm.auto_update` | `false` | 定期更新模型；关闭时仍会在模型文件缺失时下载一次 |
-| `lightgbm.update_interval` | `72h` | 模型更新间隔 |
-| `lightgbm.http_client` / `lightgbm.download_detour` | | 下载模型使用的 HTTP 客户端或出站 |
-| `collector.path` | `smart_weight_data.csv` | 训练数据文件路径 |
-| `collector.size_limit_mb` | `100` | 训练数据文件大小上限（MB） |
-
-完整说明参见 [Smart 出站组文档站](https://michongs.github.io/sing-box/zh/)。
+完整说明参见文档站的 [Smart 章节](https://michongs.github.io/sing-box/zh-Hans/docs/smart/)：[快速上手](https://michongs.github.io/sing-box/zh-Hans/docs/smart/quick-start/)、[工作原理](https://michongs.github.io/sing-box/zh-Hans/docs/smart/how-it-works/)、[配置](https://michongs.github.io/sing-box/zh-Hans/docs/smart/config/)、[Smart 负载均衡](https://michongs.github.io/sing-box/zh-Hans/docs/smart/smart-loadbalance/)。
 
 ## XHTTP 传输
 
@@ -309,55 +267,7 @@ XHTTP 字段直接写在 `transport` 对象中，与 `type` 同级。
 
 ### 字段参考
 
-范围类字段（类型标注为“范围”）可写为整数（`1000`）或字符串（`"100-1000"`），每次使用时在范围内随机取值。
-
-| 字段 | 类型 | 默认值 | 说明 |
-|---|---|---|---|
-| `host` | 字符串或数组 | TLS SNI 或服务器地址 | Host 请求头；配置多个值时每次拨号随机选取 |
-| `path` | 字符串 | `/` | 请求路径，可附带查询参数（如 `/path?key=value`） |
-| `mode` | 字符串 | `auto` | `auto` / `stream-one` / `stream-up` / `packet-up` |
-| `headers` | 对象 | | 附加请求头，不得包含 Host |
-| `user_agent` | 字符串 | `chrome` | 浏览器特征：`chrome` / `firefox` / `safari` / `edge` / `curl` / `golang`，其他取值原样作为 User-Agent |
-| `x_padding_bytes` | 范围 | `100-1000` | 填充数据长度，不可关闭 |
-| `x_padding_obfs_mode` | 布尔 | `false` | 启用填充混淆；以下四个 `x_padding_*` 字段仅在启用后生效 |
-| `x_padding_key` | 字符串 | `x_padding` | 填充字段名 |
-| `x_padding_header` | 字符串 | `X-Padding` | 承载填充数据的请求头 |
-| `x_padding_placement` | 字符串 | `queryInHeader` | `queryInHeader` / `header` / `cookie` / `query` |
-| `x_padding_method` | 字符串 | `repeat-x` | `repeat-x` / `tokenish` |
-| `uplink_http_method` | 字符串 | `POST` | `POST` / `PUT` / `PATCH` / `GET`；`GET` 仅限 `packet-up` 模式 |
-| `session_placement` | 字符串 | `path` | `path` / `header` / `cookie` / `query` |
-| `session_key` | 字符串 | 按位置而定 | 请求头位置为 `X-Session`，Cookie 与查询参数位置为 `x_session` |
-| `session_id_table` | 字符串 | | 会话标识字符集，可使用预定义名称（`hex`、`HEX`、`number`、`alphabet`、`ALPHABET`、`Alphabet`、`base36`、`BASE36`、`Base62`）或自定义 ASCII 字符串；未设置时使用 UUID |
-| `session_id_length` | 范围 | | 会话标识长度，配合 `session_id_table` 使用 |
-| `seq_placement` | 字符串 | `path` | `path` / `header` / `cookie` / `query` |
-| `seq_key` | 字符串 | 按位置而定 | 请求头位置为 `X-Seq`，Cookie 与查询参数位置为 `x_seq` |
-| `uplink_data_placement` | 字符串 | `auto` | `auto` / `body` / `header` / `cookie`；`header` 与 `cookie` 仅限 `packet-up` 模式 |
-| `uplink_data_key` | 字符串 | 按位置而定 | Cookie 位置为 `x_data`，其余为 `X-Data` |
-| `uplink_chunk_size` | 范围 | 按位置而定 | 上行分片大小，最小 64；Cookie 位置默认 `2048-3072`，请求头位置默认 `3000-4000`，其余与 `sc_max_each_post_bytes` 相同 |
-| `no_grpc_header` | 布尔 | `false` | 不发送 `Content-Type: application/grpc` |
-| `no_sse_header` | 布尔 | `false` | 下行响应不使用 `Content-Type: text/event-stream` |
-| `sc_max_each_post_bytes` | 范围 | `1000000` | `packet-up` 单个上行请求的最大字节数 |
-| `sc_min_posts_interval_ms` | 范围 | `30` | `packet-up` 上行请求的最小间隔（毫秒） |
-| `sc_max_buffered_posts` | 整数 | `30` | 服务端乱序缓冲的请求数上限 |
-| `sc_stream_up_server_secs` | 范围 | `20-80` | `stream-up` 服务端保持上行请求的时长（秒） |
-| `server_max_header_bytes` | 整数 | `8192` | 服务端请求头大小上限 |
-| `xmux` | 对象 | 见下表 | 连接复用设置 |
-| `download_settings` | 对象 | | 下行请求设置，包含服务器、TLS、拨号字段及全部 XHTTP 字段；XHTTP 字段不从上行继承，服务器地址未设置时沿用上行地址 |
-| `quic_congestion` | 字符串 | `bbr` | `bbr` / `reno` / `force-brutal`，仅用于 HTTP/3 |
-| `quic_up` | 整数 | | `force-brutal` 的发送带宽（字节/秒），不低于 65536 |
-
-`xmux` 字段：
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `max_concurrency` | 范围 | 单个连接的最大并发请求数，不可与 `max_connections` 同时设置 |
-| `max_connections` | 范围 | 最大连接数 |
-| `c_max_reuse_times` | 范围 | 单个连接的最大复用次数 |
-| `h_max_request_times` | 范围 | 单个连接的最大请求次数 |
-| `h_max_reusable_secs` | 范围 | 单个连接的最长可复用时间（秒） |
-| `h_keep_alive_period` | 整数 | 保活间隔（秒）；`0` 表示默认值（HTTP/2 为 45 秒，HTTP/3 为 10 秒），负数表示关闭 |
-
-`xmux` 全部字段均未设置时，采用 Xray 默认值：`max_connections` 为 `3`，`h_max_request_times` 为 `600-900`，`h_max_reusable_secs` 为 `1800-3000`。
+全部字段（含默认值、取值范围与适用端）参见 [V2Ray 传输层 · XHTTP](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/shared/v2ray-transport/#xhttp)。
 
 ## VLESS Encryption
 
@@ -423,7 +333,7 @@ VLESS 入站的 `decryption` 与出站的 `encryption` 字段实现 Xray-core �
 }
 ```
 
-完整字段说明参见 [QUICX 入站](./docs/configuration/inbound/quicx.zh.md)与 [QUICX 出站](./docs/configuration/outbound/quicx.zh.md)。
+完整字段说明参见 [QUICX 入站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/inbound/quicx/)与 [QUICX 出站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/quicx/)。
 
 ## Nowhere 协议
 
@@ -452,7 +362,7 @@ VLESS 入站的 `decryption` 与出站的 `encryption` 字段实现 Xray-core �
 }
 ```
 
-完整字段说明参见 [Nowhere 入站](./docs/configuration/inbound/nowhere.zh.md)与 [Nowhere 出站](./docs/configuration/outbound/nowhere.zh.md)。
+完整字段说明参见 [Nowhere 入站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/inbound/nowhere/)与 [Nowhere 出站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/nowhere/)。
 
 ## AnyX 协议与 PseudoVPN
 
@@ -472,7 +382,7 @@ VLESS 入站的 `decryption` 与出站的 `encryption` 字段实现 Xray-core �
   - 地址是粘性的：客户端在租约有效期内重连拿回原地址；客户端重启后，服务端按认证用户把先前的地址还给它。
   - 防护措施：单个地址池最多 65536 条租约，只转发源地址属于该客户端租约的报文（严格 RPF），租约失效通知会限速发送。
   - 主机的转发与 NAT 规则需要自行配置，文档给出了 iptables 和 nftables 示例。
-- **客户端**：开启 `pseudo_vpn` 的出站成为[预匹配](./docs/configuration/shared/pre-match.zh.md) `route` 的三层目标。TUN 入站在三层转四层之前路由给它的 TCP 与 ICMP 连接，会以 IP 报文形式经 AnyX 会话转发。
+- **客户端**：开启 `pseudo_vpn` 的出站成为[预匹配](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/shared/pre-match/) `route` 的三层目标。TUN 入站在三层转四层之前路由给它的 TCP 与 ICMP 连接，会以 IP 报文形式经 AnyX 会话转发。
   - 地址转换：出站在本地端口地址与租到的虚拟地址之间做 1:1 NAT，并修正 TCP、UDP、ICMP 校验和以及 ICMP 差错报文的内嵌头。
   - MSS 钳制：TCP MSS 按隧道 MTU 钳制。
   - UDP：PseudoVPN 不承载 UDP，按 `udp` 选择丢弃、回复 ICMP 端口不可达，或交还常规四层路径。
@@ -499,9 +409,55 @@ VLESS 入站的 `decryption` 与出站的 `encryption` 字段实现 Xray-core �
 }
 ```
 
-订阅中的 `anytls` 节点可以通过 `override_anytls.use_anyx` 转换为 AnyX 节点，并通过 `override_anytls.pseudo_vpn` 统一开启 PseudoVPN，参见 [override_anytls](./docs/configuration/provider/override_anytls.zh.md)。
+订阅中的 `anytls` 节点可以通过 `override_anytls.use_anyx` 转换为 AnyX 节点，并通过 `override_anytls.pseudo_vpn` 统一开启 PseudoVPN，参见 [override_anytls](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/provider/override_anytls/)。
 
-完整字段说明参见 [AnyX 入站](./docs/configuration/inbound/anyx.zh.md)与 [AnyX 出站](./docs/configuration/outbound/anyx.zh.md)。
+完整字段说明参见 [AnyX 入站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/inbound/anyx/)与 [AnyX 出站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/anyx/)。
+
+## mieru 协议
+
+`mieru` 入站与出站实现 [mieru](https://github.com/enfein/mieru) 代理协议（enfein/mieru v3），与 mihomo、mbox 的 mieru 节点互通，参照 [enfein/mbox](https://github.com/enfein/mbox) 接入并做了以下改进：
+
+- **传输**：`transport` 为 `TCP`（默认）或 `UDP`，支持 `server_ports` / `listen_ports` 端口范围、`multiplexing` 多路复用级别、`handshake_mode`（如 `HANDSHAKE_NO_WAIT` 省去一个往返）、`traffic_pattern` 流量模式与 UDP 传输的 `mtu`。
+- **拨号与监听**：客户端连接服务器经由 sing-box 拨号器，`detour`、`domain_resolver`、`bind_interface` 等拨号字段均生效，可作为 nested 组的入口或出口；UDP 传输经 sing-box DNS 解析服务器域名。服务端监听经由 sing-box 监听器，`netns`、`bind_interface`、`routing_mark`、`tcp_fast_open` 等监听字段均生效。
+- **UDP**：UDP 以 UDP associate 承载在 mieru 会话中，数据包头直接写在缓冲区头部空间，不额外分配内存。
+- **生命周期**：客户端在启动阶段才启动（`sing-box check` 不会建立会话），网络变化时重建以丢弃失效的底层连接；mieru 的日志转入 sing-box 日志。
+- **订阅**：Clash 订阅的 `type: mieru` 节点与 `mierus://` 分享链接会转换为 mieru 出站。
+
+```json
+{
+  "type": "mieru",
+  "tag": "mieru-out",
+  "server": "example.com",
+  "server_port": 2999,
+  "transport": "TCP",
+  "username": "alice",
+  "password": "secret",
+  "multiplexing": "MULTIPLEXING_LOW"
+}
+```
+
+完整字段说明参见 [mieru 入站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/inbound/mieru/)与 [mieru 出站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/mieru/)。
+
+## nested 嵌套代理组
+
+`nested` 组实现两跳链式代理：每个连接先经过 `detour`（入口），再到所选的出口。它是成员经入口拨号的选择器，成员可以来自静态出站与订阅 Provider。
+
+- **按需构建**：组为每个出口注册成员出站 `<出口>@<组>`，真正拨号的出口副本（`detour` 指向入口）在第一次连接或测延迟时才创建；出口不变或配置相同的成员在订阅更新时复用，有几百个节点的订阅只为实际用到的节点付出开销。
+- **代理组出口**：出口可以是 selector、urltest、loadbalance 等代理组，每个连接链接该组此刻使用的节点（loadbalance 逐连接选择）。
+- **防泄露**：组或入口没有可用成员（退化为 `Compatible`）时阻断全部连接；拿不到配置的出口（端点、其他 nested 组的成员）拒绝连接而不是直连。
+- **Clash API**：组以 `Selector` 类型上报，metacubexd、zashboard 等面板可直接切换，并附带 `nested`、`detour`、`detourNow` 字段；成员的延迟记录是整条链的延迟，成员不出现在 `GLOBAL` 列表中。
+
+```json
+{
+  "type": "nested",
+  "tag": "chain",
+  "detour": "entry",
+  "outbounds": ["exit-a", "exit-b"],
+  "providers": ["landing"]
+}
+```
+
+完整说明参见 [Nested](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/nested/)。
 
 ## EasyTier 端点
 
@@ -547,7 +503,7 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 }
 ```
 
-完整字段说明参见 [EasyTier 端点](./docs/configuration/endpoint/easytier.zh.md)与 [EasyTier DNS 服务器](./docs/configuration/dns/server/easytier.zh.md)。
+完整字段说明参见 [EasyTier 端点](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/endpoint/easytier/)与 [EasyTier DNS 服务器](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/dns/server/easytier/)。
 
 ## eBPF 入站
 
@@ -583,7 +539,7 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 }
 ```
 
-完整说明参见 [eBPF 入站](./docs/configuration/inbound/ebpf.zh.md)、[内核要求](./docs/manual/misc/ebpf-kernel-requirements.zh.md)与[故障排查](./docs/manual/misc/ebpf-troubleshooting.zh.md)。
+完整说明参见 [eBPF 入站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/inbound/ebpf/)、[内核要求](https://michongs.github.io/sing-box/zh-Hans/docs/manual/misc/ebpf-kernel-requirements/)与[故障排查](https://michongs.github.io/sing-box/zh-Hans/docs/manual/misc/ebpf-troubleshooting/)。
 
 ## TCP 并发拨号
 
@@ -610,7 +566,7 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 - **可调节**：`attempt_delay` 设定固定间隔（`0s` 即全部同时开始），`max_concurrent` 限制同时进行的尝试数量；拨号字段 `tcp_concurrent` 可为单个出站强制开启或关闭。
 - **运行时开关与观测**：`GET` / `PATCH /configs` 的 `tcp-concurrent` 与 mihomo 面板兼容；`GET /dns/tcp-concurrent` 查看统计与连接历史，`DELETE /dns/tcp-concurrent` 清空历史；可观测性导出 `singbox_tcp_concurrent_*` 指标，Grafana 面板含对应图表。
 
-字段说明参见 [DNS](./docs/configuration/dns/index.zh.md#tcp_concurrent) 与 [拨号字段](./docs/configuration/shared/dial.zh.md#tcp_concurrent)。
+字段说明参见 [DNS](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/dns/#tcp_concurrent) 与 [拨号字段](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/shared/dial/#tcp_concurrent)。
 
 ## 订阅 Provider 扩展
 
@@ -648,7 +604,7 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 `override_dialer` 现在作用于订阅中所有会发起拨号的协议，包括 ssh、naive、mieru、EasyTier、OpenVPN 等此前会静默忽略覆写的协议，`direct` 除外。`override_anytls` 同时作用于 `anytls` 与 `anyx` 节点，并新增 `use_anyx`、`pseudo_vpn` 及 AnyX 会话相关字段。
 
-字段说明参见 [override_dialer](./docs/configuration/provider/override_dialer.zh.md)与 [override_anytls](./docs/configuration/provider/override_anytls.zh.md)。
+字段说明参见 [override_dialer](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/provider/override_dialer/)与 [override_anytls](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/provider/override_anytls/)。
 
 ## Clash API 扩展
 
@@ -666,6 +622,10 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 统计仅计入顶层规则，已禁用的规则及位于首条终止规则之后的规则不参与计数。统计数据保存在内存中，重启或重新加载配置后清零。
 
+### nested 组
+
+`nested` 组以 `Selector` 类型上报，面板可直接切换；附带 `nested: true`、`detour`（入口）与 `detourNow`（入口当前节点）。成员 `<出口>@<组>` 附带 `nestedGroup` 与 `exit`，不出现在 `GLOBAL` 列表中。`PUT /proxies/{组}` 接受出口标签或成员标签。
+
 ### Smart 管理接口
 
 | 接口 | 说明 |
@@ -677,13 +637,15 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 | `GET /smart/groups` | 列出 Smart 组 |
 | `GET /smart/groups/{name}/diag` | 获取 Smart 组诊断信息 |
 | `POST /smart/groups/{name}/block/{node}` | 屏蔽指定节点 |
-| `PUT /smart/groups/{name}/algorithm` | 修改选路算法 |
+| `DELETE /smart/groups/{name}/block/{node}` | 解除屏蔽 |
+| `GET` / `PUT /smart/groups/{name}/regions`、`DELETE …/regions/lock`、`POST …/regions/detect` | 查询或调整 smart-loadbalance 的地区、解除地区锁定、重新识别地区 |
+| `PUT /smart/groups/{name}/balance` | 调整 smart-loadbalance 的分配策略 |
 | `POST /smart/groups/{name}/recompute` | 重新计算节点评分 |
 | `POST /smart/groups/{name}/clear-selection` | 清除已记录的节点选择 |
 | `POST` / `DELETE /cache/smart/flush[/{name}]` | 清除全部或指定 Smart 组的缓存 |
 | `DELETE /connections/smart/{id}` | 关闭连接并屏蔽其所用节点 |
 
-接口说明参见 [Clash API](./docs/configuration/experimental/clash-api.zh.md)。
+接口说明参见 [Clash API](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/experimental/clash-api/)。
 
 ## 其他改进
 
@@ -696,7 +658,7 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 ## 继承自 reF1nd 的功能
 
-- **订阅 Provider**：支持本地与远程订阅，可解析 Clash、sing-box、SIP008 及分享链接格式。远程订阅启动时优先加载缓存，拉取失败不影响启动，并支持 ETag 条件请求。订阅节点的标签为 `<provider>/<tag>`，重复标签自动追加序号。参见 [Provider 文档](./docs/configuration/provider/index.zh.md)。
+- **订阅 Provider**：支持本地与远程订阅，可解析 Clash、sing-box、SIP008 及分享链接格式。远程订阅启动时优先加载缓存，拉取失败不影响启动，并支持 ETag 条件请求。订阅节点的标签为 `<provider>/<tag>`，重复标签自动追加序号。参见 [Provider 文档](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/provider/)。
 - **URLTest 故障转移**：`urltest` 出站组的 `fallback` 选项按配置顺序选择第一个可用且延迟不超过 `max_delay` 的节点；所有已测试节点的延迟均超过 `max_delay` 时，选择其中延迟最低的节点。手动指定的节点优先于故障转移逻辑。
 
   ```json
@@ -711,7 +673,7 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
   }
   ```
 
-- **`loadbalance` 出站组**：支持 `round-robin`（默认）、`consistent-hashing` 与 `sticky-sessions` 策略。参见 [loadbalance 文档](./docs/configuration/outbound/loadbalance.zh.md)。
+- **`loadbalance` 出站组**：支持 `round-robin`（默认）、`consistent-hashing` 与 `sticky-sessions` 策略。参见 [loadbalance 文档](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/loadbalance/)。
 - **`pass` 出站**：路由规则指向 `pass`（或当前选择为 `pass` 的 `selector`）时，跳过该规则并继续匹配后续规则。
 - **入站 TLS**：`server_names` 支持配置多个服务器名称；启用 `reject_unknown_sni` 后，SNI 既不匹配 `server_name` / `server_names`，也不在证书覆盖范围内的连接将被拒绝。
 - **TCP Keep-Alive**：入站与出站均可独立配置 `tcp_keep_alive`、`tcp_keep_alive_interval`、`tcp_keep_alive_count` 与 `disable_tcp_keep_alive`。
@@ -721,7 +683,7 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 ## 发布产物
 
-推送 `v*` 标签或手动触发 `xiaobaf14g-release.yml` 工作流后，将构建全部产物并发布至 [Releases](https://github.com/MiChongs/sing-box/releases)。版本号格式为 `<上游版本>-xiaobaf14g.<序号>`（例如 `1.15.0-alpha.16-xiaobaf14g.1`），包含 `-alpha`、`-beta` 或 `-rc` 的版本标记为预发布版本。
+推送 `v*` 标签或手动触发 `xiaobaf14g-release.yml` 工作流后，将构建全部产物并发布至 [Releases](https://github.com/MiChongs/sing-box/releases)。版本号格式为 `<上游版本>-xiaobaf14g.<序号>`（例如 `1.15.0-beta.2-xiaobaf14g.1`），包含 `-alpha`、`-beta` 或 `-rc` 的版本标记为预发布版本。
 
 命令行程序的文件名格式为 `sing-box-<版本>-<系统>-<架构>[<后缀>].tar.gz`。
 
@@ -762,7 +724,7 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 ## 从源码构建
 
-发布构建当前使用 Go 1.27.1，构建标记与链接器参数分别维护在 `release/DEFAULT_BUILD_TAGS_*` 与 `release/LDFLAGS` 中。以 Linux、macOS 或 FreeBSD 为目标时，可使用以下命令构建：
+发布构建当前使用 Go 1.27.5，构建标记与链接器参数分别维护在 `release/DEFAULT_BUILD_TAGS_*` 与 `release/LDFLAGS` 中。以 Linux、macOS 或 FreeBSD 为目标时，可使用以下命令构建：
 
 ```bash
 go build -trimpath \
@@ -780,21 +742,14 @@ go build -trimpath \
 
 ## 文档
 
+文档站 <https://michongs.github.io/sing-box/> 基于上游 [SagerNet/sing-box.sagernet.org](https://github.com/SagerNet/sing-box.sagernet.org) 构建，提供简体中文与英文，内容同步上游最新文档并包含本分支的全部扩展功能。源码位于 [`docs-site/`](./docs-site)。
+
+- 入门：[安装](https://michongs.github.io/sing-box/zh-Hans/docs/installation/package-manager/) · [从源码构建](https://michongs.github.io/sing-box/zh-Hans/docs/installation/build-from-source/) · [配置总览](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/)
+- [Smart 出站组](https://michongs.github.io/sing-box/zh-Hans/docs/smart/) · [订阅 Provider](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/provider/) · [Clash API](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/experimental/clash-api/)
+- 协议：[AnyX](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/anyx/) · [QUICX](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/quicx/) · [Nowhere](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/nowhere/) · [mieru](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/mieru/) · [XHTTP](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/shared/v2ray-transport/#xhttp) · [TLS（含幻影 TLS）](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/shared/tls/)
+- 代理组：[nested](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/nested/) · [loadbalance](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/loadbalance/) · [URLTest](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/urltest/) · [pass](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/pass/)
+- 网络：[EasyTier 端点](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/endpoint/easytier/) · [eBPF 入站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/inbound/ebpf/) · [预匹配](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/shared/pre-match/)
 - 上游文档：<https://sing-box.sagernet.org>
-- Smart 出站组文档站：<https://michongs.github.io/sing-box/>
-- 本分支完整文档站（含全部扩展功能）：<https://michongs.github.io/sing-box/docs/zh/>（[English](https://michongs.github.io/sing-box/docs/)）
-- 本仓库扩展功能文档：
-  - [订阅 Provider](./docs/configuration/provider/index.zh.md)（[English](./docs/configuration/provider/index.md)）：[override_dialer](./docs/configuration/provider/override_dialer.zh.md)、[override_anytls](./docs/configuration/provider/override_anytls.zh.md)
-  - [QUICX 入站](./docs/configuration/inbound/quicx.zh.md)（[English](./docs/configuration/inbound/quicx.md)）与[出站](./docs/configuration/outbound/quicx.zh.md)（[English](./docs/configuration/outbound/quicx.md)）
-  - [Nowhere 入站](./docs/configuration/inbound/nowhere.zh.md)（[English](./docs/configuration/inbound/nowhere.md)）与[出站](./docs/configuration/outbound/nowhere.zh.md)（[English](./docs/configuration/outbound/nowhere.md)）
-  - [AnyX 入站](./docs/configuration/inbound/anyx.zh.md)（[English](./docs/configuration/inbound/anyx.md)）与[出站](./docs/configuration/outbound/anyx.zh.md)（[English](./docs/configuration/outbound/anyx.md)）
-  - [预匹配](./docs/configuration/shared/pre-match.zh.md)（[English](./docs/configuration/shared/pre-match.md)）
-  - [EasyTier 端点](./docs/configuration/endpoint/easytier.zh.md)（[English](./docs/configuration/endpoint/easytier.md)）
-  - [EasyTier DNS 服务器](./docs/configuration/dns/server/easytier.zh.md)（[English](./docs/configuration/dns/server/easytier.md)）
-  - [eBPF 入站](./docs/configuration/inbound/ebpf.zh.md)（[English](./docs/configuration/inbound/ebpf.md)）
-  - [URLTest](./docs/configuration/outbound/urltest.zh.md)（[English](./docs/configuration/outbound/urltest.md)）
-  - [Clash API](./docs/configuration/experimental/clash-api.zh.md)（[English](./docs/configuration/experimental/clash-api.md)）
-  - [从源码构建](./docs/installation/build-from-source.zh.md)（[English](./docs/installation/build-from-source.md)）
 
 ## 许可证
 

@@ -1,0 +1,337 @@
+{
+  "": {
+    "pages": [
+      "index",
+      "changelog",
+      "migration",
+      "deprecated",
+      "support",
+      "sponsors",
+      "installation",
+      "clients",
+      "manual",
+      "configuration",
+      "smart"
+    ]
+  },
+  "installation": {
+    "root": true,
+    "title": "Installation",
+    "pages": [
+      "package-manager",
+      "docker",
+      "build-from-source"
+    ]
+  },
+  "clients": {
+    "root": true,
+    "title": "Graphical Clients",
+    "pages": [
+      "index",
+      "android",
+      "apple",
+      "desktop",
+      "general",
+      "privacy"
+    ]
+  },
+  "clients/android": {
+    "title": "Android",
+    "pages": [
+      "features"
+    ]
+  },
+  "clients/apple": {
+    "title": "Apple platforms",
+    "pages": [
+      "features"
+    ]
+  },
+  "clients/desktop": {
+    "title": "Desktop",
+    "pages": [
+      "features"
+    ]
+  },
+  "manual": {
+    "root": true,
+    "title": "Manual",
+    "pages": [
+      "proxy",
+      "proxy-protocol",
+      "misc"
+    ]
+  },
+  "manual/proxy": {
+    "title": "Proxy",
+    "pages": [
+      "server",
+      "client"
+    ]
+  },
+  "manual/proxy-protocol": {
+    "title": "Proxy Protocol",
+    "pages": [
+      "shadowsocks",
+      "trojan",
+      "hysteria2"
+    ]
+  },
+  "manual/misc": {
+    "title": "Misc",
+    "pages": [
+      "tunnelvision",
+      "anytls-client-metadata",
+      "ebpf-kernel-requirements",
+      "ebpf-troubleshooting",
+      "ebpf-checksum-offload-verification"
+    ]
+  },
+  "configuration": {
+    "root": true,
+    "title": "Configuration",
+    "pages": [
+      "index",
+      "schema",
+      "...log",
+      "dns",
+      "...ntp",
+      "...certificate",
+      "route",
+      "rule-set",
+      "experimental",
+      "shared",
+      "network-namespace",
+      "endpoint",
+      "inbound",
+      "outbound",
+      "provider",
+      "service"
+    ]
+  },
+  "smart": {
+    "root": true,
+    "title": "Smart",
+    "pages": [
+      "index",
+      "quick-start",
+      "how-it-works",
+      "scoring",
+      "service-keys",
+      "blocks-and-probes",
+      "health",
+      "lightgbm",
+      "smart-loadbalance",
+      "storage-performance",
+      "examples",
+      "config",
+      "clash-api",
+      "glossary",
+      "troubleshooting",
+      "changelog"
+    ]
+  },
+  "configuration/dns": {
+    "title": "DNS",
+    "pages": [
+      "server",
+      "rule",
+      "rule_action",
+      "fakeip"
+    ]
+  },
+  "configuration/dns/server": {
+    "title": "DNS Server",
+    "pages": [
+      "legacy",
+      "local",
+      "hosts",
+      "tcp",
+      "udp",
+      "tls",
+      "quic",
+      "https",
+      "http3",
+      "dhcp",
+      "mdns",
+      "fakeip",
+      "tailscale",
+      "openconnect",
+      "openvpn",
+      "ikev2",
+      "sstp",
+      "resolved",
+      "easytier",
+      "group"
+    ]
+  },
+  "configuration/route": {
+    "title": "Route",
+    "pages": [
+      "geoip",
+      "geosite",
+      "rule",
+      "rule_action",
+      "sniff"
+    ]
+  },
+  "configuration/rule-set": {
+    "title": "Rule Set",
+    "pages": [
+      "source-format",
+      "headless-rule",
+      "adguard"
+    ]
+  },
+  "configuration/experimental": {
+    "title": "Experimental",
+    "pages": [
+      "cache-file",
+      "clash-api",
+      "v2ray-api",
+      "observability"
+    ]
+  },
+  "configuration/shared": {
+    "title": "Shared",
+    "pages": [
+      "listen",
+      "dial",
+      "tls",
+      "http-client",
+      "http2",
+      "quic",
+      "certificate-provider",
+      "dns01_challenge",
+      "pre-match",
+      "multiplex",
+      "v2ray-transport",
+      "udp-over-tcp",
+      "udp-nat",
+      "tcp-brutal",
+      "wifi-state",
+      "neighbor"
+    ]
+  },
+  "configuration/shared/certificate-provider": {
+    "title": "Certificate Provider",
+    "pages": [
+      "acme",
+      "tailscale",
+      "cloudflare-origin-ca"
+    ]
+  },
+  "configuration/network-namespace": {
+    "title": "Network Namespace",
+    "pages": [
+      "default",
+      "unshare"
+    ]
+  },
+  "configuration/endpoint": {
+    "title": "Endpoint",
+    "pages": [
+      "wireguard",
+      "tailscale",
+      "easytier",
+      "openconnect",
+      "openvpn-client",
+      "openvpn-server",
+      "ikev2-client",
+      "ikev2-server",
+      "sstp-client",
+      "sstp-server",
+      "masque-client",
+      "masque-server"
+    ]
+  },
+  "configuration/inbound": {
+    "title": "Inbound",
+    "pages": [
+      "direct",
+      "mixed",
+      "socks",
+      "http",
+      "shadowsocks",
+      "vmess",
+      "trojan",
+      "naive",
+      "hysteria",
+      "shadowtls",
+      "vless",
+      "tuic",
+      "hysteria2",
+      "anytls",
+      "anyx",
+      "mieru",
+      "quicx",
+      "nowhere",
+      "nowhere-egress",
+      "snell",
+      "tun",
+      "ebpf",
+      "redirect",
+      "tproxy",
+      "cloudflared",
+      "tailcat"
+    ]
+  },
+  "configuration/outbound": {
+    "title": "Outbound",
+    "pages": [
+      "direct",
+      "bridge",
+      "block",
+      "pass",
+      "socks",
+      "http",
+      "shadowsocks",
+      "vmess",
+      "trojan",
+      "naive",
+      "wireguard",
+      "hysteria",
+      "shadowtls",
+      "vless",
+      "tuic",
+      "hysteria2",
+      "anytls",
+      "anyx",
+      "mieru",
+      "quicx",
+      "nowhere",
+      "snell",
+      "tailcat",
+      "tor",
+      "ssh",
+      "dns",
+      "selector",
+      "urltest",
+      "loadbalance",
+      "nested"
+    ]
+  },
+  "configuration/service": {
+    "title": "Service",
+    "pages": [
+      "api",
+      "derp",
+      "resolved",
+      "ssm-api",
+      "ccm",
+      "ocm",
+      "hysteria-realm",
+      "usbip-server",
+      "usbip-client"
+    ]
+  },
+  "configuration/provider": {
+    "title": "Provider",
+    "pages": [
+      "override_dialer",
+      "override_tls",
+      "override_anytls",
+      "override_transport"
+    ]
+  }
+}

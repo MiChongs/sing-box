@@ -1,0 +1,239 @@
+.changelog {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  --divider: 1px solid var(--color-fd-border);
+}
+
+.changelog :is(h2, h3, header[id], p[id], .release-range data) {
+  scroll-margin-top: calc(var(--fd-docs-row-3, 0px) + 1rem);
+}
+
+.changelog :is(h2, h3) {
+  direction: ltr;
+  width: max-content;
+  margin: 0;
+  line-height: 1.625rem;
+  font-weight: 600;
+}
+
+.changelog h2 {
+  font-size: 1.1875rem;
+}
+
+.changelog h3 {
+  font-size: 0.9375rem;
+}
+
+.changelog summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.changelog summary::-webkit-details-marker {
+  display: none;
+}
+
+.changelog summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  rotate: -45deg;
+}
+
+.changelog summary:dir(rtl)::before {
+  rotate: 135deg;
+}
+
+.changelog details[open] > summary::before {
+  rotate: 45deg;
+  translate: 0 -2px;
+}
+
+.changelog summary:hover,
+.changelog summary:hover :is(h2, bdi),
+.changelog :is(h2, h3):target,
+.release-range:has(:target) {
+  color: var(--color-fd-primary);
+}
+
+.release-series {
+  border: var(--divider);
+  border-radius: 10px;
+  margin-bottom: 0.75rem;
+}
+
+.release-series > summary {
+  padding: 0.875rem 1.25rem;
+  gap: 13px;
+  border-radius: inherit;
+}
+
+.release-series[open] > summary {
+  background: var(--color-fd-card);
+  border-radius: 10px 10px 0 0;
+  border-bottom: var(--divider);
+}
+
+.release-series > summary span {
+  border-radius: 6px;
+  padding: 1px 7px;
+  line-height: 1.25rem;
+  font-size: 0.78125rem;
+  font-weight: 550;
+  color: var(--color-fd-primary);
+  background: var(--color-fd-accent);
+}
+
+.release-series > summary .preview {
+  color: #5447a1;
+  background: #ebe8fa;
+}
+
+.dark .release-series > summary .preview {
+  color: #c0b4ff;
+  background: #292440;
+}
+
+.release-series > summary bdi,
+.release-history > summary span {
+  margin-inline-start: auto;
+  font-weight: 400;
+  font-size: 0.8125rem;
+}
+
+.release-series[open] > summary bdi {
+  display: none;
+}
+
+.release-series > div {
+  padding-inline: 1.25rem;
+}
+
+.release-series > div > * + *,
+.release + .release {
+  border-top: var(--divider);
+}
+
+.changelog .release {
+  display: grid;
+  grid-template-columns: 10.5rem minmax(0, 1fr);
+  gap: 0 12px;
+  align-items: start;
+  padding-block: 0.9375rem;
+  font-size: 0.9375rem;
+  line-height: 1.625rem;
+}
+
+.changelog .release > div {
+  min-width: 0;
+}
+
+.release > header > :is(time, span) {
+  display: block;
+  width: fit-content;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.78125rem;
+  line-height: 1.25rem;
+}
+
+.changelog .release > div > :first-child {
+  margin-top: 0;
+}
+
+.changelog .release > div > p:first-child {
+  margin-bottom: 0.625rem;
+  font-weight: 600;
+}
+
+.changelog .release > div > ul {
+  margin-block: 0;
+}
+
+.changelog .release > div > ul > li {
+  margin-block: 0;
+}
+
+.changelog sup a {
+  margin-inline-start: 3px;
+  font-weight: 600;
+  color: var(--color-fd-primary);
+  text-decoration: none;
+}
+
+.release-range {
+  position: relative;
+  display: block;
+  width: fit-content;
+  font-weight: 600;
+  color: var(--color-fd-foreground);
+}
+
+.release-range data {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.release-history > summary {
+  padding-block: 0.75rem;
+}
+
+.release-notes {
+  margin-block: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.release-notes > p {
+  margin-block: 0.625rem;
+}
+
+.release-notes > p > sup:first-child {
+  font-weight: 600;
+  color: var(--color-fd-primary);
+}
+
+.release-notes p:target {
+  background: var(--color-fd-accent);
+}
+
+.release > div > .release-notes:last-child,
+.release-notes > :last-child {
+  margin-bottom: 0;
+}
+
+@container (max-width: 36rem) {
+  .release-series > summary {
+    gap: 9px;
+    padding: 0.6875rem 0.875rem;
+  }
+
+  .release-series > div {
+    padding-inline: 0.875rem;
+  }
+
+  .changelog .release {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px 8px;
+    padding-block: 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .release > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 8px;
+  }
+}
