@@ -150,6 +150,15 @@ LRU 回退。
 其他以独占方式持有 hook 的程序都会被保留，启动将失败，并在错误中指明该程序。这种
 情况下应使用 local `socket_assign`。
 
+### local.netns_filter
+
+将本机接管限制在与入站常规监听器处于相同网络命名空间的 socket。默认关闭，
+`cgroup` 和 `socket_assign` 均支持；比较时不会使用私有 TC delivery 命名空间。
+
+启用后需要所选 hook 支持 `bpf_get_netns_cookie`（cgroup socket-address 或 TC classifier），
+并支持 `SO_NETNS_COOKIE`（Linux 5.7 或包含相应回移的内核）。若能力不可用，启动会失败，
+不会在过滤未生效的情况下继续接管。
+
 ### local.dns_mode
 
 | 值 | 对目标端口 53 的行为 |
@@ -195,6 +204,15 @@ local 和 shared 的集合完全独立，本机强制接管前缀不会传播到
 典型用途：让 VPN/CGNAT 网段（如 Tailscale 的 `100.64.0.0/10` 及 IPv6
 `fd7a:115c:a1e0::/48`）保持被接管，使 tailnet 流量能够到达 `tailscale`
 出站节点，而不是被内核直连放行。
+
+### local.bypass_mark
+
+当报文标记匹配 `(mark & mask) == mark` 时绕过本机接管。配置为对象列表，
+每项包含 32 位 `mark` 和非零 `mask`，支持十六进制字符串。该策略优先于普通本机接管策略，
+同时适用于 `cgroup`（`SO_MARK`）和 `socket_assign`（TC skb mark），不作用于 shared/转发流量。
+建议使用掩码避免与其他路由或防火墙标记位冲突；标记值由操作者负责协调。
+cgroup 路径需要 socket-address 程序支持 `bpf_getsockopt`（Linux 5.8 或包含相应回移的内核）；
+仅在配置此选项且 helper 不可用时启动失败。TC 直接读取现有 skb mark，不增加 helper 要求。
 
 ### local.bypass_rule_set
 

@@ -53,7 +53,3 @@ func AppendEBPFSelfBypass(_ adapter.NetworkManager, controlFunc control.Func) co
 func appendEBPFOutboundPortReservation(_ adapter.NetworkManager, controlFunc control.Func, _ bool, _ bool) control.Func {
 	return controlFunc
 }
-
-func appendEBPFSelfBypass(_ adapter.NetworkManager, dialerControl, listenerControl control.Func) (control.Func, control.Func) {
-	return dialerControl, listenerControl
-}

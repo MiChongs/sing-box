@@ -394,7 +394,3 @@ func AppendEBPFSelfBypass(networkManager adapter.NetworkManager, controlFunc con
 	}
 	return control.Append(controlFunc, selfBypassFunc)
 }
-
-func appendEBPFSelfBypass(networkManager adapter.NetworkManager, dialerControl, listenerControl control.Func) (control.Func, control.Func) {
-	return AppendEBPFSelfBypass(networkManager, dialerControl), AppendEBPFSelfBypass(networkManager, listenerControl)
-}

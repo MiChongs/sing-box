@@ -167,6 +167,18 @@ cleanup uses the bounded LRU fallback on such devices.
 Any other program holding a hook exclusively is kept, and startup fails with an
 error naming it. Use local `socket_assign` in that case.
 
+### local.netns_filter
+
+Restrict local interception to sockets in the same network namespace as the
+inbound's regular listeners. Disabled by default. Supported with `cgroup` and
+`socket_assign`; the private TC delivery namespace is not used for comparison.
+
+Enabling this option requires `bpf_get_netns_cookie` for the selected hook
+(`cgroup` socket-address or TC classifier) and `SO_NETNS_COOKIE` support (Linux
+5.7 or a kernel with the corresponding backport). If either capability is
+unavailable, startup fails rather than applying interception without the
+namespace filter.
+
 ### local.dns_mode
 
 | Value | Behavior for destination port 53 |
@@ -215,6 +227,19 @@ normalized; a local force prefix never forces the shared path. `fakeip_icmp: rep
 Typical use: keep a VPN/CGNAT range such as Tailscale's `100.64.0.0/10` (and
 IPv6 `fd7a:115c:a1e0::/48`) intercepted so tailnet traffic can reach a
 `tailscale` outbound node instead of being passed straight to the kernel.
+
+### local.bypass_mark
+
+Bypass local flows whose packet mark matches `(mark & mask) == mark`. Specify a
+list of objects with 32-bit `mark` and non-zero `mask` values; hexadecimal
+strings are accepted. This policy runs before the regular local interception
+policy and applies to both `cgroup` (`SO_MARK`) and `socket_assign` (TC skb
+mark). It does not apply to shared/forwarded traffic. Use a mask to avoid
+colliding with unrelated routing or firewall mark bits; mark allocation remains
+the operator's responsibility. The cgroup path requires `bpf_getsockopt` for
+socket-address programs (Linux 5.8 or a kernel with the corresponding backport);
+if unavailable, startup fails only when this option is configured. TC reads the
+existing skb mark and adds no helper requirement.
 
 ### local.bypass_rule_set
 

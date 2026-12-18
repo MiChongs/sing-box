@@ -167,6 +167,8 @@ type Inbound struct {
 	localDNSMode              string
 	sharedDNSMode             string
 	localIPv6                 bool
+	filterNetns               bool
+	bypassMarks               []commonEBPF.MarkMatch
 	localPolicy               localUIDPolicy
 	compiledPolicy            commonEBPF.CompiledPolicy
 	androidUIDOptions         *androidUIDOptions
@@ -232,6 +234,11 @@ func NewInbound(ctx context.Context, router adapter.Router, logger log.ContextLo
 		return nil, err
 	}
 	localDataPlane, sharedDataPlane := selection.local.String(), selection.shared.String()
+	filterNetns := options.Local.NetnsFilter != nil && *options.Local.NetnsFilter
+	bypassMarks, err := normalizeBypassMarks(options.Local.BypassMark)
+	if err != nil {
+		return nil, err
+	}
 	fakeIPICMPReply, err := normalizeFakeIPICMP(options.FakeIPICMP)
 	if err != nil {
 		return nil, E.Cause(err, "parse fakeip_icmp")
@@ -334,6 +341,8 @@ func NewInbound(ctx context.Context, router adapter.Router, logger log.ContextLo
 		localDNSMode:        localDNSMode,
 		sharedDNSMode:       sharedDNSMode,
 		localIPv6:           localEnabled && enabledByDefault(options.Local.IPv6),
+		filterNetns:         filterNetns,
+		bypassMarks:         bypassMarks,
 		sharedOptions:       sharedOptions,
 		sharedIPv6:          sharedEnabled && enabledByDefault(options.Shared.IPv6),
 		sharedBypassPrivate: options.Shared.BypassPrivateAddress == nil || *options.Shared.BypassPrivateAddress,

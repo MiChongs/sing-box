@@ -309,6 +309,8 @@ func (i *Inbound) startTCDataPlane(
 		EnableTCP:         i.enableTCP,
 		EnableUDP:         i.enableUDP,
 		Policy:            i.compiledPolicy,
+		BypassMarks:       i.bypassMarks,
+		FilterNetns:       i.filterNetns,
 		SelfBypass:        i.selfBypass,
 		TrackProcess:      i.processTracker != nil,
 		ICMPEchoReply:     i.fakeIPICMPReply,
@@ -381,6 +383,7 @@ func (i *Inbound) logCgroupRuntime(network string, backend *commonEBPF.CgroupBac
 	fields := map[string]any{
 		"network":               network,
 		"ipv6":                  i.cgroupIPv6Enabled(),
+		"netns_filter":          backend.NetworkNamespaceCookie() != 0,
 		"udp_cleanup":           diagnostics.UDP.CleanupMode,
 		"udp_time":              diagnostics.UDPTime,
 		"udp_storage":           diagnostics.UDPStorage,

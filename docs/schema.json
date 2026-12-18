@@ -3877,6 +3877,22 @@
         "cgroup_path": {
           "type": "string"
         },
+        "netns_filter": {
+          "type": "boolean"
+        },
+        "bypass_mark": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EBPFMarkMatch"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EBPFMarkMatch"
+              }
+            }
+          ]
+        },
         "ipv6": {
           "type": "boolean"
         },
@@ -4037,6 +4053,36 @@
               "items": {
                 "type": "string"
               }
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "EBPFMarkMatch": {
+      "type": "object",
+      "properties": {
+        "mark": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "mask": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            {
+              "type": "string"
             }
           ]
         }
