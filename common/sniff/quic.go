@@ -315,9 +315,7 @@ func QUICClientHello(ctx context.Context, metadata *adapter.InboundContext, pack
 		metadata.SniffContext = fragments
 		return E.Cause1(ErrNeedMoreData, err)
 	}
-	metadata.SniffHasECHExtension = slices.Contains(fingerprint.Extensions, extensionEncryptedClientHello)
-	// With ECH, the outer SNI names the client-facing server, not the target.
-	if domain := M.ParseSocksaddrHostPort(fingerprint.ServerName, 0).Fqdn; domain != "" && (domain != metadata.ECHPublicName || !metadata.SniffHasECHExtension) {
+	if domain := M.ParseSocksaddrHostPort(fingerprint.ServerName, 0).Fqdn; domain != "" {
 		metadata.SniffHost = domain
 	}
 	for metadata.Client == "" {

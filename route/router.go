@@ -439,12 +439,9 @@ func (r *Router) processQUICSniff(ctx context.Context, metadata *adapter.Inbound
 	}
 	metadata.SniffDestination = metadata.Destination
 	if metadata.SniffHost != "" {
-		r.cacheQUICSniff(metadata.Source, metadata.SniffDestination, quicSniffResult{
-			host: metadata.SniffHost, hasECHExtension: metadata.SniffHasECHExtension,
-		})
+		r.cacheQUICSniff(metadata.Source, metadata.SniffDestination, quicSniffResult{host: metadata.SniffHost})
 	} else if result, loaded := r.lookupQUICSniff(metadata.Source, metadata.SniffDestination); loaded {
 		metadata.SniffHost = result.host
-		metadata.SniffHasECHExtension = result.hasECHExtension
 		r.logger.DebugContext(ctx, "restored QUIC SNI from cache: ", result.host)
 	}
 }
@@ -455,8 +452,7 @@ type quicSniffCacheKey struct {
 }
 
 type quicSniffResult struct {
-	host            string
-	hasECHExtension bool
+	host string
 }
 
 func (r *Router) cacheQUICSniff(source, destination M.Socksaddr, result quicSniffResult) {

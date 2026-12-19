@@ -2,6 +2,10 @@
 title: Change Log
 ---
 
+#### 1.15.0-beta.3
+
+* Fixes and improvements
+
 #### 1.15.0-beta.2
 
 * Introducing our new native Windows client **1**

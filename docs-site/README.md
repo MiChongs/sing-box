@@ -3,7 +3,7 @@
 Source of the documentation site at <https://michongs.github.io/sing-box/>.
 
 The site is [SagerNet/sing-box.sagernet.org](https://github.com/SagerNet/sing-box.sagernet.org)
-(revision `cc0569cf3cdb`) adapted for this fork:
+(revision `21a3f6e`) adapted for this fork:
 
 - served under the `/sing-box` base path (`lib/shared.ts`), with redirects
   from the previous MkDocs URLs (`/sing-box/docs/...`);

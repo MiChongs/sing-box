@@ -263,10 +263,6 @@ func (r *testL3DNSRouter) Lookup(_ context.Context, domain string, options adapt
 	return r.addresses, nil
 }
 
-func (r *testL3DNSRouter) LookupECHPublicName(string) string {
-	return ""
-}
-
 func (r *testL3DNSRouter) LookupReverseMapping(netip.Addr) (string, bool) {
 	return "", false
 }

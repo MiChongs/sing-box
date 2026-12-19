@@ -43,10 +43,8 @@ var (
 	errTLSInvalidClientHello = E.New("tls: invalid ClientHello")
 )
 
-const extensionEncryptedClientHello = 0xfe0d
-
 func TLSClientHello(ctx context.Context, metadata *adapter.InboundContext, reader io.Reader) error {
-	serverName, hasECHExtension, err := readTLSClientHelloServerName(reader)
+	serverName, err := readTLSClientHelloServerName(reader)
 	if err != nil {
 		if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
 			return E.Cause1(ErrNeedMoreData, io.ErrUnexpectedEOF)
@@ -54,9 +52,7 @@ func TLSClientHello(ctx context.Context, metadata *adapter.InboundContext, reade
 		return err
 	}
 	metadata.Protocol = C.ProtocolTLS
-	metadata.SniffHasECHExtension = hasECHExtension
-	// With ECH, the outer SNI names the client-facing server, not the target.
-	if domain := M.ParseSocksaddrHostPort(serverName, 0).Fqdn; domain != "" && (domain != metadata.ECHPublicName || !hasECHExtension) {
+	if domain := M.ParseSocksaddrHostPort(serverName, 0).Fqdn; domain != "" {
 		metadata.SniffHost = domain
 	}
 	return nil
@@ -112,26 +108,26 @@ func (r *tlsHandshakeReader) readFull(p []byte) error {
 	return nil
 }
 
-func readTLSClientHelloServerName(reader io.Reader) (string, bool, error) {
+func readTLSClientHelloServerName(reader io.Reader) (string, error) {
 	handshakeReader := tlsHandshakeReader{reader: reader}
 	var header [tlsHandshakeHeaderLength]byte
 	if err := handshakeReader.readFull(header[:]); err != nil {
-		return "", false, err
+		return "", err
 	}
 	if header[0] != tlsTypeClientHello {
-		return "", false, errTLSUnexpectedMessage
+		return "", errTLSUnexpectedMessage
 	}
 	length := int(header[1])<<16 | int(header[2])<<8 | int(header[3])
 	if length > tlsMaxHandshake {
-		return "", false, errTLSOversizedHandshake
+		return "", errTLSOversizedHandshake
 	}
 	if length == 0 {
-		return "", false, errTLSInvalidClientHello
+		return "", errTLSInvalidClientHello
 	}
 	body := buf.Get(length)
 	defer buf.Put(body)
 	if err := handshakeReader.readFull(body); err != nil {
-		return "", false, err
+		return "", err
 	}
 	return parseTLSClientHelloServerName(body)
 }
@@ -139,7 +135,7 @@ func readTLSClientHelloServerName(reader io.Reader) (string, bool, error) {
 // parseTLSClientHelloServerName validates the ClientHello layout and decodes
 // server_name with the rules of clientHelloMsg.unmarshal. The contents of
 // other extensions are not interpreted.
-func parseTLSClientHelloServerName(body []byte) (string, bool, error) {
+func parseTLSClientHelloServerName(body []byte) (string, error) {
 	s := cryptobyte.String(body)
 	var (
 		sessionID          cryptobyte.String
@@ -151,21 +147,20 @@ func parseTLSClientHelloServerName(body []byte) (string, bool, error) {
 		!s.ReadUint16LengthPrefixed(&cipherSuites) ||
 		len(cipherSuites)%2 != 0 ||
 		!s.ReadUint8LengthPrefixed(&compressionMethods) {
-		return "", false, errTLSInvalidClientHello
+		return "", errTLSInvalidClientHello
 	}
 	if s.Empty() {
 		// ClientHello is optionally followed by extension data.
-		return "", false, nil
+		return "", nil
 	}
 	var extensions cryptobyte.String
 	if !s.ReadUint16LengthPrefixed(&extensions) || !s.Empty() {
-		return "", false, errTLSInvalidClientHello
+		return "", errTLSInvalidClientHello
 	}
 	var (
 		seenStorage [32]uint16
 		seen        = seenStorage[:0]
 		serverName  []byte
-		hasECH      bool
 	)
 	for !extensions.Empty() {
 		var (
@@ -173,22 +168,19 @@ func parseTLSClientHelloServerName(body []byte) (string, bool, error) {
 			extensionData cryptobyte.String
 		)
 		if !extensions.ReadUint16(&extension) || !extensions.ReadUint16LengthPrefixed(&extensionData) {
-			return "", false, errTLSInvalidClientHello
+			return "", errTLSInvalidClientHello
 		}
 		if slices.Contains(seen, extension) {
-			return "", false, errTLSInvalidClientHello
+			return "", errTLSInvalidClientHello
 		}
 		seen = append(seen, extension)
-		if extension == extensionEncryptedClientHello {
-			hasECH = true
-		}
 		if extension != tlsExtensionServerName {
 			continue
 		}
 		// RFC 6066, Section 3
 		var nameList cryptobyte.String
 		if !extensionData.ReadUint16LengthPrefixed(&nameList) || nameList.Empty() || !extensionData.Empty() {
-			return "", false, errTLSInvalidClientHello
+			return "", errTLSInvalidClientHello
 		}
 		for !nameList.Empty() {
 			var (
@@ -196,7 +188,7 @@ func parseTLSClientHelloServerName(body []byte) (string, bool, error) {
 				name     cryptobyte.String
 			)
 			if !nameList.ReadUint8(&nameType) || !nameList.ReadUint16LengthPrefixed(&name) || name.Empty() {
-				return "", false, errTLSInvalidClientHello
+				return "", errTLSInvalidClientHello
 			}
 			if nameType != 0 {
 				continue
@@ -204,11 +196,11 @@ func parseTLSClientHelloServerName(body []byte) (string, bool, error) {
 			// Multiple names of the same name_type are prohibited, and an
 			// SNI value may not include a trailing dot.
 			if serverName != nil || name[len(name)-1] == '.' {
-				return "", false, errTLSInvalidClientHello
+				return "", errTLSInvalidClientHello
 			}
 			serverName = name
 		}
 	}
 	// The body is a pooled buffer; the conversion copies the name out of it.
-	return string(serverName), hasECH, nil
+	return string(serverName), nil
 }

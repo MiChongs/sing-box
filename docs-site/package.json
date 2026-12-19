@@ -5,7 +5,6 @@
   "scripts": {
     "build": "bun scripts/prepare.ts && bun scripts/build.ts",
     "dev": "bun scripts/dev.ts",
-    "update-release-times": "bun scripts/update-release-times.ts",
     "types:check": "bun scripts/prepare.ts && tsc --noEmit",
     "format": "prettier --write app components lib scripts"
   },

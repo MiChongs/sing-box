@@ -1,7 +1,9 @@
 import times from "./release-times.json";
 
 export function releaseTime(version: string) {
-  const iso = times[version as keyof typeof times];
-  if (!iso) return;
-  return { iso, date: iso.slice(0, 10), utc: iso.slice(11, 19) + " UTC" };
+  const time = times[version as keyof typeof times];
+  if (!time) return;
+  const date = time.slice(0, 10);
+  const hour = time.slice(11, 13);
+  return { iso: `${date}T${hour}:00Z`, date, utc: `${hour}:00 UTC` };
 }
