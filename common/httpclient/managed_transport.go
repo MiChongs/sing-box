@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/interrupt"
@@ -23,10 +24,12 @@ var _ adapter.HTTPTransport = (*ManagedTransport)(nil)
 type ManagedTransport struct {
 	epoch atomic.Pointer[transportEpoch]
 	// Keep resource downloads out of ordinary request connection pools.
-	downloadEpoch atomic.Pointer[transportEpoch]
-	rebuildAccess sync.Mutex
-	factory       func(resourceDownload bool) (innerTransport, error)
-	cheapRebuild  bool
+	downloadEpoch    atomic.Pointer[transportEpoch]
+	rebuildAccess    sync.Mutex
+	factory          func(fallback *versionFallback, resourceDownload bool) (innerTransport, error)
+	allowFallback    bool
+	rotationInterval time.Duration
+	cheapRebuild     bool
 
 	dialer          N.Dialer
 	headers         http.Header
@@ -39,6 +42,9 @@ type ManagedTransport struct {
 
 type transportEpoch struct {
 	transport innerTransport
+	fallback  *versionFallback
+	start     sync.Once
+	deadline  time.Time
 	active    atomic.Int64
 	marked    atomic.Bool
 	closeOnce sync.Once
@@ -66,35 +72,60 @@ func (b *managedResponseBody) Close() error {
 	return err
 }
 
-func (t *ManagedTransport) getEpoch(slot *atomic.Pointer[transportEpoch], resourceDownload bool) (*transportEpoch, error) {
-	epoch := slot.Load()
-	if epoch != nil {
-		return epoch, nil
-	}
-	t.rebuildAccess.Lock()
-	defer t.rebuildAccess.Unlock()
-	epoch = slot.Load()
-	if epoch != nil {
-		return epoch, nil
-	}
-	inner, err := t.factory(resourceDownload)
-	if err != nil {
-		return nil, err
-	}
-	epoch = &transportEpoch{transport: inner}
-	slot.Store(epoch)
-	return epoch, nil
+func (e *transportEpoch) expired(interval time.Duration) bool {
+	now := time.Now()
+	e.start.Do(func() {
+		e.deadline = now.Add(interval)
+	})
+	return !now.Before(e.deadline)
 }
 
-func (t *ManagedTransport) acquireEpoch(resourceDownload bool) (*transportEpoch, error) {
-	slot := &t.epoch
+func (t *ManagedTransport) epochSlot(resourceDownload bool) *atomic.Pointer[transportEpoch] {
 	if resourceDownload {
-		slot = &t.downloadEpoch
+		return &t.downloadEpoch
 	}
+	return &t.epoch
+}
+
+func (t *ManagedTransport) rebuild(slot *atomic.Pointer[transportEpoch], resourceDownload bool, previous *transportEpoch) error {
+	t.rebuildAccess.Lock()
+	defer t.rebuildAccess.Unlock()
+	if slot.Load() != previous {
+		return nil
+	}
+	next := &transportEpoch{}
+	if previous != nil {
+		next.fallback = previous.fallback
+	} else if t.allowFallback {
+		next.fallback = &versionFallback{}
+	}
+	var err error
+	next.transport, err = t.factory(next.fallback, resourceDownload)
+	if err != nil {
+		return err
+	}
+	if !slot.CompareAndSwap(previous, next) {
+		return next.transport.Close()
+	}
+	if previous != nil {
+		previous.transport.CloseIdleConnections()
+		t.retireEpoch(previous)
+	}
+	return nil
+}
+
+func (t *ManagedTransport) acquireEpoch(request *http.Request) (*transportEpoch, error) {
+	resourceDownload := interrupt.IsResourceDownloadFromContext(request.Context())
+	slot := t.epochSlot(resourceDownload)
+	rotate := t.rotationInterval > 0 && request.URL.Scheme == "https" && !requestRequiresHTTP1(request)
 	for {
-		epoch, err := t.getEpoch(slot, resourceDownload)
-		if err != nil {
-			return nil, err
+		epoch := slot.Load()
+		if epoch == nil || rotate && epoch.expired(t.rotationInterval) {
+			err := t.rebuild(slot, resourceDownload, epoch)
+			if err != nil {
+				return nil, err
+			}
+			continue
 		}
 		epoch.active.Add(1)
 		if epoch == slot.Load() {
@@ -121,7 +152,7 @@ func (t *ManagedTransport) retireEpoch(epoch *transportEpoch) {
 }
 
 func (t *ManagedTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-	epoch, err := t.acquireEpoch(interrupt.IsResourceDownloadFromContext(request.Context()))
+	epoch, err := t.acquireEpoch(request)
 	if err != nil {
 		return nil, E.Cause(err, "rebuild http transport")
 	}
@@ -165,14 +196,7 @@ func (t *ManagedTransport) Reset() {
 func (t *ManagedTransport) resetEpoch(slot *atomic.Pointer[transportEpoch], resourceDownload bool) {
 	oldEpoch := slot.Swap(nil)
 	if t.cheapRebuild && (!resourceDownload || oldEpoch != nil) {
-		t.rebuildAccess.Lock()
-		if slot.Load() == nil {
-			inner, err := t.factory(resourceDownload)
-			if err == nil {
-				slot.Store(&transportEpoch{transport: inner})
-			}
-		}
-		t.rebuildAccess.Unlock()
+		_ = t.rebuild(slot, resourceDownload, nil)
 	}
 	t.retireEpoch(oldEpoch)
 }
