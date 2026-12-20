@@ -249,3 +249,45 @@ func TestBypassRuleSetSharedAddressIsWithdrawn(t *testing.T) {
 		t.Fatal("an address first seen for another domain must not be learned")
 	}
 }
+
+// A full table frees a share of itself at once, so that the inserts after an
+// eviction do not each scan the whole table again; it never empties itself.
+func TestBypassLearnedTableEvictsInBatches(t *testing.T) {
+	t.Parallel()
+	const capacity = 1024
+	table := newBypassLearnedTable(capacity)
+	base := time.Now()
+	table.now = func() time.Time { return base }
+	address := netip.MustParseAddr("10.0.0.0")
+	for index := range capacity {
+		address = address.Next()
+		table.learn(address, "a", time.Hour+time.Duration(index)*time.Second)
+	}
+	if table.len() != capacity {
+		t.Fatalf("table holds %d entries, want %d", table.len(), capacity)
+	}
+	address = address.Next()
+	table.learn(address, "b", 2*time.Hour)
+	freed := capacity + 1 - table.len()
+	if freed < capacity/bypassEvictionShare/2 || freed > capacity/bypassEvictionShare+1 {
+		t.Fatalf("one eviction freed %d entries, want about %d", freed, capacity/bypassEvictionShare)
+	}
+	if _, loaded := table.lookup(netip.MustParseAddr("10.0.0.1")); loaded {
+		t.Fatal("the entry closest to expiry must be evicted")
+	}
+	if _, loaded := table.lookup(address); !loaded {
+		t.Fatal("the new entry must be kept")
+	}
+
+	// Entries that all expire together must not be wiped out together.
+	same := newBypassLearnedTable(capacity)
+	same.now = table.now
+	address = netip.MustParseAddr("10.1.0.0")
+	for range capacity + 1 {
+		address = address.Next()
+		same.learn(address, "a", time.Hour)
+	}
+	if same.len() < capacity-capacity/bypassEvictionShare {
+		t.Fatalf("eviction emptied a table of equal lifetimes down to %d", same.len())
+	}
+}

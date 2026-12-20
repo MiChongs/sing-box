@@ -80,8 +80,10 @@ jobs:
 
       # sing-ebpf owns verifier, program-run, attachment and packet-path tests.
       # This repository owns the sing-box integration around that library.
-      # Run this package as root so its namespace and route-conflict tests do
-      # not silently take their unprivileged skip paths.
+      # Run these packages as root so their namespace, route-conflict and
+      # crashed-owner reclaim tests do not silently take their unprivileged
+      # skip paths: ebpfguard's reclaim of a killed owner's routes only runs
+      # as root.
       - name: Run privileged sing-box integration tests
         shell: bash
         run: |
@@ -90,7 +92,7 @@ jobs:
             "PATH=$PATH" \
             go test -v -count=1 -race \
               -tags with_ebpf \
-              ./protocol/ebpf 2>&1 | tee verifier.log
+              ./internal/ebpfguard ./protocol/ebpf 2>&1 | tee verifier.log
 
       - name: Upload verifier log
         if: always()

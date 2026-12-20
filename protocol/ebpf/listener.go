@@ -148,6 +148,9 @@ func (s *internalListenerSet) start(
 		}
 		if len(register) > 0 && register[0] != nil {
 			if err := register[0](current); err != nil {
+				// Never registered and closed here: leave nothing for the
+				// set's close to unregister or close a second time.
+				*spec.target = nil
 				return E.Errors(err, common.Close(current))
 			}
 		}

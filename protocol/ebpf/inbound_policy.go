@@ -126,6 +126,12 @@ func (i *Inbound) startBypassRuleSetWorkerLocked() {
 	if i.policyCancel != nil || i.policyWake == nil {
 		return
 	}
+	// Only rule-sets and the addresses learned from them wake the worker or
+	// give its sweep something to do. Without any, it would only wake the
+	// device every sweep interval for nothing.
+	if len(i.localBypassRules.ruleSets) == 0 && len(i.sharedBypassRules.ruleSets) == 0 {
+		return
+	}
 	ctx, cancel := context.WithCancel(i.ctx)
 	i.policyCancel = cancel
 	i.policyDone = make(chan struct{})
@@ -211,8 +217,7 @@ func (i *Inbound) stopBypassRuleSetsLocked() {
 	}
 }
 
-func (i *Inbound) updateBypassRuleSet(adapter.RuleSet)       { i.updateRuleSet(false) }
-func (i *Inbound) updateSharedBypassRuleSet(adapter.RuleSet) { i.updateRuleSet(true) }
+func (i *Inbound) updateBypassRuleSet(adapter.RuleSet) { i.updateRuleSet(false) }
 func (i *Inbound) updateRuleSet(shared bool) {
 	i.bypassRuleSetAccess.Lock()
 	state, _, _ := i.ruleSetScope(shared)
@@ -233,9 +238,6 @@ func (i *Inbound) retryBypassRuleSetIfNeededLocked() tcSharedRewriteOutcome {
 	i.bypassRuleSetAccess.Lock()
 	defer i.bypassRuleSetAccess.Unlock()
 	return max(i.retryRuleSetLocked(false), i.retryRuleSetLocked(true))
-}
-func (i *Inbound) retryLocalBypassRuleSetIfNeededLocked() tcSharedRewriteOutcome {
-	return i.retryRuleSetLocked(false)
 }
 func (i *Inbound) retryRuleSetLocked(shared bool) tcSharedRewriteOutcome {
 	state, name, _ := i.ruleSetScope(shared)
@@ -272,9 +274,6 @@ func (i *Inbound) retryRuleSetLocked(shared bool) tcSharedRewriteOutcome {
 
 func (i *Inbound) refreshBypassRuleSetsLocked(startup bool) error {
 	return i.refreshRuleSetsLocked(false, startup)
-}
-func (i *Inbound) refreshSharedBypassRuleSetsLocked(startup bool) error {
-	return i.refreshRuleSetsLocked(true, startup)
 }
 func (i *Inbound) refreshRuleSetsLocked(shared, startup bool) error {
 	state, name, initial := i.ruleSetScope(shared)
@@ -356,12 +355,24 @@ func revertBypassCIDRBackends(applied []bypassCIDRAppliedBackend, warn func(stri
 func (i *Inbound) applyBypassCIDRPolicyLocked(policy []commonEBPF.CIDRDecision) error {
 	return i.applyRuleSetPolicyLocked(false, policy)
 }
-func (i *Inbound) applySharedBypassCIDRPolicyLocked(policy []commonEBPF.CIDRDecision) error {
-	return i.applyRuleSetPolicyLocked(true, policy)
-}
 func (i *Inbound) applyRuleSetPolicyLocked(shared bool, policy []commonEBPF.CIDRDecision) error {
 	state, name, _ := i.ruleSetScope(shared)
+	if shared {
+		// Publish before looking the backends up: a backend that is being
+		// prepared right now either reads this policy or is installed before
+		// the lookup below returns it, so it never starts with an older one.
+		i.sharedDestinationPolicy.Store(&policy)
+	}
 	return i.applyRuleSetPolicyToBackends(state, name, policy, i.policyBackends(shared))
+}
+
+// sharedStartingPolicy is the destination policy a newly prepared shared
+// backend starts with. It takes no lock: see sharedDestinationPolicy.
+func (i *Inbound) sharedStartingPolicy() ([]commonEBPF.CIDRDecision, error) {
+	if policy := i.sharedDestinationPolicy.Load(); policy != nil {
+		return *policy, nil
+	}
+	return i.combineDestinationDecisions(i.sharedInitialDestinations, nil)
 }
 
 func (i *Inbound) applyRuleSetPolicyToBackends(state *bypassRuleSetState, name string, policy []commonEBPF.CIDRDecision, targets []bypassPolicyBackend) error {

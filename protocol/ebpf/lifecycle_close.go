@@ -20,7 +20,12 @@ func (i *Inbound) Close() error {
 	return err
 }
 
+// cleanupStartFailure runs after startInbound has released lifecycleAccess.
+// Diagnostics and the interface monitor read the resources it releases under
+// that lock, so it takes the lock just as Close does.
 func (i *Inbound) cleanupStartFailure() error {
+	i.lifecycleAccess.Lock()
+	defer i.lifecycleAccess.Unlock()
 	return i.closeResources()
 }
 
@@ -67,7 +72,10 @@ func (i *Inbound) closeResources() error {
 	}
 	processTrackerErr := error(nil)
 	if i.processTracker != nil {
-		i.processTracker, processTrackerErr = closeProcessTrackerOwner(i.processTracker)
+		i.setProcessTracker(nil)
+		var tracker processTrackerOwner
+		tracker, processTrackerErr = closeProcessTrackerOwner(i.processTracker)
+		i.setProcessTracker(tracker)
 	}
 	processTrackerRollbackErr := error(nil)
 	if i.processTrackerRollback != nil {
@@ -124,6 +132,17 @@ func (i *Inbound) closeUDPResources() (listenerErr, udpNATErr, udpReplySocketErr
 	i.udpReplySockets.stopSweeper()
 	udpReplySocketErr = i.udpReplySockets.close()
 	return
+}
+
+// setProcessTracker replaces the lifecycle's tracker and the copy connection
+// handlers read. Owners stop being looked up before the tracker is closed.
+func (i *Inbound) setProcessTracker(tracker processTrackerOwner) {
+	i.processTracker = tracker
+	if tracker == nil {
+		i.processOwners.Store(nil)
+		return
+	}
+	i.processOwners.Store(&tracker)
 }
 
 func closeProcessTrackerOwner(tracker processTrackerOwner) (processTrackerOwner, error) {
