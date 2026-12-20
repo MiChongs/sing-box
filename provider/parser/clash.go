@@ -334,8 +334,10 @@ func (t *TuicOption) Build() any {
 		OutboundTLSOptionsContainer: clashTLSOptions(t.Server, &t.TLSOptions),
 		QUICOptions: option.QUICOptions{
 			HTTP2Options: option.HTTP2Options{
-				StreamReceiveWindow:     clashMemoryBytes(t.ReceiveWindow),
-				ConnectionReceiveWindow: clashMemoryBytes(t.ReceiveWindowConn),
+				ReceiveWindowOptions: option.ReceiveWindowOptions{
+					StreamReceiveWindow:     clashMemoryBytes(t.ReceiveWindow),
+					ConnectionReceiveWindow: clashMemoryBytes(t.ReceiveWindowConn),
+				},
 			},
 			DisablePathMTUDiscovery: t.DisableMTUDiscovery,
 		},
@@ -647,8 +649,10 @@ func (h *HysteriaOption) Build() any {
 		AuthString:    h.AuthString,
 		QUICOptions: option.QUICOptions{
 			HTTP2Options: option.HTTP2Options{
-				ConnectionReceiveWindow: clashMemoryBytes(h.ReceiveWindowConn),
-				StreamReceiveWindow:     clashMemoryBytes(h.ReceiveWindow),
+				ReceiveWindowOptions: option.ReceiveWindowOptions{
+					ConnectionReceiveWindow: clashMemoryBytes(h.ReceiveWindowConn),
+					StreamReceiveWindow:     clashMemoryBytes(h.ReceiveWindow),
+				},
 			},
 			DisablePathMTUDiscovery: h.DisableMTUDiscovery,
 		},
@@ -773,8 +777,10 @@ func (h *Hysteria2Option) Build() any {
 		OutboundTLSOptionsContainer: clashTLSOptions(h.Server, &h.TLSOptions),
 		QUICOptions: option.QUICOptions{
 			HTTP2Options: option.HTTP2Options{
-				StreamReceiveWindow:     clashReceiveWindow(h.InitialStreamReceiveWindow, h.MaxStreamReceiveWindow),
-				ConnectionReceiveWindow: clashReceiveWindow(h.InitialConnectionReceiveWindow, h.MaxConnectionReceiveWindow),
+				ReceiveWindowOptions: option.ReceiveWindowOptions{
+					StreamReceiveWindow:     clashReceiveWindow(h.InitialStreamReceiveWindow, h.MaxStreamReceiveWindow),
+					ConnectionReceiveWindow: clashReceiveWindow(h.InitialConnectionReceiveWindow, h.MaxConnectionReceiveWindow),
+				},
 			},
 		},
 		BBRProfile: h.BBRProfile,

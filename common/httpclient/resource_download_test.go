@@ -54,8 +54,8 @@ func TestResourceDownloadConnectionPoolIsolation(t *testing.T) {
 				}
 				defer server.Close()
 				dialer := new(downloadTestDialer)
-				transport := &ManagedTransport{cheapRebuild: true, factory: func(download bool) (innerTransport, error) {
-					return newTransport(resourceDownloadDialer(dialer, download), tlsConfig, option.HTTPClientOptions{Version: version, DisableVersionFallback: true})
+				transport := &ManagedTransport{cheapRebuild: true, factory: func(fallback *versionFallback, download bool) (innerTransport, error) {
+					return newTransport(resourceDownloadDialer(dialer, download), tlsConfig, option.HTTPClientOptions{Version: version, DisableVersionFallback: true}, fallback)
 				}}
 				defer transport.close()
 				shared := new(sharedState)
@@ -112,7 +112,7 @@ func TestResourceDownloadResetPreservesActiveBody(t *testing.T) {
 	}))
 	defer server.Close()
 	dialer := new(downloadTestDialer)
-	transport := &ManagedTransport{cheapRebuild: true, factory: func(download bool) (innerTransport, error) {
+	transport := &ManagedTransport{cheapRebuild: true, factory: func(_ *versionFallback, download bool) (innerTransport, error) {
 		return newHTTP1Transport(resourceDownloadDialer(dialer, download), nil), nil
 	}}
 	defer transport.close()

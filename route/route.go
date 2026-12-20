@@ -36,6 +36,8 @@ var defaultPacketSniffers = []sniff.PacketSniffer{
 	sniff.DomainNameQuery,
 	sniff.QUICClientHello,
 	sniff.STUNMessage,
+	sniff.WireGuard,
+	sniff.TailscaleDisco,
 	sniff.UTP,
 	sniff.UDPTracker,
 	sniff.DTLSRecord,
@@ -233,7 +235,21 @@ func resolveOutbound(outbound adapter.Outbound, network string, metadata *adapte
 	if !common.Contains(outbound.Network(), network) {
 		return nil, E.New(strings.ToUpper(network), " is not supported by outbound: ", outbound.Tag())
 	}
+	if metadata.DestinationAddressesRouteOnly && !outboundRequiresIP(outbound, metadata) {
+		metadata.DestinationAddresses = nil
+	}
 	return chain, nil
+}
+
+func outboundRequiresIP(outbound adapter.Outbound, metadata *adapter.InboundContext) bool {
+	switch outbound := outbound.(type) {
+	case adapter.FlowOutbound:
+		return true
+	case adapter.IPOnlyOutbound:
+		return outbound.IPOnly(metadata)
+	default:
+		return false
+	}
 }
 
 func registerInterrupt(chain []adapter.Outbound, closer io.Closer, onClose N.CloseHandlerFunc) N.CloseHandlerFunc {
@@ -585,6 +601,8 @@ func (r *Router) preMatch(metadata adapter.InboundContext, firstPacket []byte, e
 
 func applyRouteOptionsOverride(metadata *adapter.InboundContext, routeOptions *R.RuleActionRouteOptions) {
 	if routeOptions.OverrideAddress.IsValid() {
+		metadata.DestinationAddresses = nil
+		metadata.DestinationAddressesRouteOnly = false
 		metadata.Destination = M.Socksaddr{
 			Addr: routeOptions.OverrideAddress.Addr,
 			Port: metadata.Destination.Port,
@@ -853,9 +871,6 @@ match:
 			// TODO: add nat
 			if (routeOptions.OverrideAddress.IsValid() || routeOptions.OverridePort > 0) && !metadata.RouteOriginalDestination.IsValid() {
 				metadata.RouteOriginalDestination = metadata.Destination
-			}
-			if routeOptions.OverrideAddress.IsValid() {
-				metadata.DestinationAddresses = nil
 			}
 			applyRouteOptionsOverride(metadata, routeOptions)
 			if routeOptions.NetworkStrategy != nil {
@@ -1163,6 +1178,7 @@ func (r *Router) actionResolve(ctx context.Context, metadata *adapter.InboundCon
 			r.logger.DebugContext(ctx, "resolved [", strings.Join(F.MapToString(metadata.CacheIPs), " "), "] for match only")
 		} else {
 			metadata.DestinationAddresses = addresses
+			metadata.DestinationAddressesRouteOnly = action.RouteOnly
 			r.logger.DebugContext(ctx, "resolved [", strings.Join(F.MapToString(metadata.DestinationAddresses), " "), "]")
 		}
 		metadata.IPVersion = 0

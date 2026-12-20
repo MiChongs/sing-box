@@ -18,6 +18,7 @@ import (
 	"github.com/sagernet/sing-box/common/dialer"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/dns"
+	"github.com/sagernet/sing-box/experimental/deprecated"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common"
@@ -204,6 +205,16 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 	default:
 		return nil, E.New("unknown quic congestion control: ", options.QUICCongestionControl)
 	}
+	if legacyWindow := options.QUICSessionReceiveWindow; legacyWindow != nil { //nolint:staticcheck
+		deprecated.Report(ctx, deprecated.OptionNaiveQUICSessionReceiveWindow)
+		if options.QUIC && options.ConnectionReceiveWindow == nil {
+			options.ConnectionReceiveWindow = legacyWindow
+		}
+	}
+	if options.ConnectionRotationInterval > 0 {
+		return nil, E.New("connection_rotation_interval is not supported by the PTLS libcronet build yet")
+	}
+	receiveWindow, quicSessionReceiveWindow := legacyReceiveWindows(logger, options)
 	client, err := cronet.NewNaiveClient(cronet.NaiveClientOptions{
 		Context:                  ctx,
 		Logger:                   logger,
@@ -213,7 +224,7 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		Password:                 options.Password,
 		InsecureConcurrency:      options.InsecureConcurrency,
 		ExtraHeaders:             extraHeaders,
-		ReceiveWindow:            options.ReceiveWindow.Value(),
+		ReceiveWindow:            receiveWindow,
 		TrustedRootCertificates:  trustedRootCertificates,
 		Dialer:                   outboundDialer,
 		DNSResolver:              dnsResolver,
@@ -222,7 +233,7 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		ECHQueryServerName:       echQueryServerName,
 		QUIC:                     options.QUIC,
 		QUICCongestionControl:    quicCongestionControl,
-		QUICSessionReceiveWindow: options.QUICSessionReceiveWindow.Value(),
+		QUICSessionReceiveWindow: quicSessionReceiveWindow,
 		PTLS:                     ptlsEnabled,
 		PTLSPSK:                  ptlsPSK,
 	})
@@ -249,6 +260,26 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		}
 	}
 	return outbound, nil
+}
+
+// legacyReceiveWindows maps the 1.15.0-beta.4 window options onto the API of
+// MiChongs/cronet-go, the PTLS libcronet build, which predates upstream's
+// separate stream and connection windows. With QUIC, ReceiveWindow is the stream
+// window and QUICSessionReceiveWindow the session window. With HTTP/2,
+// ReceiveWindow is the session window and every stream gets half of it.
+func legacyReceiveWindows(logger logger.ContextLogger, options option.NaiveOutboundOptions) (receiveWindow uint64, quicSessionReceiveWindow uint64) {
+	streamWindow := options.StreamReceiveWindow.Value()
+	connectionWindow := options.ConnectionReceiveWindow.Value()
+	if options.QUIC {
+		return streamWindow, connectionWindow
+	}
+	if connectionWindow > 0 {
+		if streamWindow > 0 && streamWindow != connectionWindow/2 {
+			logger.Warn("stream_receive_window is fixed at half of connection_receive_window with the PTLS libcronet build")
+		}
+		return connectionWindow, 0
+	}
+	return streamWindow * 2, 0
 }
 
 func (h *Outbound) Start(stage adapter.StartStage, scope *adapter.Scope) error {

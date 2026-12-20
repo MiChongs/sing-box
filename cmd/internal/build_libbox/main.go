@@ -109,13 +109,14 @@ func buildAndroidBinary() {
 	}
 
 	androidAPI := "24"
-	// Use full build tags from release/DEFAULT_BUILD_TAGS_OTHERS + netgo for Android CGO DNS compat
+	// Use the release tags from release/DEFAULT_BUILD_TAGS_OTHERS. The Android CLI
+	// leaves out the naive outbound (libcronet) and netgo.
 	defaultTagsBytes, readErr := os.ReadFile("release/DEFAULT_BUILD_TAGS_OTHERS")
 	if readErr != nil {
 		log.Fatal(E.Cause(readErr, "read release/DEFAULT_BUILD_TAGS_OTHERS"))
 	}
 	tags := strings.Split(strings.TrimSpace(string(defaultTagsBytes)), ",")
-	tags = append(tags, "with_naive_outbound", "with_xhttp", "netgo")
+	tags = append(tags, "with_xhttp")
 	if extraTags != "" {
 		tags = append(tags, strings.Split(extraTags, ",")...)
 	}

@@ -200,6 +200,15 @@ var OptionLegacyTLSFragment = Note{
 	MigrationLink:     "https://sing-box.sagernet.org/en/docs/migration/#migrate-tls-fragmentation-options",
 }
 
+var OptionNaiveQUICSessionReceiveWindow = Note{
+	Name:              "naive-quic-session-receive-window",
+	Description:       "`quic_session_receive_window` in Naive outbound",
+	DeprecatedVersion: "1.15.0",
+	ScheduledVersion:  "1.17.0",
+	EnvName:           "NAIVE_QUIC_SESSION_RECEIVE_WINDOW",
+	MigrationLink:     "https://sing-box.sagernet.org/en/docs/migration/#migrate-naive-receive-windows",
+}
+
 var Options = []Note{
 	OptionOutboundDNSRuleItem,
 	OptionMissingDomainResolver,
@@ -217,4 +226,5 @@ var Options = []Note{
 	OptionTunStack,
 	OptionLegacyRouteOptionsFallbackDelay,
 	OptionLegacyTLSFragment,
+	OptionNaiveQUICSessionReceiveWindow,
 }
