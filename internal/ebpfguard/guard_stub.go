@@ -10,3 +10,5 @@ func ReconcileCgroup(string) error { return nil }
 func ReconcileTC() error { return nil }
 
 func ReconcileRoutes() error { return nil }
+
+func ReconcileLocalnet() error { return nil }

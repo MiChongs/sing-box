@@ -16,7 +16,8 @@ var commandEBPFReclaim = &cobra.Command{
 	Short: "Remove eBPF kernel state left by sing-box processes that are no longer running",
 	Long: `Remove the eBPF kernel state that sing-box processes left behind after exiting
 without closing (a panic, SIGKILL or the OOM killer): legacy cgroup attachments,
-clsact filters of the TC fallback and redirect prefix routes.
+clsact filters of the TC fallback, redirect prefix routes, and route_localnet
+that shared packet rewrite enabled on an interface.
 
 State of running sing-box processes is never touched, so a service manager can
 run this whenever sing-box stops, for example as systemd ExecStopPost= or after

@@ -22,13 +22,18 @@ const (
 	kindTC
 	// kindRoutes is the redirect prefix routes.
 	kindRoutes
+	// kindLocalnet is the route_localnet settings packet rewrite enabled on the
+	// interfaces it attached to. Last, since it is what lets those interfaces
+	// accept the rewritten packets.
+	kindLocalnet
 	kindCount
 )
 
 var kindNames = [kindCount]string{
-	kindCgroup: "cgroup programs",
-	kindTC:     "TC filters",
-	kindRoutes: "redirect routes",
+	kindCgroup:   "cgroup programs",
+	kindTC:       "TC filters",
+	kindRoutes:   "redirect routes",
+	kindLocalnet: "route_localnet settings",
 }
 
 func (k kind) String() string {
@@ -39,9 +44,10 @@ func (k kind) String() string {
 // ownership through instance slots, so the state of live instances, in this
 // process or in another, is never touched. Tests replace them.
 var reclaimers = [kindCount]func(argument string) error{
-	kindCgroup: commonEBPF.ReclaimCgroup,
-	kindTC:     func(string) error { return ebpfRuntime.ReclaimTCFilters() },
-	kindRoutes: func(string) error { return commonEBPF.ReclaimRedirectRoutes() },
+	kindCgroup:   commonEBPF.ReclaimCgroup,
+	kindTC:       func(string) error { return ebpfRuntime.ReclaimTCFilters() },
+	kindRoutes:   func(string) error { return commonEBPF.ReclaimRedirectRoutes() },
+	kindLocalnet: func(string) error { return ebpfRuntime.ReclaimSharedRewriteLocalnet() },
 }
 
 func reclaim(k kind, argument string) error {
