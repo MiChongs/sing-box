@@ -12,8 +12,8 @@ filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q
 filippo.io/hpke v0.4.0 h1:p575VVQ6ted4pL+it6M00V/f2qTZITO0zgmdKCkd5+A=
 filippo.io/hpke v0.4.0/go.mod h1:EmAN849/P3qdeK+PCMkDpDm83vRHM5cDipBJ8xbQLVY=
 github.com/BurntSushi/toml v0.3.1/go.mod h1:xHWCNGjB5oqiDr8zfno3MHue2Ht5sIBksp03qcyfWMU=
-github.com/MiChongs/cronet-go v0.0.0-20261204183906-fa3ef4acdef0 h1:iAeIbfVlIrfI7uIDMLxpVh+O9vQvA2KexE2bx5Lx1ZM=
-github.com/MiChongs/cronet-go v0.0.0-20261204183906-fa3ef4acdef0/go.mod h1:T/mwtrpC4JlWfScw73CmSBvHzIvc7BatQ1MhRr+cYNw=
+github.com/MiChongs/cronet-go v0.0.0-20261221040323-0385d1fe2741 h1:eWe508DLUJsLPn95znv25hBC7ejVEQOnf2pvVyos2GA=
+github.com/MiChongs/cronet-go v0.0.0-20261221040323-0385d1fe2741/go.mod h1:AvxQMXY0QF4aJPiDbR7LR7NMGi4xiPWSZEgnWYIwJHU=
 github.com/MiChongs/cronet-go/all v0.0.0-20261204183906-fa3ef4acdef0 h1:YOeeQizcy0JtyQDsAczRrTwKJX36o04ypA1eACVa+aY=
 github.com/MiChongs/cronet-go/all v0.0.0-20261204183906-fa3ef4acdef0/go.mod h1:Vc07l2OR4jcIOxkW319c7xRR31NBvkG32gLD0xWqhAI=
 github.com/MiChongs/cronet-go/lib/android_386 v0.0.0-20261204182903-e7c850b35976 h1:PvMGdfid4hRTcPsAS9V920qFh/2iutmlO+wEQIKPV1I=

@@ -228,7 +228,7 @@ replace (
 	github.com/sagernet/wireguard-go => github.com/MiChongs/wireguard-go v0.0.0-20261218091946-7092b6a312db
 )
 
-replace github.com/sagernet/cronet-go => github.com/MiChongs/cronet-go v0.0.0-20261204183906-fa3ef4acdef0
+replace github.com/sagernet/cronet-go => github.com/MiChongs/cronet-go v0.0.0-20261221040323-0385d1fe2741
 
 replace github.com/sagernet/cronet-go/all => github.com/MiChongs/cronet-go/all v0.0.0-20261204183906-fa3ef4acdef0
 
