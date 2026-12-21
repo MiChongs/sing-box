@@ -24,6 +24,14 @@ import (
 
 const udpGROReceiveBufferSize = 65535
 
+// initialOOBReadWindow is how many messages a read asks the kernel for, and
+// keeps receive buffers for, until reads fill that window. With GRO a buffer
+// is 64 KiB, so a full 64-message batch kept between waits is 4 MiB per
+// socket; a socket that sees a datagram now and then keeps four. A busy
+// socket doubles the window on every full read and reaches the batch size in
+// four reads.
+const initialOOBReadWindow = 4
+
 type mmsghdr struct {
 	msgHdr unix.Msghdr
 	msgLen uint32
@@ -48,6 +56,7 @@ type oobPacketBatchReadWaiter struct {
 	options          N.ReadWaitOptions
 	readBuffer       int
 	batchSize        int
+	window           int
 	kernelDrops      atomic.Uint64
 	readBatches      atomic.Uint64
 	fullBatches      atomic.Uint64
@@ -84,14 +93,9 @@ func (w *oobPacketBatchReadWaiter) InitializeReadWaiter(options N.ReadWaitOption
 	}
 	w.options = options
 	w.batchSize = options.BatchSize
-	w.buffers = make([]*buf.Buffer, options.BatchSize)
-	w.control = make([][]byte, options.BatchSize)
-	w.names = make([]unix.RawSockaddrAny, options.BatchSize)
-	w.iovecs = make([]unix.Iovec, options.BatchSize)
-	w.messages = make([]mmsghdr, options.BatchSize)
-	for index := range w.control {
-		w.control[index] = make([]byte, w.oobSize)
-	}
+	w.window = min(initialOOBReadWindow, options.BatchSize)
+	w.buffers, w.control, w.names, w.iovecs, w.messages = nil, nil, nil, nil, nil
+	w.sizeWindow()
 	w.readFunc = func(fd uintptr) bool {
 		for {
 			for index := range w.messages {
@@ -182,6 +186,7 @@ func (w *oobPacketBatchReadWaiter) InitializeReadWaiter(options N.ReadWaitOption
 				w.partialBatches.Add(1)
 				w.lastFullBatch = false
 			}
+			w.adaptWindow(rawN)
 			for {
 				previous := w.maxBatch.Load()
 				if uint64(rawN) <= previous || w.maxBatch.CompareAndSwap(previous, uint64(rawN)) {
@@ -239,6 +244,47 @@ func (w *oobPacketBatchReadWaiter) WaitReadOOBPackets() (buffers []*buf.Buffer, 
 	sources = w.returnedSources[:w.readN]
 	w.readN = 0
 	return
+}
+
+// adaptWindow grows the read window after a read that filled it and shrinks it
+// after one that used no more than a quarter of it, releasing the receive
+// buffers beyond the new window.
+func (w *oobPacketBatchReadWaiter) adaptWindow(read int) {
+	switch {
+	case read == w.window && w.window < w.batchSize:
+		w.window = min(w.window*2, w.batchSize)
+		w.sizeWindow()
+	case read*4 <= w.window && w.window > initialOOBReadWindow:
+		shrunk := max(w.window/2, initialOOBReadWindow)
+		buf.ReleaseMulti(w.buffers[shrunk:w.window])
+		clear(w.buffers[shrunk:w.window])
+		w.window = shrunk
+		w.sizeWindow()
+	}
+}
+
+// sizeWindow sizes the per-message slices to the window, keeping the buffers
+// and control space already allocated.
+func (w *oobPacketBatchReadWaiter) sizeWindow() {
+	w.buffers = resizeKeep(w.buffers, w.window)
+	w.names = resizeKeep(w.names, w.window)
+	w.iovecs = resizeKeep(w.iovecs, w.window)
+	w.messages = resizeKeep(w.messages, w.window)
+	w.control = resizeKeep(w.control, w.window)
+	for index := range w.control {
+		if w.control[index] == nil {
+			w.control[index] = make([]byte, w.oobSize)
+		}
+	}
+}
+
+func resizeKeep[T any](slice []T, length int) []T {
+	if cap(slice) >= length {
+		return slice[:length]
+	}
+	grown := make([]T, length)
+	copy(grown, slice)
+	return grown
 }
 
 func (w *oobPacketBatchReadWaiter) newReadBuffer() *buf.Buffer {
