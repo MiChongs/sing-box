@@ -15,6 +15,8 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/internal/ebpfguard"
 	E "github.com/sagernet/sing/common/exceptions"
+
+	"golang.org/x/sys/unix"
 )
 
 func (i *Inbound) Start(stage adapter.StartStage, scope *adapter.Scope) error {
@@ -327,8 +329,10 @@ func (i *Inbound) startTCDataPlane(
 	}
 	if err != nil && i.processTracker != nil {
 		trackingErr := err
-		var closeErr error
-		i.processTracker, closeErr = closeProcessTrackerOwner(i.processTracker)
+		tracker := i.processTracker
+		i.setProcessTracker(nil)
+		tracker, closeErr := closeProcessTrackerOwner(tracker)
+		i.setProcessTracker(tracker)
 		if i.processTracker != nil {
 			return nil, nil, E.Errors(trackingErr, E.Cause(closeErr, "cleanup eBPF process tracker"))
 		}
@@ -435,7 +439,7 @@ func (i *Inbound) startProcessTracker() error {
 		i.logger.Debug("eBPF cgroup process tracking unavailable; using userspace process search: ", err)
 		return nil
 	}
-	i.processTracker = tracker
+	i.setProcessTracker(tracker)
 	return nil
 }
 
@@ -484,7 +488,9 @@ func (i *Inbound) startCgroupUDPReleaseReader(backend *commonEBPF.CgroupBackend)
 		for {
 			event, err := backend.ReadUDPRelease()
 			if err != nil {
-				if !errors.Is(err, os.ErrClosed) {
+				// EOPNOTSUPP means the backend has dropped its reader: Close
+				// got there between two reads, which is no failure.
+				if !errors.Is(err, os.ErrClosed) && !errors.Is(err, unix.EOPNOTSUPP) {
 					i.logger.Warn("read cgroup eBPF UDP socket-release event: ", err)
 					i.signalCgroupRecoveryReaderError()
 				}

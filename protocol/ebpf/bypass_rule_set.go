@@ -189,22 +189,7 @@ func (t *bypassLearnedTable) markShared(address netip.Addr) bool {
 		t.shared = make(map[netip.Addr]time.Time)
 	}
 	if _, loaded := t.shared[address]; !loaded && len(t.shared) >= t.sharedCapacity {
-		var (
-			victim   netip.Addr
-			earliest time.Time
-		)
-		for sharedAddress, until := range t.shared {
-			if !until.After(now) {
-				delete(t.shared, sharedAddress)
-				continue
-			}
-			if !victim.IsValid() || until.Before(earliest) {
-				victim, earliest = sharedAddress, until
-			}
-		}
-		if len(t.shared) >= t.sharedCapacity && victim.IsValid() {
-			delete(t.shared, victim)
-		}
+		evictBypassAddresses(t.shared, t.sharedCapacity, now, func(until time.Time) time.Time { return until })
 	}
 	t.shared[address] = now.Add(bypassSharedLifetime)
 	if _, learned := t.entries[address]; learned {
@@ -214,24 +199,51 @@ func (t *bypassLearnedTable) markShared(address netip.Addr) bool {
 	return false
 }
 
-// evictLocked frees one slot: expired entries first, otherwise the entry
-// closest to expiry.
+// evictLocked frees room in a full table: expired entries first, otherwise
+// the entries closest to expiry.
 func (t *bypassLearnedTable) evictLocked(now time.Time) {
-	var (
-		victim   netip.Addr
-		earliest time.Time
-	)
-	for address, entry := range t.entries {
-		if !entry.expireAt.After(now) {
-			delete(t.entries, address)
+	evictBypassAddresses(t.entries, t.capacity, now, func(entry bypassLearnedEntry) time.Time { return entry.expireAt })
+}
+
+// bypassEvictionShare is the part of a full table one eviction frees when no
+// entry has expired. Freeing one entry per insert, as before, cost a scan of
+// the whole table for every new DNS answer once the table had filled up, on
+// the DNS response path and under the table lock.
+const bypassEvictionShare = 16
+
+// evictBypassAddresses removes every expired entry of a full table and, if
+// that frees nothing, the entries in the earliest-expiring sixteenth of the
+// remaining lifetimes, at most a sixteenth of the capacity. The next inserts
+// then find room without scanning: two passes over the table buy space for
+// about capacity/16 new addresses.
+func evictBypassAddresses[V any](table map[netip.Addr]V, capacity int, now time.Time, expireAt func(V) time.Time) {
+	var earliest, latest time.Time
+	for address, value := range table {
+		until := expireAt(value)
+		if !until.After(now) {
+			delete(table, address)
 			continue
 		}
-		if !victim.IsValid() || entry.expireAt.Before(earliest) {
-			victim, earliest = address, entry.expireAt
+		if earliest.IsZero() || until.Before(earliest) {
+			earliest = until
+		}
+		if until.After(latest) {
+			latest = until
 		}
 	}
-	if len(t.entries) >= t.capacity && victim.IsValid() {
-		delete(t.entries, victim)
+	if len(table) < capacity || earliest.IsZero() {
+		return
+	}
+	threshold := earliest.Add(latest.Sub(earliest) / bypassEvictionShare)
+	budget := max(1, capacity/bypassEvictionShare)
+	for address, value := range table {
+		if budget == 0 {
+			break
+		}
+		if !expireAt(value).After(threshold) {
+			delete(table, address)
+			budget--
+		}
 	}
 }
 

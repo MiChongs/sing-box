@@ -128,11 +128,6 @@ func (t *sharedUDPClientTable) claimNATState(key udpSessionKey) *sharedUDPClient
 	})
 }
 
-func (t *sharedUDPClientTable) cachedOriginal(client netip.AddrPort, redirectAddress netip.Addr) (sharedUDPOriginalDestination, bool) {
-	_, original, _, loaded := t.cachedPacketState(client, redirectAddress)
-	return original, loaded
-}
-
 func (t *sharedUDPClientTable) cachedPacketState(
 	client netip.AddrPort,
 	redirectAddress netip.Addr,
@@ -201,29 +196,6 @@ func (t *sharedUDPClientTable) setSharedBinding(
 			sharedFlow: flow,
 		},
 	)
-}
-
-func (t *sharedUDPClientTable) setReplyBinding(
-	key udpSessionKey,
-	expectedState *sharedUDPClientState,
-	destination netip.AddrPort,
-	redirectAddress netip.Addr,
-) ([]netip.Addr, bool) {
-	releases, installed := t.setExistingBindingState(
-		key,
-		expectedState,
-		redirectAddress,
-		sharedUDPRedirectReference{client: key.Source, address: redirectAddress},
-		sharedUDPOriginalDestination{
-			original:   ECommon.OriginalDestination{Destination: destination},
-			replyAlias: true,
-		},
-	)
-	addresses := make([]netip.Addr, 0, len(releases))
-	for _, release := range releases {
-		addresses = append(addresses, release.reference.address)
-	}
-	return addresses, installed
 }
 
 func (t *sharedUDPClientTable) setSharedReplyBinding(
@@ -462,29 +434,4 @@ func (s *sharedUDPClientState) sourceMACAddress() net.HardwareAddr {
 	s.access.RLock()
 	defer s.access.RUnlock()
 	return append(net.HardwareAddr(nil), s.sourceMAC...)
-}
-
-func (s *sharedUDPClientState) setConnected(connected bool, destination netip.AddrPort) {
-	s.access.Lock()
-	s.connected = connected
-	if connected {
-		s.connectedDestination = destination
-		if binding, loaded := s.bindings[destination]; loaded {
-			connectedBinding := binding
-			s.connectedBinding.Store(&connectedBinding)
-		} else {
-			s.connectedBinding.Store(nil)
-		}
-	} else {
-		s.connectedDestination = netip.AddrPort{}
-		s.connectedBinding.Store(nil)
-	}
-	s.access.Unlock()
-}
-
-func (s *sharedUDPClientState) isConnected() bool {
-	s.access.RLock()
-	connected := s.connected
-	s.access.RUnlock()
-	return connected
 }

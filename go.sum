@@ -80,8 +80,8 @@ github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f h1:OPThfT9BW7WY0y
 github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f/go.mod h1:hP0oegIQCDy+k9VmhDFeoZPOc36cAhyQj4YDcxjdUJE=
 github.com/MiChongs/sing v0.0.0-20261219063012-c243a09b575e h1:TqtrCWASLNO61a8ji35OmItTkYn3KKVXC1hn8lHlVH0=
 github.com/MiChongs/sing v0.0.0-20261219063012-c243a09b575e/go.mod h1:K3Owt3xPhHugvlnlPPxZJ/exXdaJfEPOTNorGk4AXjo=
-github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261219062944-27460eabf284 h1:RhD5tTJC+ULddnBaXFwpdmAnhpwzj0I0Sln4Mnd94fk=
-github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261219062944-27460eabf284/go.mod h1:EZcatr4e73HZ7P3q7KSztRJN+rwispCW9JhrAtFDmMc=
+github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221034625-530aa5bf6291 h1:aaRpZWo/48aSyQgG5OWLpDZY+jzDSeRu4omGBUGUwyQ=
+github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221034625-530aa5bf6291/go.mod h1:EZcatr4e73HZ7P3q7KSztRJN+rwispCW9JhrAtFDmMc=
 github.com/MiChongs/sing-quic v0.0.0-20261211120808-c78c5794c157 h1:KC6WX/2ShQd216T7xf9bCxSn7XZdCJDAOcpw/9lr0Sw=
 github.com/MiChongs/sing-quic v0.0.0-20261211120808-c78c5794c157/go.mod h1:foAR0u+G98Ib8GA622VXXOL0e9QeL616DOI2GP+D1mw=
 github.com/MiChongs/sing-tun v0.0.0-20261218091341-4e7edcc20cc5 h1:vqC3YQ4MU9rTxu/Q7viKrlHR/CPLd4rDJHJLsSwuHRg=

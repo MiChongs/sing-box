@@ -61,11 +61,15 @@ func RegisterInbound(registry *inbound.Registry) {
 }
 
 type inboundResources struct {
-	cgroupBackend              *commonEBPF.CgroupBackend
-	localRoutes                *commonEBPF.LocalRouteSet
-	selfBypass                 *commonEBPF.SelfBypass
-	processTracker             processTrackerOwner
-	processTrackerRollback     processTrackerOwner
+	cgroupBackend          *commonEBPF.CgroupBackend
+	localRoutes            *commonEBPF.LocalRouteSet
+	selfBypass             *commonEBPF.SelfBypass
+	processTracker         processTrackerOwner
+	processTrackerRollback processTrackerOwner
+	// processOwners is what connection handlers look owners up in. It mirrors
+	// processTracker, which the lifecycle replaces under lifecycleAccess, so
+	// that a handler never reads that field while Close is clearing it.
+	processOwners              atomic.Pointer[processTrackerOwner]
 	processInfoCache           *processInfoCache
 	listeners                  internalListenerSet
 	tcListeners                internalListenerSet
@@ -193,8 +197,14 @@ type Inbound struct {
 	bypassRuleSetAccess       sync.Mutex
 	localBypassRules          bypassRuleSetState
 	sharedBypassRules         bypassRuleSetState
-	bypassDNSUnregister       func()
-	bypassOutbound            adapter.Outbound
+	// sharedDestinationPolicy is the shared scope's destination policy as last
+	// requested, published before it is pushed to the backends. A shared
+	// packet-rewrite backend is prepared while the runtime holds its own lock,
+	// which the policy refresh also takes while holding bypassRuleSetAccess, so
+	// the backend reads its starting policy here instead of taking that lock.
+	sharedDestinationPolicy atomic.Pointer[[]commonEBPF.CIDRDecision]
+	bypassDNSUnregister     func()
+	bypassOutbound          adapter.Outbound
 	inboundResources
 	inboundWorkers
 	inboundDiagnostics

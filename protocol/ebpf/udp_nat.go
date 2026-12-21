@@ -5,6 +5,7 @@ package ebpf
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -56,6 +57,7 @@ type udpNATService struct {
 	createdSessions                atomic.Uint64
 	sendBusyDrops                  atomic.Uint64
 	sendTooLargeDrops              atomic.Uint64
+	replyRejectedDrops             atomic.Uint64
 	socketReleaseEvents            atomic.Uint64
 	socketReleaseMatched           atomic.Uint64
 	pendingReleaseCapacityRejected atomic.Uint64
@@ -387,7 +389,13 @@ func (c *udpNATConn) dequeuePacketLocked() (udpNATPacket, bool) {
 	c.packetQueue[c.packetHead] = udpNATPacket{}
 	c.packetHead++
 	if c.packetHead == len(c.packetQueue) {
-		c.packetQueue = c.packetQueue[:0]
+		// A burst can grow the queue to thousands of slots; do not keep that
+		// backing array for the rest of an idle session.
+		if cap(c.packetQueue) > udpNATRetainedQueueSlots {
+			c.packetQueue = nil
+		} else {
+			c.packetQueue = c.packetQueue[:0]
+		}
 		c.packetHead = 0
 	} else if c.packetHead >= len(c.packetQueue)/2 {
 		remaining := copy(c.packetQueue, c.packetQueue[c.packetHead:])
@@ -401,6 +409,9 @@ func (c *udpNATConn) dequeuePacketLocked() (udpNATPacket, bool) {
 	c.service.queueDepth.Add(-1)
 	return packet, true
 }
+
+// udpNATRetainedQueueSlots is the queue capacity an emptied session keeps.
+const udpNATRetainedQueueSlots = 64
 
 type udpNATPacket struct {
 	buffer      *buf.Buffer
@@ -518,6 +529,7 @@ func (s *udpNATService) diagnostics() UDPNATDiagnostics {
 		WritePackets:                   s.writePackets.Load(),
 		SendBusyDrops:                  s.sendBusyDrops.Load(),
 		SendTooLargeDrops:              s.sendTooLargeDrops.Load(),
+		ReplyRejectedDrops:             s.replyRejectedDrops.Load(),
 		SocketReleaseEvents:            s.socketReleaseEvents.Load(),
 		SocketReleaseMatched:           s.socketReleaseMatched.Load(),
 		PendingReleaseCapacityRejected: s.pendingReleaseCapacityRejected.Load(),
@@ -651,7 +663,7 @@ func (c *udpNATConn) writeResult(err error, packets int, batchFlag ...bool) erro
 	if batch {
 		c.service.writeBatches.Add(1)
 	}
-	var drops udpio.DatagramWriteDrops
+	var drops udpWriteDrops
 	fatal := collectUDPWriteDrops(err, &drops)
 	if drops.Busy > 0 {
 		c.service.sendBusyDrops.Add(uint64(drops.Busy))
@@ -659,21 +671,76 @@ func (c *udpNATConn) writeResult(err error, packets int, batchFlag ...bool) erro
 	if drops.TooLarge > 0 {
 		c.service.sendTooLargeDrops.Add(uint64(drops.TooLarge))
 	}
-	if fatal == nil && packets > drops.Busy+drops.TooLarge {
+	if drops.rejected > 0 {
+		c.service.replyRejectedDrops.Add(uint64(drops.rejected))
+	}
+	if fatal == nil && packets > drops.Busy+drops.TooLarge+drops.rejected {
 		c.refresh()
 	}
 	return fatal
 }
 
+type udpWriteDrops struct {
+	udpio.DatagramWriteDrops
+	rejected int
+}
+
+// udpReplyRejected reports replies that the data plane cannot route back to
+// the client: from an address family the session does not have, beyond its
+// reply aliases, or refused by a full kernel map. Each is dropped the way a
+// full socket buffer drops a datagram. Returning the cause as a write error
+// instead would end the copy loop and with it the whole session, which a
+// full-cone peer could otherwise do by sending from many addresses.
+type udpReplyRejected struct {
+	packets int
+	cause   error
+}
+
+func (e *udpReplyRejected) Error() string {
+	return fmt.Sprint("UDP replies rejected: ", e.packets, ": ", e.cause)
+}
+
+func (e *udpReplyRejected) Unwrap() error {
+	return e.cause
+}
+
+// reject records a dropped reply and its first cause.
+func (e *udpReplyRejected) reject(err error) {
+	e.packets++
+	if e.cause == nil {
+		e.cause = err
+	}
+}
+
+// rejectUDPReplies drops replies that share one rejected destination.
+func rejectUDPReplies(rejected *udpReplyRejected, buffers []*buf.Buffer, err error) {
+	buf.ReleaseMulti(buffers)
+	for range buffers {
+		rejected.reject(err)
+	}
+}
+
+// err is nil when nothing was rejected, so that it can be joined with a write
+// result without turning success into a failure.
+func (e *udpReplyRejected) err() error {
+	if e.packets == 0 {
+		return nil
+	}
+	return e
+}
+
 // Only explicit reports from the send path are recoverable. In particular,
 // errors.Is(err, EMSGSIZE) on a joined error could also hide a fatal sibling.
-func collectUDPWriteDrops(err error, drops *udpio.DatagramWriteDrops) error {
+func collectUDPWriteDrops(err error, drops *udpWriteDrops) error {
 	switch err := err.(type) {
 	case nil:
 		return nil
 	case *udpio.DatagramWriteDrops:
 		drops.Busy += err.Busy
 		drops.TooLarge += err.TooLarge
+		return nil
+	case *udpReplyRejected:
+		drops.rejected += err.packets
 		return nil
 	case interface{ Unwrap() []error }:
 		var fatal error
@@ -731,17 +798,25 @@ func (c *udpNATConn) WaitReadPackets() ([]*buf.Buffer, []M.Socksaddr, error) {
 	if batchSize <= 0 {
 		batchSize = 1
 	}
-	buffers := []*buf.Buffer{buffer}
-	destinations := []M.Socksaddr{destination}
-	for len(buffers) < batchSize {
-		c.packetAccess.Lock()
+	// Take what is queued under one lock and size the batch to it, instead
+	// of locking and growing both slices once per packet.
+	c.packetAccess.Lock()
+	count := min(batchSize, 1+len(c.packetQueue)-c.packetHead)
+	buffers := make([]*buf.Buffer, 1, count)
+	destinations := make([]M.Socksaddr, 1, count)
+	buffers[0], destinations[0] = buffer, destination
+	for len(buffers) < count {
 		packet, loaded := c.dequeuePacketLocked()
-		c.packetAccess.Unlock()
 		if !loaded {
 			break
 		}
-		buffers = append(buffers, options.Copy(packet.buffer))
+		buffers = append(buffers, packet.buffer)
 		destinations = append(destinations, packet.destination)
+	}
+	c.packetAccess.Unlock()
+	// Copy may hand the buffer to another pool; keep it out of the lock.
+	for index := 1; index < len(buffers); index++ {
+		buffers[index] = options.Copy(buffers[index])
 	}
 	return buffers, destinations, nil
 }
@@ -845,6 +920,14 @@ func (c *udpNATConn) closeFromCache() {
 // handler-close path from repeating map cleanup.
 func (c *udpNATConn) handleClose(err error) {
 	c.cleanupOnce.Do(func() {
+		// Close before onClose retires the client state. The router calls
+		// this before it closes the connection, and the cache's health check
+		// keeps sending packets to a connection until it is closed: a packet
+		// in that gap re-created client state that no session owned, which
+		// then kept its kernel references until another packet of the same
+		// key came. Closed first, that packet starts a new session instead,
+		// and the new session adopts the state.
+		c.close()
 		if c.onClose != nil {
 			c.onClose(err)
 		}

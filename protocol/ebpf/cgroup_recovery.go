@@ -63,12 +63,6 @@ func (i *Inbound) enqueueCgroupRecoveryEvent(event commonEBPF.UDPReleaseEvent) {
 	}
 }
 
-func (i *Inbound) requestCgroupRecoverySweep() {
-	if scheduler := i.cgroupRecovery(); scheduler != nil {
-		scheduler.RequestSweep()
-	}
-}
-
 func (i *Inbound) requestCgroupRecoveryExpirySweep() {
 	i.cgroupRecoveryAccess.Lock()
 	scheduler := i.cgroupRecoveryScheduler

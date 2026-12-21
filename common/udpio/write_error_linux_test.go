@@ -3,11 +3,14 @@
 package udpio
 
 import (
+	"bytes"
 	"errors"
 	"net"
+	"net/netip"
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/sagernet/sing/common/buf"
 	M "github.com/sagernet/sing/common/metadata"
@@ -209,4 +212,88 @@ func testGSOMessages() ([]mmsghdr, []unix.Iovec) {
 		messages[index].msgHdr.SetIovlen(1)
 	}
 	return messages, iovecs
+}
+
+// Replies with the same source control data are segmented as one GSO send
+// that keeps that control data; a change of control data starts a new group.
+func TestUDPGSOGroupingKeepsIdenticalControl(t *testing.T) {
+	messages, _ := testGSOMessages()
+	first := unix.PktInfo4(&unix.Inet4Pktinfo{Spec_dst: [4]byte{127, 0, 0, 2}})
+	second := unix.PktInfo4(&unix.Inet4Pktinfo{Spec_dst: [4]byte{127, 0, 0, 3}})
+	controls := [][]byte{first, append([]byte(nil), first...), second, second}
+	for index := range messages {
+		messages[index].msgHdr.Control = &controls[index][0]
+		messages[index].msgHdr.SetControllen(len(controls[index]))
+	}
+	var offload datagramBatchOffload
+	sent, errno := offload.sendWith(-1, messages, 0, func(_ int, groups []mmsghdr, _ int) (int, syscall.Errno) {
+		// 512+512 share a source; 256 ends its group by size; 512 follows alone.
+		if len(groups) != 3 || groups[0].msgHdr.Iovlen != 2 || groups[1].msgHdr.Iovlen != 1 || groups[2].msgHdr.Iovlen != 1 {
+			t.Fatalf("incorrect GSO grouping: %+v", groups)
+		}
+		control := messageControl(groups[0].msgHdr)
+		if len(control) != len(first)+unix.CmsgSpace(2) || !bytes.Equal(control[:len(first)], first) {
+			t.Fatalf("group lost its source control data: %x", control)
+		}
+		segment := (*unix.Cmsghdr)(unsafe.Pointer(&control[len(first)]))
+		if segment.Level != unix.IPPROTO_UDP || segment.Type != unix.UDP_SEGMENT {
+			t.Fatalf("UDP_SEGMENT was not appended: %+v", segment)
+		}
+		if !bytes.Equal(messageControl(groups[1].msgHdr), second) {
+			t.Fatal("a datagram sent alone lost its control data")
+		}
+		return 3, 0
+	})
+	if errno != 0 || sent != 4 {
+		t.Fatalf("sent=%d errno=%v", sent, errno)
+	}
+}
+
+// The kernel accepts IP_PKTINFO and UDP_SEGMENT together and delivers every
+// datagram with its own boundary and the requested source address.
+func TestOOBBatchWriterSegmentsRepliesWithSourceControl(t *testing.T) {
+	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receiver.Close()
+	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sender.Close()
+	writer, created := NewOOBPacketBatchWriter(sender, false)
+	if !created {
+		t.Skip("OOB batch writer unavailable")
+	}
+	source := unix.PktInfo4(&unix.Inet4Pktinfo{Spec_dst: [4]byte{127, 0, 0, 2}})
+	destination := M.SocksaddrFromNet(receiver.LocalAddr())
+	sizes := []int{100, 100, 100, 40}
+	buffers := make([]*buf.Buffer, len(sizes))
+	oobs := make([][]byte, len(sizes))
+	destinations := make([]M.Socksaddr, len(sizes))
+	for index, size := range sizes {
+		buffers[index] = buf.As(bytes.Repeat([]byte{byte('a' + index)}, size)).ToOwned()
+		oobs[index] = source
+		destinations[index] = destination
+	}
+	if err = writer.WriteOOBPacketBatch(buffers, oobs, destinations); err != nil {
+		t.Fatal(err)
+	}
+	if writer.(*oobPacketBatchWriter).offload.disabled {
+		t.Fatal("the kernel refused UDP_SEGMENT beside IP_PKTINFO; the batch fell back to one datagram per message")
+	}
+	if err = receiver.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	packet := make([]byte, 2048)
+	for index, size := range sizes {
+		n, from, readErr := receiver.ReadFromUDPAddrPort(packet)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if n != size || packet[0] != byte('a'+index) || from.Addr() != netip.MustParseAddr("127.0.0.2") {
+			t.Fatalf("datagram %d: %d bytes %q from %v", index, n, packet[0], from)
+		}
+	}
 }

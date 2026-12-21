@@ -196,10 +196,14 @@ func (i *Inbound) prepareTCPacketWithCache(
 }
 
 func (i *Inbound) lookupProcessInfo(socketCookie uint64) *adapter.ConnectionOwner {
-	if socketCookie == 0 || i.processTracker == nil {
+	if socketCookie == 0 {
 		return nil
 	}
-	owner, err := i.processTracker.LookupOwner(socketCookie)
+	tracker := i.processOwners.Load()
+	if tracker == nil {
+		return nil
+	}
+	owner, err := (*tracker).LookupOwner(socketCookie)
 	if err != nil {
 		i.logger.Trace("lookup eBPF socket process owner: ", err)
 		return nil
@@ -279,11 +283,18 @@ func (w *tcPacketWriter) WritePacket(buffer *buf.Buffer, destination M.Socksaddr
 	defer buffer.Release()
 	destinationAddress := destination.AddrPort()
 	if _, err := w.ensureReplyBinding(destinationAddress); err != nil {
-		return err
+		var rejected udpReplyRejected
+		rejected.reject(err)
+		return rejected.err()
 	}
 	entry, release, err := w.inbound.udpReplySockets.get(destinationAddress, w.replySocketFactory())
 	if err != nil {
 		w.logReplySocketError(err)
+		if errors.Is(err, errUDPReplySocketCapacity) {
+			var rejected udpReplyRejected
+			rejected.reject(err)
+			return rejected.err()
+		}
 		return err
 	}
 	defer release()
@@ -310,7 +321,9 @@ func (w *tcPacketWriter) ensureReplyBinding(destinationAddress netip.AddrPort) (
 			return udpRedirectBinding{}, E.New("TC eBPF UDP reply binding is unavailable")
 		}
 	}
-	if w.newReplySocket == nil {
+	// A binding that already holds its return route needs neither the
+	// backend lookup nor the state's write lock on every reply.
+	if w.newReplySocket == nil && !binding.tcReturn.IsValid() {
 		backend := w.inbound.tcBackend()
 		if backend == nil {
 			return udpRedirectBinding{}, E.New("TC eBPF backend is closed")
@@ -331,25 +344,30 @@ func (w *tcPacketWriter) WritePacketBatch(buffers []*buf.Buffer, destinations []
 	defer releaseUDPPacketGroups(scratch)
 	client := M.SocksaddrFromNetIP(w.key.Source)
 	for index, destination := range destinations {
-		destinationAddress := destination.AddrPort()
-		group, created := scratch.group(destinationAddress)
-		if created {
-			// All packets in this group share one session and destination.
-			// Validate/retain once per batch, never cache across batches.
-			if _, err := w.ensureReplyBinding(destinationAddress); err != nil {
-				buf.ReleaseMulti(buffers)
-				return err
-			}
-		}
+		group, _ := scratch.group(destination.AddrPort())
 		group.buffers = append(group.buffers, buffers[index])
 		group.destinations = append(group.destinations, client)
 	}
-	var batchErr error
+	var (
+		batchErr error
+		rejected udpReplyRejected
+	)
 	for index := range scratch.groups {
 		group := &scratch.groups[index]
+		// All packets in this group share one session and destination.
+		// Validate/retain once per batch, never cache across batches. A
+		// destination that cannot be routed back loses its own packets only.
+		if _, err := w.ensureReplyBinding(group.source); err != nil {
+			rejectUDPReplies(&rejected, group.buffers, err)
+			continue
+		}
 		entry, release, err := w.inbound.udpReplySockets.get(group.source, w.replySocketFactory())
 		if err != nil {
 			w.logReplySocketError(err)
+			if errors.Is(err, errUDPReplySocketCapacity) {
+				rejectUDPReplies(&rejected, group.buffers, err)
+				continue
+			}
 			buf.ReleaseMulti(group.buffers)
 			batchErr = errors.Join(batchErr, err)
 			continue
@@ -358,7 +376,7 @@ func (w *tcPacketWriter) WritePacketBatch(buffers []*buf.Buffer, destinations []
 		release()
 		batchErr = errors.Join(batchErr, err)
 	}
-	return batchErr
+	return errors.Join(batchErr, rejected.err())
 }
 
 func (w *tcPacketWriter) logReplySocketError(err error) {

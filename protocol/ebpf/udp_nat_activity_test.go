@@ -169,15 +169,19 @@ func TestUDPNATLateBatchCannotRefreshReplacement(t *testing.T) {
 
 func TestUDPNATWriteErrorBoundaries(t *testing.T) {
 	for _, test := range []struct {
-		name           string
-		err            error
-		busy, tooLarge uint64
-		fatal          bool
+		name                     string
+		err                      error
+		busy, tooLarge, rejected uint64
+		fatal                    bool
 	}{
-		{"congestion", &udpio.DatagramWriteDrops{Busy: 2}, 2, 0, false},
-		{"oversized", &udpio.DatagramWriteDrops{TooLarge: 2}, 0, 2, false},
-		{"mixed", errors.Join(&udpio.DatagramWriteDrops{Busy: 1}, net.ErrClosed), 1, 0, true},
-		{"setup_enobufs", syscall.ENOBUFS, 0, 0, true},
+		{"congestion", &udpio.DatagramWriteDrops{Busy: 2}, 2, 0, 0, false},
+		{"oversized", &udpio.DatagramWriteDrops{TooLarge: 2}, 0, 2, 0, false},
+		{"mixed", errors.Join(&udpio.DatagramWriteDrops{Busy: 1}, net.ErrClosed), 1, 0, 0, true},
+		{"setup_enobufs", syscall.ENOBUFS, 0, 0, 0, true},
+		// A reply the data plane cannot route back, such as one from a peer
+		// beyond the session's reply aliases, is dropped; the session stays.
+		{"reply_rejected", &udpReplyRejected{packets: 2, cause: errors.New("alias limit")}, 0, 0, 2, false},
+		{"reply_rejected_and_closed", errors.Join(&udpReplyRejected{packets: 1, cause: errors.New("alias limit")}, net.ErrClosed), 0, 0, 1, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service, conn := newUDPNATActivityTest(t, &udpNATActivityWriter{err: test.err}, udpSessionScopeLocalTC)
@@ -192,7 +196,7 @@ func TestUDPNATWriteErrorBoundaries(t *testing.T) {
 				t.Fatal("fully dropped or failed batch refreshed deadline")
 			}
 			d := service.diagnostics()
-			if d.SendBusyDrops != test.busy || d.SendTooLargeDrops != test.tooLarge {
+			if d.SendBusyDrops != test.busy || d.SendTooLargeDrops != test.tooLarge || d.ReplyRejectedDrops != test.rejected {
 				t.Fatalf("incorrect drop counters: %+v", d)
 			}
 		})
