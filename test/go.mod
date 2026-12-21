@@ -9,7 +9,7 @@ replace (
 	github.com/metacubex/utls => github.com/MiChongs/utls v0.0.0-20261204161730-77cc72a5b3e6
 	github.com/metacubex/wazero => github.com/MiChongs/wazero v0.0.0-20261028034105-3ae26daa8d18
 	github.com/sagernet/quic-go => github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f
-	github.com/sagernet/sing => github.com/MiChongs/sing v0.0.0-20261219063012-c243a09b575e
+	github.com/sagernet/sing => github.com/MiChongs/sing v0.0.0-20261221045245-33a25d3e10a7
 	github.com/sagernet/sing-anytls => github.com/reF1nd/sing-anytls v0.0.0-20261203092544-35fb4d9a68e8
 	github.com/sagernet/sing-box => ../
 	github.com/sagernet/sing-quic => github.com/MiChongs/sing-quic v0.0.0-20261211120808-c78c5794c157
@@ -47,7 +47,7 @@ require (
 	filippo.io/bigmod v0.1.0 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/Azure/go-ansiterm v0.0.0-20210617225240-d185dfc1b5a1 // indirect
-	github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221034625-530aa5bf6291 // indirect
+	github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221045236-9f68ba0e610e // indirect
 	github.com/Microsoft/go-winio v0.6.1 // indirect
 	github.com/RyuaNerin/go-krypto v1.3.0 // indirect
 	github.com/ajg/form v1.5.1 // indirect
