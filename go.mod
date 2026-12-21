@@ -198,7 +198,7 @@ require (
 )
 
 require (
-	github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261219062944-27460eabf284
+	github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221034625-530aa5bf6291
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/cloudflare/circl v1.6.1
 	github.com/easytier/easytier/easytier-go v0.0.0-20261001013245-a017dc133c45

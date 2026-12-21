@@ -65,6 +65,12 @@ func (i *Inbound) newInternalListenerInNamespace(handler internalListenerHandler
 		DisablePacketOutput: true,
 		DisableLog:          true,
 		SocketControl:       i.socketControl(ipv6Listener),
+		// Intercepted connections arrive over loopback or the delivery link,
+		// where MPTCP has nothing to offer. Go would otherwise listen with
+		// MPTCP, which costs every accepted connection the MPTCP layer and
+		// keeps the TC listener out of the SOCKMAP, so the TC programs find
+		// it by port instead.
+		DisableMultipathTCP: true,
 	})
 }
 
