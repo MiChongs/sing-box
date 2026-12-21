@@ -17,8 +17,6 @@ import (
 	E "github.com/sagernet/sing/common/exceptions"
 
 	"github.com/database64128/tfo-go/v2"
-
-	"golang.org/x/sys/unix"
 )
 
 // EBPFSelfBypassRegistry is the library's value-only socket lifecycle contract.
@@ -219,6 +217,16 @@ func (d *DefaultDialer) selfBypassTracker() EBPFSelfBypassRegistry {
 }
 
 func (d *DefaultDialer) dialWithSelfBypass(ctx context.Context, dialer net.Dialer, network, address string) (net.Conn, error) {
+	for range ebpfOutboundPortRetries {
+		conn, err := d.dialWithSelfBypassOnce(ctx, dialer, network, address)
+		if err == nil || !ebpfOutboundPortCollided(d.networkManager, network, err) {
+			return conn, err
+		}
+	}
+	return d.dialWithSelfBypassOnce(ctx, dialer, network, address)
+}
+
+func (d *DefaultDialer) dialWithSelfBypassOnce(ctx context.Context, dialer net.Dialer, network, address string) (net.Conn, error) {
 	tracker := d.selfBypassTracker()
 	if tracker == nil {
 		return dialer.DialContext(ctx, network, address)
@@ -321,60 +329,6 @@ func PrepareEBPFSelfBypass(networkManager adapter.NetworkManager, inbounds []opt
 		}
 	}
 	return nil
-}
-
-// appendEBPFOutboundPortReservation makes an outbound TCP socket take its
-// source port at bind time when local socket assignment is active.
-//
-// Socket assignment keeps every intercepted local socket's original tuple, and
-// a direct outbound for it connects from the same address to the same
-// destination. When the outbound is bound to an interface (auto-detected or
-// configured), the kernel's connect-time uniqueness check does not treat it
-// and an unbound application socket as the same tuple, so an application may
-// connect from the port a live outbound uses. Both sockets then share one
-// tuple and the host delivers either peer's segments to the wrong one, which
-// stalls that connection until a SYN retransmission. A port taken by bind()
-// is skipped by every connect-time port selection. SO_REUSEADDR lets bind fall
-// back to ports held only by TIME_WAIT outbound sockets once nothing else is
-// free; the first pass still prefers unused ports.
-//
-// The dialer is shared by both families, so reserve4 and reserve6 select the
-// families without a configured bind address.
-func appendEBPFOutboundPortReservation(networkManager adapter.NetworkManager, controlFunc control.Func, reserve4 bool, reserve6 bool) control.Func {
-	provider, loaded := networkManager.(interface{ EBPFLocalSocketAssign() bool })
-	if !loaded || !provider.EBPFLocalSocketAssign() || !reserve4 && !reserve6 {
-		return controlFunc
-	}
-	return control.Append(controlFunc, func(network, address string, conn syscall.RawConn) error {
-		return reserveEBPFOutboundPort(network, address, conn, reserve4, reserve6)
-	})
-}
-
-func reserveEBPFOutboundPort(network, _ string, conn syscall.RawConn, reserve4 bool, reserve6 bool) error {
-	var sockaddr unix.Sockaddr
-	switch network {
-	case "tcp4":
-		if !reserve4 {
-			return nil
-		}
-		sockaddr = &unix.SockaddrInet4{}
-	case "tcp6":
-		if !reserve6 {
-			return nil
-		}
-		sockaddr = &unix.SockaddrInet6{}
-	default:
-		return nil
-	}
-	return control.Raw(conn, func(fd uintptr) error {
-		if err := unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEADDR, 1); err != nil {
-			return E.Cause(err, "reserve eBPF outbound port")
-		}
-		if err := unix.Bind(int(fd), sockaddr); err != nil {
-			return E.Cause(err, "reserve eBPF outbound port")
-		}
-		return nil
-	})
 }
 
 // AppendEBPFSelfBypass appends the eBPF self-bypass registration callback to a
