@@ -198,7 +198,7 @@ require (
 )
 
 require (
-	github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221073255-109ba9696f2a
+	github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221221604-d19f2184ac53
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/cloudflare/circl v1.6.1
 	github.com/easytier/easytier/easytier-go v0.0.0-20261001013245-a017dc133c45
@@ -219,7 +219,7 @@ replace (
 	github.com/metacubex/utls => github.com/MiChongs/utls v0.0.0-20261204161730-77cc72a5b3e6
 	github.com/metacubex/wazero => github.com/MiChongs/wazero v0.0.0-20261028034105-3ae26daa8d18
 	github.com/sagernet/quic-go => github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f
-	github.com/sagernet/sing => github.com/MiChongs/sing v0.0.0-20261221045245-33a25d3e10a7
+	github.com/sagernet/sing => github.com/MiChongs/sing v0.0.0-20261221220119-e1f5b755d6b2
 	github.com/sagernet/sing-anytls => github.com/reF1nd/sing-anytls v0.0.0-20261203092544-35fb4d9a68e8
 	github.com/sagernet/sing-quic => github.com/MiChongs/sing-quic v0.0.0-20261211120808-c78c5794c157
 	github.com/sagernet/sing-snell => github.com/reF1nd/sing-snell v0.0.0-20261203075542-b932e92962e3
