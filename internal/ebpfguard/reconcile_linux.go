@@ -42,6 +42,13 @@ func ReconcileRoutes() error {
 	return reconcile(kindRoutes, "")
 }
 
+// ReconcileLocalnet restores route_localnet on the interfaces where packet
+// rewrite data planes no longer alive enabled it. Call it before attaching
+// packet rewrite.
+func ReconcileLocalnet() error {
+	return reconcile(kindLocalnet, "")
+}
+
 func reconcile(k kind, argument string) error {
 	if !enabled.Load() {
 		return nil

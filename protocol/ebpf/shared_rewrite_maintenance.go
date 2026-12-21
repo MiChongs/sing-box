@@ -56,7 +56,7 @@ func (s *sharedRewrite) runFlowJanitor(ctx context.Context, done chan<- struct{}
 	releaseBacklog := false
 	resetReleaseTimer := func(backend *ECommon.SharedPacketRewriteBackend, flushed bool) {
 		now := time.Now()
-		delay, available := backend.NextTCPFlowReleaseDelay(now)
+		delay, available := backend.NextFlowReleaseDelay(now)
 		if !available {
 			releaseBacklog = false
 			if releaseTimer != nil {
@@ -100,7 +100,7 @@ func (s *sharedRewrite) runFlowJanitor(ctx context.Context, done chan<- struct{}
 		backend := s.sharedBackendInstance()
 		var flowWake <-chan struct{}
 		if backend != nil {
-			flowWake = backend.TCPFlowWake()
+			flowWake = backend.FlowWake()
 		}
 		var tcWake <-chan struct{}
 		if tcJob.Channel() == nil {
@@ -155,9 +155,9 @@ func (s *sharedRewrite) runFlowJanitor(ctx context.Context, done chan<- struct{}
 				continue
 			}
 			lastReleaseFlush = now
-			_, flushErr := backend.FlushReleasedTCPFlows(now, sharedFlowReleaseFlushBudget)
+			_, flushErr := backend.FlushReleasedFlows(now, sharedFlowReleaseFlushBudget)
 			if flushErr != nil {
-				s.janitorWarnings.warn(s.inbound.logger, "flush released shared-network TCP flows: ", flushErr)
+				s.janitorWarnings.warn(s.inbound.logger, "flush released shared-network flows: ", flushErr)
 			}
 			resetReleaseTimer(backend, true)
 			continue

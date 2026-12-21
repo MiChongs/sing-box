@@ -69,13 +69,16 @@ func TestReconcileRunsOncePerKind(t *testing.T) {
 	mustSucceed(t, ReconcileRoutes())
 	mustSucceed(t, ReconcileTC())
 	mustSucceed(t, ReconcileTC())
+	mustSucceed(t, ReconcileLocalnet())
 	mustSucceed(t, ReconcileRoutes())
+	mustSucceed(t, ReconcileLocalnet())
 	mustSucceed(t, ReconcileCgroup(""))
 	r.expect(t,
 		"cgroup programs /sys/fs/cgroup/test",
 		"cgroup programs ",
 		"redirect routes ",
 		"TC filters ",
+		"route_localnet settings ",
 	)
 }
 
@@ -86,6 +89,7 @@ func TestReconcileDoesNothingUntilEnabled(t *testing.T) {
 	mustSucceed(t, ReconcileCgroup(""))
 	mustSucceed(t, ReconcileTC())
 	mustSucceed(t, ReconcileRoutes())
+	mustSucceed(t, ReconcileLocalnet())
 	r.expect(t)
 }
 
@@ -113,6 +117,7 @@ func TestReclaimAllSweepsInOrderEveryTime(t *testing.T) {
 		"cgroup programs /sys/fs/cgroup/a",
 		"TC filters ",
 		"redirect routes ",
+		"route_localnet settings ",
 	}
 	r.expect(t, slices.Concat(sweep, sweep)...)
 }
@@ -127,14 +132,14 @@ func TestReclaimAllTriesEveryKind(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "cgroup busy") || !strings.Contains(err.Error(), "netlink busy") {
 		t.Fatalf("error = %v, want both failures", err)
 	}
-	r.expect(t, "cgroup programs ", "TC filters ", "redirect routes ")
+	r.expect(t, "cgroup programs ", "TC filters ", "redirect routes ", "route_localnet settings ")
 }
 
 func TestReclaimAllSkipsCgroupWithoutHierarchy(t *testing.T) {
 	r := useRecorder(t)
 	detectCgroup2Root = func() (string, error) { return "", os.ErrNotExist }
 	mustSucceed(t, ReclaimAll())
-	r.expect(t, "TC filters ", "redirect routes ")
+	r.expect(t, "TC filters ", "redirect routes ", "route_localnet settings ")
 }
 
 // The package must not start a process: no guardian, no helper, nothing that
