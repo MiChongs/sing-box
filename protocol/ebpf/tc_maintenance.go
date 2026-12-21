@@ -7,6 +7,7 @@ import (
 	"time"
 
 	commonEBPF "github.com/MiChongs/sing-ebpf"
+	ebpfRuntime "github.com/MiChongs/sing-ebpf/runtime"
 )
 
 const (
@@ -18,8 +19,34 @@ const (
 	tcAssignmentPressureExitRounds   = 3
 	// tcReturnReleaseMinInterval batches released return routes so a burst of
 	// short connections costs one pass per interval, not one per connection.
-	tcReturnReleaseMinInterval = time.Second
+	// With a quarter of the map released and waiting, passes are cheap next to
+	// the connections that filled it, and the shorter interval keeps them from
+	// filling the rest.
+	tcReturnReleaseMinInterval      = time.Second
+	tcReturnReleaseBusyInterval     = 250 * time.Millisecond
+	tcReturnReleaseBusyDenominator  = 4
+	tcAssignmentMaintenanceCooldown = 2 * time.Second
 )
+
+// tcAssignmentMaintenanceSchedule looks again two seconds after a pass that
+// found nothing released, the grace of a released return route. A burst of
+// short connections is well under way by then: with the longer cooldown of the
+// other maps it filled the map first, and new connections stalled until the
+// next pass.
+func tcAssignmentMaintenanceSchedule() ebpfRuntime.MaintenanceSchedule {
+	schedule := dataPlaneMaintenanceSchedule
+	schedule.Cooldown = tcAssignmentMaintenanceCooldown
+	return schedule
+}
+
+// tcReturnReleaseInterval is the least time to the next pass over released
+// return routes.
+func tcReturnReleaseInterval(pending, capacity uint32) time.Duration {
+	if capacity != 0 && pending >= capacity/tcReturnReleaseBusyDenominator {
+		return tcReturnReleaseBusyInterval
+	}
+	return tcReturnReleaseMinInterval
+}
 
 // tcAssignmentClockBase gives per-flow assignment caches a monotonic time base.
 var tcAssignmentClockBase = time.Now()
@@ -35,7 +62,7 @@ func (i *Inbound) maintainTCAssignments(job *maintenanceJob) {
 		// Released return routes become reclaimable after a short grace. Run
 		// then rather than after the full cooldown, or short-lived flows keep
 		// their records long enough to fill the map.
-		job.Schedule(now.Add(max(releaseDue, tcReturnReleaseMinInterval)))
+		job.Schedule(now.Add(releaseDue))
 	}
 }
 
@@ -85,7 +112,7 @@ func (i *Inbound) runTCAssignmentJanitor(ctx context.Context, done chan<- struct
 	defer close(done)
 	ticker := time.NewTicker(dataPlaneMaintenanceSchedule.Watchdog)
 	defer ticker.Stop()
-	job := newMaintenanceJob(dataPlaneMaintenanceSchedule)
+	job := newMaintenanceJob(tcAssignmentMaintenanceSchedule())
 	for {
 		// Leave one wake queued during a cooldown/continuation instead of
 		// waking this goroutine and resetting its timer for every UDP packet.
@@ -126,7 +153,7 @@ func (i *Inbound) sweepTCAssignmentMaintenance() (bool, time.Duration, error) {
 	}
 	var releaseDue time.Duration
 	if result.ReleasedPending != 0 {
-		releaseDue = max(result.ReleasedDue, time.Nanosecond)
+		releaseDue = max(result.ReleasedDue, tcReturnReleaseInterval(result.ReleasedPending, result.Usage.Capacity))
 	}
 	if !result.Complete || !result.UsageKnown || !result.ReturnUsageKnown {
 		return false, releaseDue, nil

@@ -4,6 +4,7 @@ package ebpf
 
 import (
 	"testing"
+	"time"
 
 	commonEBPF "github.com/MiChongs/sing-ebpf"
 )
@@ -60,5 +61,24 @@ func TestTCSweepReportsIndependentMapValidity(t *testing.T) {
 	})
 	if i.tcAssignmentSampledPeak.Load() != 8 || i.tcReturnSampledPeak.Load() != 40 {
 		t.Fatal("lower occupancy erased lifetime sampled peaks")
+	}
+}
+
+// Released return routes have to leave the map faster than short connections
+// fill it: looking for them later, or for the first time only after the common
+// cooldown, stalled every new connection once about 32000 had ended.
+func TestReleasedReturnRoutesAreReclaimedInTime(t *testing.T) {
+	const capacity = 32768
+	if first := tcAssignmentMaintenanceSchedule().Cooldown; first > 2*time.Second {
+		t.Fatalf("the first pass over released return routes waits %s", first)
+	}
+	if interval := tcReturnReleaseInterval(1, capacity); interval != tcReturnReleaseMinInterval {
+		t.Fatalf("few released routes cost a pass every %s", interval)
+	}
+	if interval := tcReturnReleaseInterval(capacity/4, capacity); interval != tcReturnReleaseBusyInterval {
+		t.Fatalf("many released routes wait %s", interval)
+	}
+	if interval := tcReturnReleaseInterval(1, 0); interval != tcReturnReleaseMinInterval {
+		t.Fatalf("an unknown capacity reads as pressure: %s", interval)
 	}
 }
