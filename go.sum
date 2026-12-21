@@ -78,10 +78,10 @@ github.com/MiChongs/easytier-go v0.0.0-20261028041007-78dad22f2199 h1:LTm3OgH2LG
 github.com/MiChongs/easytier-go v0.0.0-20261028041007-78dad22f2199/go.mod h1:MPFKH5Kj+a68XNS0889cpghOVbp+/xVG7Lo/AgW1WFY=
 github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f h1:OPThfT9BW7WY0y5D+Jf1gg/71+TIuuNOlM4qlf+Zzw8=
 github.com/MiChongs/quic-go v0.0.0-20261204162519-81312d1c3b4f/go.mod h1:hP0oegIQCDy+k9VmhDFeoZPOc36cAhyQj4YDcxjdUJE=
-github.com/MiChongs/sing v0.0.0-20261221045245-33a25d3e10a7 h1:O4OVDxlbmipJlhWCrVRdQusvktuA+W8BHROGT1cxeoc=
-github.com/MiChongs/sing v0.0.0-20261221045245-33a25d3e10a7/go.mod h1:K3Owt3xPhHugvlnlPPxZJ/exXdaJfEPOTNorGk4AXjo=
-github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221073255-109ba9696f2a h1:w82rayt/uBsjd8NdDgkO+0f0kSZgg5kDMRPl1LW3Rcs=
-github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221073255-109ba9696f2a/go.mod h1:EZcatr4e73HZ7P3q7KSztRJN+rwispCW9JhrAtFDmMc=
+github.com/MiChongs/sing v0.0.0-20261221220119-e1f5b755d6b2 h1:eE7giJr55YlZrHFTfcWK1/kOJ+p9Q7zSmXIA0/S5C7U=
+github.com/MiChongs/sing v0.0.0-20261221220119-e1f5b755d6b2/go.mod h1:K3Owt3xPhHugvlnlPPxZJ/exXdaJfEPOTNorGk4AXjo=
+github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221221604-d19f2184ac53 h1:nZyu4CiqyQJGWkDUfX5YO9DOkSNeqWugozGRxbdp8tw=
+github.com/MiChongs/sing-ebpf v0.1.0-beta.2.1.0.20261221221604-d19f2184ac53/go.mod h1:EZcatr4e73HZ7P3q7KSztRJN+rwispCW9JhrAtFDmMc=
 github.com/MiChongs/sing-quic v0.0.0-20261211120808-c78c5794c157 h1:KC6WX/2ShQd216T7xf9bCxSn7XZdCJDAOcpw/9lr0Sw=
 github.com/MiChongs/sing-quic v0.0.0-20261211120808-c78c5794c157/go.mod h1:foAR0u+G98Ib8GA622VXXOL0e9QeL616DOI2GP+D1mw=
 github.com/MiChongs/sing-tun v0.0.0-20261218091341-4e7edcc20cc5 h1:vqC3YQ4MU9rTxu/Q7viKrlHR/CPLd4rDJHJLsSwuHRg=

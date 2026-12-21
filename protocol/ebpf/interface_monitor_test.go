@@ -68,6 +68,12 @@ func TestTCInterfaceMonitorLifecycle(t *testing.T) {
 	if current := inbound.monitoredDefaultInterfaceName(); current != "rmnet_data2" {
 		t.Fatalf("SIM interface switch was not recorded: %q", current)
 	}
+	// A default route on the host end of a socket_assign delivery pair must not
+	// take interception there.
+	defaultMonitor.emit(&control.Interface{Name: "sbt12ab0001", Index: 22})
+	if current := inbound.monitoredDefaultInterfaceName(); current != "rmnet_data2" {
+		t.Fatalf("followed the default route to %q", current)
+	}
 	if err := inbound.stopTCInterfaceMonitor(); err != nil {
 		t.Fatal(err)
 	}

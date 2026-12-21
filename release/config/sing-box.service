@@ -7,6 +7,9 @@ After=network.target nss-lookup.target network-online.target
 StateDirectory=sing-box
 ExecStart=/usr/bin/sing-box -D /var/lib/sing-box -C /etc/sing-box run
 ExecReload=/bin/kill -HUP $MAINPID
+# Remove eBPF state that a crash left behind. Does nothing otherwise, and fails
+# harmlessly in builds without eBPF support.
+ExecStopPost=-/usr/bin/sing-box tools ebpf reclaim
 Restart=on-failure
 RestartSec=10s
 LimitNOFILE=infinity

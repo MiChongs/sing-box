@@ -148,8 +148,10 @@ visible cgroup v2 root and its descendants are intercepted.
 Sockets bound to an interface, such as the ones systemd-resolved uses for its
 DNS servers, are intercepted as well. Their route lookups require the bound
 interface, so sing-box installs the redirect prefixes as local routes
-(protocol 83 in table `local`) on every interface that is up and has an address
-of the matching family, and updates them as interfaces and addresses change.
+(protocol 83 in table `local`) on the interfaces that are up and have an address
+of the matching family, and updates them as interfaces and addresses change. At
+most 64 interfaces are covered; with more, the default interface, physical
+interfaces and tunnels come before bridges and container interfaces.
 
 sing-box prefers multi-program attachment and falls back to legacy exclusive
 attachment only for compatible errors.
