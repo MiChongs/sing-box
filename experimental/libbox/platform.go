@@ -27,7 +27,7 @@ type PlatformInterface interface {
 	LookupUser(username string) (PlatformUser, error)
 	LookupSFTPServer() (string, error)
 	ReadSystemSSHHostKey() (string, error)
-	TailscaleHostname() string
+	DeviceHostname() string
 	UsePlatformBridge() bool
 	CreateBridge(options BridgeOptions) (BridgeSession, error)
 	UsePlatformAutoRedirect() bool
@@ -37,6 +37,7 @@ type PlatformInterface interface {
 type AutoRedirectHandler interface {
 	JudgeFlowFileDescriptor() (int32, error)
 	RedirectListenerFileDescriptor() (int32, error)
+	RedirectPacketFileDescriptor() (int32, error)
 	RouteAddressSetFileDescriptor() (int32, error)
 	WriteLog(level int32, message string)
 }

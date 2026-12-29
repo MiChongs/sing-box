@@ -209,6 +209,15 @@ var OptionNaiveQUICSessionReceiveWindow = Note{
 	MigrationLink:     "https://sing-box.sagernet.org/en/docs/migration/#migrate-naive-receive-windows",
 }
 
+var OptionWireGuardAllowedIPs = Note{
+	Name:              "wireguard-allowed-ips",
+	Description:       "`allowed_ips` in WireGuard peers",
+	DeprecatedVersion: "1.15.0",
+	ScheduledVersion:  "1.17.0",
+	EnvName:           "WIREGUARD_ALLOWED_IPS",
+	MigrationLink:     "https://sing-box.sagernet.org/en/docs/migration/#migrate-wireguard-allowed-ips",
+}
+
 var Options = []Note{
 	OptionOutboundDNSRuleItem,
 	OptionMissingDomainResolver,
@@ -227,4 +236,5 @@ var Options = []Note{
 	OptionLegacyRouteOptionsFallbackDelay,
 	OptionLegacyTLSFragment,
 	OptionNaiveQUICSessionReceiveWindow,
+	OptionWireGuardAllowedIPs,
 }

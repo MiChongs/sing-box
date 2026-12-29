@@ -63,6 +63,18 @@ func (m *concurrentTestOutboundManager) Outbound(tag string) (adapter.Outbound, 
 	return m.outbound, true
 }
 
+func (m *concurrentTestOutboundManager) BindReference(ref option.OutboundReference, tag *string) error {
+	*tag = ref.Tag
+	return nil
+}
+
+func newConcurrentTestDetour(t *testing.T, outbound adapter.Outbound) N.Dialer {
+	t.Helper()
+	detour, err := NewDetour(&concurrentTestOutboundManager{outbound: outbound}, option.OutboundReference{Tag: "detour"}, true)
+	require.NoError(t, err)
+	return detour
+}
+
 // concurrentTestOutbound dials through its own dialer.
 type concurrentTestOutbound struct {
 	adapter.Outbound
@@ -136,7 +148,7 @@ func TestResolveDialerTCPConcurrent(t *testing.T) {
 		defer concurrent.SetEnabled(true)
 		forced := NewResolveDialer(ctx, &concurrentTestHangDialer{hang: hanging}, false, "", adapter.DNSQueryOptions{}, 0)
 		outbound := newParallelOutbound()
-		detour := NewResolveDialer(ctx, NewDetour(&concurrentTestOutboundManager{outbound: outbound}, "detour", true), false, "", adapter.DNSQueryOptions{}, 0)
+		detour := NewResolveDialer(ctx, newConcurrentTestDetour(t, outbound), false, "", adapter.DNSQueryOptions{}, 0)
 		enabled := true
 		setTCPConcurrentOverride(detour, &enabled)
 		setTCPConcurrentOverride(forced, &enabled)
@@ -146,21 +158,21 @@ func TestResolveDialerTCPConcurrent(t *testing.T) {
 
 		concurrent.SetEnabled(true)
 		disabled := false
-		optOut := NewResolveDialer(ctx, NewDetour(&concurrentTestOutboundManager{outbound: newParallelOutbound()}, "detour", true), false, "", adapter.DNSQueryOptions{}, 0)
+		optOut := NewResolveDialer(ctx, newConcurrentTestDetour(t, newParallelOutbound()), false, "", adapter.DNSQueryOptions{}, 0)
 		setTCPConcurrentOverride(optOut, &disabled)
 		requireSerial(t, optOut)
 	})
 
 	t.Run("detours delegate to outbounds that dial address lists", func(t *testing.T) {
 		outbound := newParallelOutbound()
-		detour := NewDetour(&concurrentTestOutboundManager{outbound: outbound}, "detour", true)
+		detour := newConcurrentTestDetour(t, outbound)
 		requireRaced(t, NewResolveDialer(ctx, detour, false, "", adapter.DNSQueryOptions{}, 0))
 		require.Equal(t, [][]netip.Addr{{hanging, connecting}}, outbound.lists)
 	})
 
 	t.Run("detours without address lists stay serial", func(t *testing.T) {
 		outbound := &concurrentTestOutbound{dialer: &concurrentTestHangDialer{hang: hanging}}
-		detour := NewDetour(&concurrentTestOutboundManager{outbound: outbound}, "detour", true)
+		detour := newConcurrentTestDetour(t, outbound)
 		requireSerial(t, NewResolveDialer(ctx, detour, false, "", adapter.DNSQueryOptions{}, 0))
 	})
 
@@ -168,7 +180,7 @@ func TestResolveDialerTCPConcurrent(t *testing.T) {
 		concurrent.SetEnabled(false)
 		defer concurrent.SetEnabled(true)
 		outbound := newParallelOutbound()
-		detour := NewDetour(&concurrentTestOutboundManager{outbound: outbound}, "detour", true)
+		detour := newConcurrentTestDetour(t, outbound)
 		requireSerial(t, NewResolveDialer(ctx, detour, false, "", adapter.DNSQueryOptions{}, 0))
 		require.Empty(t, outbound.lists, "disabled dialers do not delegate")
 	})

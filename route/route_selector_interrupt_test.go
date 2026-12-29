@@ -48,7 +48,7 @@ func TestSelectorInterruptRoutedConnections(t *testing.T) {
 						outbounds := &testL3OutboundManager{outbounds: map[string]adapter.Outbound{selected.Tag(): selected, "next": next}}
 						groupCtx := service.ContextWith[adapter.OutboundManager](ctx, outbounds)
 						raw, err := group.NewSelector(groupCtx, nil, logger, "selector-"+selected.Tag(), option.SelectorOutboundOptions{
-							GroupCommonOption: option.GroupCommonOption{Outbounds: []string{selected.Tag(), "next"}}, InterruptExistConnections: policy != "keep",
+							GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: selected.Tag()}, {Tag: "next"}}}, InterruptExistConnections: policy != "keep",
 						})
 						require.NoError(t, err)
 						selector := raw.(*group.Selector)
@@ -64,13 +64,13 @@ func TestSelectorInterruptRoutedConnections(t *testing.T) {
 					case "selector":
 						selected = newSelector(leaf)
 					case "urltest":
-						raw, err := group.NewURLTest(groupCtx, nil, logger, "urltest", option.URLTestOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"leaf"}}})
+						raw, err := group.NewURLTest(groupCtx, nil, logger, "urltest", option.URLTestOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "leaf"}}}})
 						require.NoError(t, err)
 						urltest := raw.(*group.URLTest)
 						require.NoError(t, urltest.Start(adapter.StartStateStart, scope))
 						selected = urltest
 					case "loadbalance":
-						raw, err := group.NewLoadBalance(groupCtx, nil, logger, "loadbalance", option.LoadBalanceOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"leaf"}}, Strategy: group.StrategyRoundRobin})
+						raw, err := group.NewLoadBalance(groupCtx, nil, logger, "loadbalance", option.LoadBalanceOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "leaf"}}}, Strategy: group.StrategyRoundRobin})
 						require.NoError(t, err)
 						balance := raw.(*group.LoadBalance)
 						require.NoError(t, balance.Start(adapter.StartStateStart, scope))

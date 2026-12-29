@@ -34,7 +34,7 @@ func newRouteLoadBalance(t *testing.T, strategy string) *group.LoadBalance {
 	ctx := service.ContextWith[adapter.OutboundManager](context.Background(), manager)
 	ctx = service.ContextWithPtr(ctx, history)
 	outbound, err := group.NewLoadBalance(ctx, nil, logger.NOP(), "balance", option.LoadBalanceOutboundOptions{
-		GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"first", "second"}}, Strategy: strategy,
+		GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "first"}, {Tag: "second"}}}, Strategy: strategy,
 	})
 	require.NoError(t, err)
 	balance := outbound.(*group.LoadBalance)

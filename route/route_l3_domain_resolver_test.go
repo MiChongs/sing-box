@@ -180,8 +180,8 @@ func TestPreMatchResolvedFlowKeepsNestedGroupInterruptAndQUICCache(t *testing.T)
 			metadata.SniffDestination = originalDestination
 			metadata.Destination = M.ParseSocksaddr("example.com:443")
 			metadata.DestOverride = true
-			// A match-only resolve result must not replace the selected endpoint's resolver.
-			metadata.CacheIPs = []netip.Addr{netip.MustParseAddr("192.0.2.99")}
+			// A route-only resolve result must not replace the selected endpoint's resolver.
+			applyResolvedAddresses(&metadata, []netip.Addr{netip.MustParseAddr("192.0.2.99")}, true)
 
 			result := router.preMatchFlow(context.Background(), &metadata, originalDestination, nil, "")
 			require.Equal(t, adapter.PreMatchFlow, result.Action)

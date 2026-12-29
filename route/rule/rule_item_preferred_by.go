@@ -45,33 +45,7 @@ func (r *PreferredByItem) Start() error {
 }
 
 func (r *PreferredByItem) Match(metadata *adapter.InboundContext) bool {
-	var domainHost string
-	switch r.domainMatchStrategy {
-	case C.DomainMatchStrategyPreferFQDN:
-		if metadata.Destination.IsDomain() {
-			domainHost = metadata.Destination.Fqdn
-		} else if metadata.SniffHost != "" {
-			domainHost = metadata.SniffHost
-		} else {
-			domainHost = metadata.Domain
-		}
-	case C.DomainMatchStrategyFQDNOnly:
-		if metadata.Destination.IsDomain() {
-			domainHost = metadata.Destination.Fqdn
-		}
-	case C.DomainMatchStrategySniffHostOnly:
-		if metadata.SniffHost != "" {
-			domainHost = metadata.SniffHost
-		}
-	default:
-		if metadata.SniffHost != "" {
-			domainHost = metadata.SniffHost
-		} else if metadata.Destination.IsDomain() {
-			domainHost = metadata.Destination.Fqdn
-		} else {
-			domainHost = metadata.Domain
-		}
-	}
+	domainHost := metadata.DomainForMatchStrategy(r.domainMatchStrategy)
 	if domainHost != "" {
 		for _, outbound := range r.outbounds {
 			if outbound.PreferredDomain(metadata, domainHost) {
@@ -86,21 +60,10 @@ func (r *PreferredByItem) Match(metadata *adapter.InboundContext) bool {
 			}
 		}
 	}
-	if len(metadata.DestinationAddresses) > 0 || len(metadata.CacheIPs) > 0 {
-		for _, address := range metadata.DestinationAddresses {
-			for _, outbound := range r.outbounds {
-				if outbound.PreferredAddress(metadata, address) {
-					return true
-				}
-			}
-		}
-		if len(metadata.CacheIPs) > 0 {
-			for _, address := range metadata.CacheIPs {
-				for _, outbound := range r.outbounds {
-					if outbound.PreferredAddress(metadata, address) {
-						return true
-					}
-				}
+	for _, address := range metadata.DestinationAddresses {
+		for _, outbound := range r.outbounds {
+			if outbound.PreferredAddress(metadata, address) {
+				return true
 			}
 		}
 	}

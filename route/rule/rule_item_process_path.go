@@ -21,7 +21,7 @@ func NewProcessPathItem(processNameList []string) *ProcessPathItem {
 		processMap: make(map[string]bool),
 	}
 	for _, processName := range processNameList {
-		rule.processMap[processName] = true
+		rule.processMap[processMatchKey(processName)] = true
 	}
 	return rule
 }
@@ -35,7 +35,9 @@ func (r *ProcessPathItem) Match(metadata *adapter.InboundContext) bool {
 	if processInfo == nil {
 		return false
 	}
-	if slices.ContainsFunc(processInfo.ProcessPaths, func(processPath string) bool { return r.processMap[processPath] }) {
+	if slices.ContainsFunc(processInfo.ProcessPaths, func(processPath string) bool {
+		return r.processMap[processMatchKey(processPath)]
+	}) {
 		return true
 	}
 	if C.IsAndroid {

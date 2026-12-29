@@ -11,9 +11,9 @@ set -euo pipefail
 VERSION="${VERSION:-$(go run ./cmd/internal/read_tag 2>/dev/null || echo dev)}"
 DIST="${DIST:-dist}"
 
-TAGS_WINDOWS='with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_ccm,with_ocm,with_cloudflared,with_purego,with_xhttp,badlinkname,tfogo_checklinkname0'
+TAGS_WINDOWS='with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_netbird,with_ccm,with_ocm,with_cloudflared,with_purego,with_xhttp,badlinkname,tfogo_checklinkname0'
 TAGS_FREEBSD='with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_ccm,with_ocm,with_cloudflared,with_xhttp,badlinkname,tfogo_checklinkname0'
-TAGS_OTHERS='with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_ccm,with_ocm,with_cloudflared,with_xhttp,with_ebpf,badlinkname,tfogo_checklinkname0'
+TAGS_OTHERS='with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_netbird,with_ccm,with_ocm,with_cloudflared,with_xhttp,with_ebpf,badlinkname,tfogo_checklinkname0'
 
 LDFLAGS="-s -w -X internal/godebug.defaultGODEBUG=multipathtcp=0 -checklinkname=0 -buildid= -X github.com/sagernet/sing-box/constant.Version=${VERSION}"
 
@@ -59,6 +59,11 @@ build_one() {
 
   local name="sing-box-${VERSION}-${goos}-${goarch}${suffix}"
   local bin="${DIST}/${name}${ext}"
+  if [[ "$goos" == windows ]]; then
+    # Each Windows architecture needs its own adjacent wintun.dll.
+    bin="${DIST}/${name}/${name}${ext}"
+    go run ./cmd/internal/stage_wintun "$goarch" "${DIST}/${name}" || return 1
+  fi
   local log="logs/${goos}-${goarch}${suffix}.log"
 
   {
@@ -67,11 +72,11 @@ build_one() {
     if [[ -n "$extra_env" ]]; then
       extra_args="$extra_env"
     fi
-    CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" $extra_args \
+    env CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" $extra_args \
       go build -trimpath -buildvcs=false \
         -tags "$tags" \
         -ldflags "$LDFLAGS" \
-        -o "$bin" ./cmd/sing-box
+        -o "$bin" ./cmd/sing-box || return 1
     echo "[$(date +%H:%M:%S)] DONE  $name"
     ls -lh "$bin"
   } >"$log" 2>&1 \

@@ -350,6 +350,33 @@ func (c *ClientContext) PostHandshake(input []byte) (StepResult, error) {
 	return result, nil
 }
 
+// Shutdown returns the close_notify alert, which must be written to the peer
+// verbatim. Decrypt remains usable afterwards.
+func (c *ClientContext) Shutdown() ([]byte, error) {
+	controlToken := uint32(schannelShutdown)
+	controlBuffer := secBuffer{
+		cbBuffer:   uint32(unsafe.Sizeof(controlToken)),
+		bufferType: secbufferToken,
+		pvBuffer:   (*byte)(unsafe.Pointer(&controlToken)),
+	}
+	status := sspiApplyControlToken(&c.handle, &secBufferDesc{
+		ulVersion: secbufferVersion,
+		cBuffers:  1,
+		pBuffers:  &controlBuffer,
+	})
+	if status != secEOK {
+		return nil, sspiError("ApplyControlToken", status)
+	}
+	output, status, err := c.initializeSecurityContext(nil)
+	if err != nil {
+		return nil, err
+	}
+	if status != secEOK && status != secIContextExpired {
+		return nil, sspiError("InitializeSecurityContext(shutdown)", status)
+	}
+	return output, nil
+}
+
 func parseDecryptResult(input []byte, bufs []secBuffer, renegotiate bool) (DecryptResult, error) {
 	var result DecryptResult
 	var dataBuffer, extraBuffer *secBuffer
@@ -438,6 +465,15 @@ func cipherSuiteID(name string) uint16 {
 // RemoteCertificateChain returns freshly allocated DER bytes ordered
 // leaf → intermediates.
 func (c *ClientContext) RemoteCertificateChain() ([][]byte, error) {
+	return c.remoteCertificateChain(false)
+}
+
+// RemoteCertificateChainWithRoot includes the trust anchor for explicit CA pins.
+func (c *ClientContext) RemoteCertificateChainWithRoot() ([][]byte, error) {
+	return c.remoteCertificateChain(true)
+}
+
+func (c *ClientContext) remoteCertificateChain(includeRoot bool) ([][]byte, error) {
 	var leaf *windows.CertContext
 	status := sspiQueryContextAttributes(&c.handle, secpkgAttrRemoteCertContext, unsafe.Pointer(&leaf))
 	if status != secEOK {
@@ -448,7 +484,7 @@ func (c *ClientContext) RemoteCertificateChain() ([][]byte, error) {
 	}
 	defer windows.CertFreeCertificateContext(leaf)
 
-	chain, err := buildCertChainDER(leaf)
+	chain, err := buildCertChainDER(leaf, includeRoot)
 	if err != nil {
 		return [][]byte{certContextDER(leaf)}, nil
 	}
@@ -468,6 +504,28 @@ const handshakeContextReq = iscReqSequenceDetect |
 // final (error or more-data-needed), signalling that the caller must skip
 // extra-buffer post-processing.
 func (c *ClientContext) runInitializeSecurityContext(inputDesc *secBufferDesc, opLabel string) (StepResult, bool, error) {
+	var result StepResult
+	output, status, err := c.initializeSecurityContext(inputDesc)
+	if err != nil {
+		return result, true, err
+	}
+	result.Output = output
+	switch status {
+	case secEOK, secICompleteNeeded:
+		result.Done = true
+		return result, false, nil
+	case secIContinueNeeded, secICompleteAndContinue:
+		return result, false, nil
+	case secEIncompleteMessage:
+		c.valid = true
+		result.Incomplete = true
+		return result, true, nil
+	default:
+		return result, true, sspiError(opLabel, status)
+	}
+}
+
+func (c *ClientContext) initializeSecurityContext(inputDesc *secBufferDesc) ([]byte, syscall.Errno, error) {
 	var outputBufs [1]secBuffer
 	outputBufs[0].bufferType = secbufferToken
 	outputDesc := secBufferDesc{
@@ -506,29 +564,16 @@ func (c *ClientContext) runInitializeSecurityContext(inputDesc *secBufferDesc, o
 			if outputBufs[0].pvBuffer != nil {
 				sspiFreeContextBuffer(outputBufs[0].pvBuffer)
 			}
-			return StepResult{}, true, sspiError("CompleteAuthToken", completeStatus)
+			return nil, status, sspiError("CompleteAuthToken", completeStatus)
 		}
 	}
 
-	var result StepResult
+	var output []byte
 	if outputBufs[0].cbBuffer > 0 && outputBufs[0].pvBuffer != nil {
-		result.Output = unsafeSliceCopy(outputBufs[0].pvBuffer, int(outputBufs[0].cbBuffer))
+		output = unsafeSliceCopy(outputBufs[0].pvBuffer, int(outputBufs[0].cbBuffer))
 		sspiFreeContextBuffer(outputBufs[0].pvBuffer)
 	}
-
-	switch status {
-	case secEOK, secICompleteNeeded:
-		result.Done = true
-		return result, false, nil
-	case secIContinueNeeded, secICompleteAndContinue:
-		return result, false, nil
-	case secEIncompleteMessage:
-		c.valid = true
-		result.Incomplete = true
-		return result, true, nil
-	default:
-		return result, true, sspiError(opLabel, status)
-	}
+	return output, status, nil
 }
 
 func consumedFromExtra(extraBuf *secBuffer, inputLen int) (int, error) {
@@ -630,7 +675,7 @@ func certContextDER(ctx *windows.CertContext) []byte {
 	return out
 }
 
-func buildCertChainDER(leaf *windows.CertContext) ([][]byte, error) {
+func buildCertChainDER(leaf *windows.CertContext, includeRoot bool) ([][]byte, error) {
 	var chainPara windows.CertChainPara
 	chainPara.Size = uint32(unsafe.Sizeof(chainPara))
 	var chainCtx *windows.CertChainContext
@@ -639,10 +684,10 @@ func buildCertChainDER(leaf *windows.CertContext) ([][]byte, error) {
 		return nil, err
 	}
 	defer windows.CertFreeCertificateChain(chainCtx)
-	return extractCertChainDER(chainCtx)
+	return extractCertChainDER(chainCtx, includeRoot)
 }
 
-func extractCertChainDER(chainCtx *windows.CertChainContext) ([][]byte, error) {
+func extractCertChainDER(chainCtx *windows.CertChainContext, includeRoot bool) ([][]byte, error) {
 	if chainCtx == nil || chainCtx.ChainCount == 0 || chainCtx.Chains == nil {
 		return nil, E.New("schannel: empty certificate chain")
 	}
@@ -652,7 +697,7 @@ func extractCertChainDER(chainCtx *windows.CertChainContext) ([][]byte, error) {
 		return nil, E.New("schannel: empty certificate chain")
 	}
 	elements := unsafe.Slice(chain.Elements, int(chain.NumElements))
-	if len(elements) > 1 &&
+	if !includeRoot && len(elements) > 1 &&
 		chain.TrustStatus.ErrorStatus&windows.CERT_TRUST_IS_PARTIAL_CHAIN == 0 &&
 		isSelfSignedCertContext(elements[len(elements)-1].CertContext) {
 		elements = elements[:len(elements)-1]

@@ -659,7 +659,7 @@ func TestCountryFromTLD(t *testing.T) {
 
 func TestSubgroupsRegisterAndSelect(t *testing.T) {
 	registry := outbound.NewRegistry()
-	manager := outbound.NewManager(registry, nil, "")
+	manager := outbound.NewManager(registry, nil, option.OutboundReference{})
 	ctx := service.ContextWith[adapter.OutboundManager](context.Background(), manager)
 	options := option.SmartLoadBalanceOutboundOptions{
 		Region: option.SmartRegionOptions{

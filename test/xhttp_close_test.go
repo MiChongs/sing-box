@@ -96,7 +96,7 @@ func TestXHTTPCloseLogSelf(t *testing.T) {
 									},
 									RuleAction: option.RuleAction{
 										Action:       C.RuleActionTypeRoute,
-										RouteOptions: option.RouteActionOptions{Outbound: "vless-out"},
+										RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: "vless-out"}},
 									},
 								},
 							},

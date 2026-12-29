@@ -164,7 +164,7 @@ func (r *DNSRuleAction) UnmarshalJSONContext(ctx context.Context, data []byte) e
 }
 
 type _RouteActionOptions struct {
-	Outbound string `json:"outbound,omitempty" reference:"outbound"`
+	Outbound OutboundReference `json:"outbound,omitzero"`
 	RawRouteOptionsActionOptions
 }
 
@@ -332,7 +332,6 @@ type RouteActionResolve struct {
 	DisableOptimisticCache bool                  `json:"disable_optimistic_cache,omitempty"`
 	RewriteTTL             *uint32               `json:"rewrite_ttl,omitempty"`
 	ClientSubnet           *badoption.Prefixable `json:"client_subnet,omitempty"`
-	MatchOnly              bool                  `json:"match_only,omitempty"`
 }
 
 type DNSRouteActionPredefined struct {

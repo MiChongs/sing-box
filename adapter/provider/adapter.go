@@ -409,8 +409,8 @@ func (a *Adapter) RewriteDetourForProvider(opts []option.Outbound) {
 	for _, opt := range opts {
 		if dialerWrapper, ok := opt.Options.(option.DialerOptionsWrapper); ok {
 			dialerOptions := dialerWrapper.TakeDialerOptions()
-			if newDetour, found := tagMapping[dialerOptions.Detour]; found {
-				dialerOptions.Detour = newDetour
+			if newDetour, found := tagMapping[dialerOptions.Detour.Tag]; found {
+				dialerOptions.Detour.Tag = newDetour
 				dialerWrapper.ReplaceDialerOptions(dialerOptions)
 			}
 		}
@@ -427,8 +427,8 @@ func (a *Adapter) RewriteDetourForProviderEndpoints(opts []option.Endpoint) {
 	for _, opt := range opts {
 		if dialerWrapper, ok := opt.Options.(option.DialerOptionsWrapper); ok {
 			dialerOptions := dialerWrapper.TakeDialerOptions()
-			if newDetour, found := tagMapping[dialerOptions.Detour]; found {
-				dialerOptions.Detour = newDetour
+			if newDetour, found := tagMapping[dialerOptions.Detour.Tag]; found {
+				dialerOptions.Detour.Tag = newDetour
 				dialerWrapper.ReplaceDialerOptions(dialerOptions)
 			}
 		}

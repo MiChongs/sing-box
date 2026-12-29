@@ -103,16 +103,6 @@ func NewClientEndpoint(ctx context.Context, router adapter.Router, logger log.Co
 	headers := options.Headers.Build()
 	authority := headers.Get("Host")
 	headers.Del("Host")
-	if authority == "" {
-		server := options.ServerOptions.Build()
-		authority = server.String()
-		if server.Port == 443 {
-			authority = server.AddrString()
-			if server.IsIPv6() {
-				authority = "[" + authority + "]"
-			}
-		}
-	}
 	httpClient, err := http.NewClientWithTLS(ctx, logger, outboundDialer, options.ServerOptions, common.PtrValueOrDefault(options.TLS), options.DomainResolver, http.ClientOptions{
 		Authority:                  authority,
 		Username:                   options.Username,
@@ -151,7 +141,7 @@ func NewClientEndpoint(ctx context.Context, router adapter.Router, logger log.Co
 		Protocol:             options.Protocol,
 		Path:                 options.Path,
 		HTTP2ConnectMode:     options.HTTP2ConnectMode,
-		OmitCapsuleContextID: options.CapsuleIncludeContextID != nil && !*options.CapsuleIncludeContextID,
+		OmitCapsuleContextID: options.DisableCapsuleContextID,
 		Address:              options.Address,
 		AdvertiseRoutes:      options.AdvertiseRoutes,
 		Handler:              clientEndpoint,
@@ -177,6 +167,9 @@ func (c *ClientEndpoint) Start(stage adapter.StartStage, scope *adapter.Scope) e
 		c.deviceOptions = nil
 		scope.Add(c.client.Close)
 	case adapter.StartStatePostStart:
+		if c.onDemand {
+			c.SetKeepIdleConnections(false)
+		}
 		c.client.Start()
 	}
 	return nil
@@ -215,9 +208,7 @@ func (c *ClientEndpoint) WriteInboundBuffers(packetBuffers []*buf.Buffer) error 
 		buf.ReleaseMulti(packetBuffers)
 		return nil
 	}
-	err := c.device.WriteInboundBuffers(packetBuffers)
-	buf.ReleaseMulti(packetBuffers)
-	return err
+	return c.device.WriteInboundBuffers(packetBuffers)
 }
 
 func (c *ClientEndpoint) WaitWriteInboundBuffers(packetBuffers []*buf.Buffer) error {
@@ -225,9 +216,7 @@ func (c *ClientEndpoint) WaitWriteInboundBuffers(packetBuffers []*buf.Buffer) er
 		buf.ReleaseMulti(packetBuffers)
 		return nil
 	}
-	err := c.device.WaitWriteInboundBuffers(packetBuffers)
-	buf.ReleaseMulti(packetBuffers)
-	return err
+	return c.device.WaitWriteInboundBuffers(packetBuffers)
 }
 
 func (c *ClientEndpoint) FrontHeadroom() int {
@@ -251,13 +240,12 @@ func (c *ClientEndpoint) SetKeepIdleConnections(keep bool) {
 }
 
 func (c *ClientEndpoint) waitReady(ctx context.Context) error {
-	if !c.onDemand {
-		if !c.client.Ready() {
-			return E.New("endpoint is not ready yet")
-		}
+	if c.client.Ready() {
 		return nil
 	}
-	c.client.Resume()
+	if !c.onDemand {
+		return endpoint.ErrNotReady
+	}
 	waitCtx, cancel := context.WithTimeout(ctx, C.TCPTimeout)
 	defer cancel()
 	return c.client.WaitReady(waitCtx)
@@ -300,11 +288,8 @@ func (c *ClientEndpoint) NewDNSPacket(payload []byte, source M.Socksaddr, destin
 }
 
 func (c *ClientEndpoint) WritePackets(packets [][]byte) error {
-	if c.onDemand {
-		c.client.Resume()
-	}
 	if !c.client.Ready() {
-		return E.New("endpoint is not ready yet")
+		return endpoint.ErrNotReady
 	}
 	return c.client.WritePacketBuffers(common.Map(packets, func(packet []byte) *buf.Buffer {
 		packetBuffer := buf.NewSize(masque.PacketHeadroom + len(packet))
@@ -315,9 +300,6 @@ func (c *ClientEndpoint) WritePackets(packets [][]byte) error {
 }
 
 func (c *ClientEndpoint) writePacketBuffers(packetBuffers []*buf.Buffer) error {
-	if c.onDemand {
-		c.client.Resume()
-	}
 	return c.client.WritePacketBuffers(packetBuffers, false)
 }
 

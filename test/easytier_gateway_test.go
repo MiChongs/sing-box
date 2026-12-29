@@ -214,7 +214,7 @@ func TestEasyTierProxyNetworkAndPortForward(t *testing.T) {
 			},
 		},
 		Outbounds: []option.Outbound{{Type: C.TypeDirect, Tag: "direct", Options: &option.DirectOutboundOptions{}}},
-		Route:     &option.RouteOptions{Final: "direct"},
+		Route:     &option.RouteOptions{Final: option.OutboundReference{Tag: "direct"}},
 	})
 	peer, loaded := instance.Endpoint().Get("peer")
 	require.True(t, loaded)
@@ -279,7 +279,7 @@ func TestEasyTierExitNode(t *testing.T) {
 			},
 		},
 		Outbounds: []option.Outbound{{Type: C.TypeDirect, Tag: "direct", Options: &option.DirectOutboundOptions{}}},
-		Route:     &option.RouteOptions{Final: "direct"},
+		Route:     &option.RouteOptions{Final: option.OutboundReference{Tag: "direct"}},
 	})
 	peer, loaded := instance.Endpoint().Get("peer")
 	require.True(t, loaded)
@@ -432,7 +432,7 @@ func TestEasyTierWeb(t *testing.T) {
 			},
 		},
 		Outbounds: []option.Outbound{{Type: C.TypeDirect, Tag: "direct", Options: &option.DirectOutboundOptions{}}},
-		Route:     &option.RouteOptions{Final: "direct"},
+		Route:     &option.RouteOptions{Final: option.OutboundReference{Tag: "direct"}},
 	})
 	local, loaded := instance.Endpoint().Get("local")
 	require.True(t, loaded)

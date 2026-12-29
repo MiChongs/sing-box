@@ -242,7 +242,7 @@ func TestClashRuleMergeKeepsSubRules(t *testing.T) {
 					{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultRule{RawDefaultRule: option.RawDefaultRule{DomainSuffix: []string{"b.com"}}}},
 				},
 			},
-			RuleAction: option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: "proxy"}},
+			RuleAction: option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: "proxy"}}},
 		},
 	}
 	rule, err := NewRule(context.Background(), log.NewNOPFactory().NewLogger("test"), options, true)

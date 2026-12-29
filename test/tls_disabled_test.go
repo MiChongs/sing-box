@@ -83,7 +83,7 @@ func TestTLSDisabledOutboundSelf(t *testing.T) {
 								},
 								RuleAction: option.RuleAction{
 									Action:       C.RuleActionTypeRoute,
-									RouteOptions: option.RouteActionOptions{Outbound: "proxy-out"},
+									RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: "proxy-out"}},
 								},
 							},
 						},

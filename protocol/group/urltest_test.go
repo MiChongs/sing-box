@@ -170,7 +170,7 @@ func TestURLTestFailedMemberThatPassesIsTrusted(t *testing.T) {
 
 func TestURLTestManualSelection(t *testing.T) {
 	group, history, members := newURLTestTestGroup(t, startRecoveryTestServer(t), 2)
-	instance := &URLTest{ctx: context.Background(), group: group, logger: log.NewNOPFactory().Logger()}
+	instance := &URLTest{ctx: context.Background(), group: group, link: group.link, logger: log.NewNOPFactory().Logger()}
 	members[1].failing.Store(true)
 	require.False(t, instance.SelectOutbound(members[1].Tag()), "an unavailable member is rejected")
 	require.False(t, instance.SelectOutbound("missing"))

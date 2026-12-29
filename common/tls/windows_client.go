@@ -94,7 +94,7 @@ func (c *windowsClientConfig) ClientHandshake(ctx context.Context, conn net.Conn
 	if err != nil {
 		return nil, err
 	}
-	state, rawCerts, err := buildConnectionState(c.serverName, client)
+	state, rawCerts, err := buildConnectionState(c.serverName, client, len(c.certificatePinSHA256) > 0)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +246,7 @@ func isTimeoutError(err error) bool {
 	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
-func buildConnectionState(serverName string, client *schannel.ClientContext) (tls.ConnectionState, [][]byte, error) {
+func buildConnectionState(serverName string, client *schannel.ClientContext, includeRoot bool) (tls.ConnectionState, [][]byte, error) {
 	version, cipherSuite, err := client.ConnectionInfo()
 	if err != nil {
 		return tls.ConnectionState{}, nil, err
@@ -255,7 +255,12 @@ func buildConnectionState(serverName string, client *schannel.ClientContext) (tl
 	if err != nil {
 		return tls.ConnectionState{}, nil, err
 	}
-	rawCerts, err := client.RemoteCertificateChain()
+	var rawCerts [][]byte
+	if includeRoot {
+		rawCerts, err = client.RemoteCertificateChainWithRoot()
+	} else {
+		rawCerts, err = client.RemoteCertificateChain()
+	}
 	if err != nil {
 		return tls.ConnectionState{}, nil, err
 	}
@@ -327,6 +332,7 @@ type windowsTLSConn struct {
 var (
 	_ N.ExtendedConn    = (*windowsTLSConn)(nil)
 	_ N.ReadWaitCreator = (*windowsTLSConn)(nil)
+	_ N.WriteCloser     = (*windowsTLSConn)(nil)
 )
 
 type (
@@ -572,6 +578,38 @@ func (c *windowsTLSConn) WriteBuffer(buffer *buf.Buffer) error {
 	defer buffer.Release()
 	_, err := c.Write(buffer.Bytes())
 	return err
+}
+
+func (c *windowsTLSConn) CloseWrite() error {
+	err := c.beginWrite()
+	if err != nil {
+		return err
+	}
+	defer c.finishWrite()
+	cleanup, err := c.applyWriteDeadline()
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	token, err := c.shutdownToken()
+	if err != nil {
+		return err
+	}
+	_, err = c.rawConn.Write(token)
+	if err != nil {
+		_ = c.Close()
+		return E.Cause(err, "tls write")
+	}
+	return nil
+}
+
+func (c *windowsTLSConn) shutdownToken() ([]byte, error) {
+	c.contextAccess.Lock()
+	defer c.contextAccess.Unlock()
+	if c.client == nil {
+		return nil, net.ErrClosed
+	}
+	return c.client.Shutdown()
 }
 
 func (c *windowsTLSConn) CreateReadWaiter() (N.ReadWaiter, bool) {

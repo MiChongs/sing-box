@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"time"
 
 	"github.com/sagernet/sing-box/daemon"
 	E "github.com/sagernet/sing/common/exceptions"
@@ -132,10 +133,14 @@ func promptVPNBrowserCookies(prompter *authPrompter, loginURL string, request *d
 	writeAuthLine("")
 	writeAuthLine(" 1. Open this URL in any browser:")
 	writeAuthLine("      " + loginURL)
-	writeAuthLine(" 2. Sign in until the browser lands on:")
-	writeAuthLine("      " + request.FinalURL)
-	writeAuthLine(" 3. Open the developer tools (F12) > Application > Cookies, and read the")
-	writeAuthLine("    value of the cookie listed below for that page.")
+	if request.FinalURL != "" {
+		writeAuthLine(" 2. Sign in and wait for the browser to reach:")
+		writeAuthLine("      " + request.FinalURL)
+	} else {
+		writeAuthLine(" 2. Sign in to the VPN gateway.")
+	}
+	writeAuthLine(" 3. Open Developer Tools (F12) > Application > Cookies and enter")
+	writeAuthLine("    each requested cookie value for that site.")
 	writeAuthLine("")
 	var cookies []*daemon.VPNBrowserCookie
 	for index, name := range request.Names {
@@ -216,23 +221,18 @@ func openURLInBrowser(target string) error {
 	}
 }
 
-func promptVPNOpenURL(prompter *authPrompter, challenge *daemon.VPNAuthChallenge) error {
-	writeAuthLine("Complete authentication in your browser:")
-	writeAuthLine("")
-	writeAuthLine("  " + challenge.GetOpenURL())
-	writeAuthLine("")
+func promptOpenURL(prompter *authPrompter, target *daemon.VPNAuthURL, prompt string) error {
 	if authInputIsTerminal {
-		confirmed, err := prompter.promptConfirm("Open it now? [Y/n] ")
+		confirmed, err := prompter.promptConfirm(prompt)
 		if err != nil {
 			return err
 		}
-		if confirmed {
-			openErr := openURLInBrowser(challenge.GetOpenURL())
+		if confirmed && (target.Deadline == 0 || target.Deadline > time.Now().Unix()) {
+			openErr := openURLInBrowser(target.Url)
 			if openErr != nil {
 				writeAuthLine("failed to open the default browser: " + openErr.Error())
 			}
 		}
 	}
-	writeAuthLine("waiting for the server" + remainingSuffix(challenge))
 	return nil
 }

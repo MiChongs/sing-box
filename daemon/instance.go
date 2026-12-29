@@ -118,6 +118,8 @@ func (s *StartedService) newInstance(ctx context.Context, profileContent string,
 		}
 	}
 	ctx = urltest.ContextWithUnifiedDelay(ctx, options.Experimental != nil && options.Experimental.URLTestUnifiedDelay)
+	s.leakCheck.Configuration = options.RawMessage
+	ctx = service.ContextWithPtr(ctx, s.leakCheck)
 	urlTestHistoryStorage := urltest.NewHistoryStorage()
 	ctx = service.ContextWithPtr(ctx, urlTestHistoryStorage)
 	i := &Instance{

@@ -88,7 +88,7 @@ type DomainResolverOptionsWrapper interface {
 }
 
 type DialerOptions struct {
-	Detour string `json:"detour,omitempty" reference:"outbound"`
+	Detour OutboundReference `json:"detour,omitzero"`
 	AbstractDialerOptions
 }
 

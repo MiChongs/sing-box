@@ -104,7 +104,7 @@ func udpServer(server string) option.DNSServerOptions {
 	return option.DNSServerOptions{
 		Type: C.DNSTypeUDP,
 		Options: &option.RemoteDNSServerOptions{
-			RawLocalDNSServerOptions: option.RawLocalDNSServerOptions{DialerOptions: option.DialerOptions{Detour: "subscription-node"}},
+			RawLocalDNSServerOptions: option.RawLocalDNSServerOptions{DialerOptions: option.DialerOptions{Detour: option.OutboundReference{Tag: "subscription-node"}}},
 			DNSServerAddressOptions:  option.DNSServerAddressOptions{Server: server, ServerPort: 53},
 		},
 	}
@@ -201,7 +201,7 @@ func TestProviderDNSUpdateLifecycle(t *testing.T) {
 
 	// subscription options are not mutated, members dial directly and resolve
 	// server names through the fallback
-	require.Equal(t, "subscription-node", servers[0].Options.(*option.RemoteDNSServerOptions).Detour)
+	require.Equal(t, "subscription-node", servers[0].Options.(*option.RemoteDNSServerOptions).Detour.Tag)
 	created := registry.options[2].(*option.RemoteDNSServerOptions)
 	require.Empty(t, created.Detour)
 	require.NotNil(t, created.DomainResolver)

@@ -67,7 +67,7 @@ func newTestRuleRouters(t *testing.T) (*testRulesRouter, *testRulesDNSRouter) {
 				RawDefaultRule: option.RawDefaultRule{Domain: badoption.Listable[string]{outbound + ".example.com"}},
 				RuleAction: option.RuleAction{
 					Action:       C.RuleActionTypeRoute,
-					RouteOptions: option.RouteActionOptions{Outbound: outbound},
+					RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: outbound}},
 				},
 			},
 		}, false)

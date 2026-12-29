@@ -99,7 +99,7 @@ func TestQUICXSelf(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "quicx-out",
+								Outbound: option.OutboundReference{Tag: "quicx-out"},
 							},
 						},
 					},
@@ -192,7 +192,7 @@ func TestQUICXQLOG(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "quicx-out",
+								Outbound: option.OutboundReference{Tag: "quicx-out"},
 							},
 						},
 					},
@@ -292,7 +292,7 @@ func TestQUICXQLOGSizeLimit(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "quicx-out",
+								Outbound: option.OutboundReference{Tag: "quicx-out"},
 							},
 						},
 					},

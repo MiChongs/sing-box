@@ -1115,8 +1115,10 @@ func TestLongConnection_PassiveLeaseRenewal(t *testing.T) {
 	lease := serverEngine.ipam.v4Pool.leases[assignedIP]
 	serverEngine.ipam.mu.RUnlock()
 	require.NotNil(t, lease)
-	initialServerExpire := lease.ExpireAt()
-
+	// Simulate 20 seconds of inactivity on both clocks. Two time.Now calls
+	// can otherwise return the same value on Windows.
+	initialServerExpire := lease.ExpireAt().Add(-20 * time.Second)
+	lease.SetExpireAt(initialServerExpire)
 	lease.lastTouch.Store(time.Now().Unix() - 20)
 
 	dataPkt := buildTestIPv4TCP(netip.AddrPortFrom(assignedIP, 12345), netip.MustParseAddrPort("8.8.8.8:80"), 1000, 0, header.TCPFlagSyn, []byte("active-data"))

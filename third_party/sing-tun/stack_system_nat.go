@@ -1,0 +1,240 @@
+package tun
+
+import (
+	"context"
+	"maps"
+	"net/netip"
+	"sync"
+	"time"
+
+	"github.com/sagernet/sing-tun/gtcpip/header"
+)
+
+type TCPNat struct {
+	portIndex  uint16
+	portAccess sync.RWMutex
+	addrAccess sync.RWMutex
+	addrMap    map[tcpNatKey]uint16
+	portMap    map[uint16]*TCPSession
+	peakSize   int
+}
+
+type tcpNatKey struct {
+	Source      netip.AddrPort
+	Destination netip.AddrPort
+}
+
+type TCPSession struct {
+	sync.Mutex
+	Source      netip.AddrPort
+	Destination netip.AddrPort
+	LastActive  time.Time
+	established bool
+	finForward  bool
+	finReverse  bool
+	closed      bool
+}
+
+func NewNat(ctx context.Context) *TCPNat {
+	natMap := &TCPNat{
+		portIndex: 10000,
+		addrMap:   make(map[tcpNatKey]uint16),
+		portMap:   make(map[uint16]*TCPSession),
+	}
+	go natMap.loopCheckTimeout(ctx)
+	return natMap
+}
+
+func (n *TCPNat) loopCheckTimeout(ctx context.Context) {
+	ticker := time.NewTicker(flowSweepInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			n.checkTimeout()
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func (n *TCPNat) checkTimeout() {
+	now := time.Now()
+	type expiredSession struct {
+		port    uint16
+		session *TCPSession
+	}
+	var expired []expiredSession
+	n.portAccess.RLock()
+	for natPort, session := range n.portMap {
+		session.Lock()
+		timedOut := session.expiredLocked(now)
+		session.Unlock()
+		if timedOut {
+			expired = append(expired, expiredSession{port: natPort, session: session})
+		}
+	}
+	n.portAccess.RUnlock()
+	if len(expired) == 0 {
+		return
+	}
+	n.addrAccess.Lock()
+	n.portAccess.Lock()
+	for _, e := range expired {
+		e.session.Lock()
+		if n.portMap[e.port] == e.session && e.session.expiredLocked(now) {
+			delete(n.addrMap, tcpNatKey{Source: e.session.Source, Destination: e.session.Destination})
+			delete(n.portMap, e.port)
+		}
+		e.session.Unlock()
+	}
+	if n.peakSize > mapShrinkThreshold && len(n.portMap) <= n.peakSize/mapShrinkRatio {
+		addrMap := make(map[tcpNatKey]uint16, len(n.addrMap))
+		maps.Copy(addrMap, n.addrMap)
+		portMap := make(map[uint16]*TCPSession, len(n.portMap))
+		maps.Copy(portMap, n.portMap)
+		n.addrMap = addrMap
+		n.portMap = portMap
+		n.peakSize = len(portMap)
+	}
+	n.portAccess.Unlock()
+	n.addrAccess.Unlock()
+}
+
+func (s *TCPSession) expiredLocked(now time.Time) bool {
+	var timeout time.Duration
+	switch {
+	case s.closed:
+		timeout = tcpClosingTimeout
+	case s.established && !s.finForward && !s.finReverse:
+		timeout = tcpEstablishedTimeout
+	default:
+		timeout = tcpTransitoryTimeout
+	}
+	return now.Sub(s.LastActive) > timeout
+}
+
+func (n *TCPNat) LookupBack(port uint16, flags header.TCPFlags) *TCPSession {
+	n.portAccess.RLock()
+	session := n.portMap[port]
+	n.portAccess.RUnlock()
+	if session != nil {
+		session.observe(flags, true)
+	}
+	return session
+}
+
+func (s *TCPSession) observe(flags header.TCPFlags, reverse bool) bool {
+	s.Lock()
+	defer s.Unlock()
+	if s.closed && !reverse && flags&header.TCPFlagSyn != 0 && flags&header.TCPFlagAck == 0 {
+		return false
+	}
+	if !reverse && flags&header.TCPFlagSyn == 0 && flags&header.TCPFlagAck != 0 {
+		s.established = true
+	}
+	if flags&header.TCPFlagRst != 0 {
+		s.closed = true
+	} else if flags&header.TCPFlagFin != 0 {
+		if reverse {
+			s.finReverse = true
+		} else {
+			s.finForward = true
+		}
+		if s.finForward && s.finReverse {
+			s.closed = true
+		}
+	} else if time.Since(s.LastActive) <= time.Second {
+		return true
+	}
+	s.LastActive = time.Now()
+	return true
+}
+
+func (n *TCPNat) Lookup(source netip.AddrPort, destination netip.AddrPort, flags header.TCPFlags) uint16 {
+	key := tcpNatKey{Source: source, Destination: destination}
+	n.addrAccess.RLock()
+	port, loaded := n.addrMap[key]
+	n.addrAccess.RUnlock()
+	if loaded && n.observe(port, flags) {
+		return port
+	}
+	n.addrAccess.Lock()
+	defer n.addrAccess.Unlock()
+	port, loaded = n.addrMap[key]
+	if loaded && n.observe(port, flags) {
+		return port
+	}
+	n.portAccess.Lock()
+	defer n.portAccess.Unlock()
+	nextPort, ok := n.allocatePortLocked(time.Now())
+	if !ok {
+		return 0
+	}
+	if loaded {
+		delete(n.portMap, port)
+	}
+	n.portMap[nextPort] = &TCPSession{
+		Source:      source,
+		Destination: destination,
+		LastActive:  time.Now(),
+	}
+	n.addrMap[key] = nextPort
+	if len(n.portMap) > n.peakSize {
+		n.peakSize = len(n.portMap)
+	}
+	return nextPort
+}
+
+func (n *TCPNat) observe(port uint16, flags header.TCPFlags) bool {
+	n.portAccess.RLock()
+	session := n.portMap[port]
+	n.portAccess.RUnlock()
+	return session != nil && session.observe(flags, false)
+}
+
+func (n *TCPNat) allocatePortLocked(now time.Time) (uint16, bool) {
+	var (
+		closedPort    uint16
+		closedSession *TCPSession
+		closedAt      time.Time
+	)
+	// Prefer an unused or expired port. A closed port is only reclaimed after
+	// the entire selector space has been exhausted, preserving its closing
+	// grace period for delayed packets.
+	for range 65535 - 10000 + 1 {
+		nextPort := n.portIndex
+		if nextPort == 0 {
+			nextPort = 10000
+			n.portIndex = 10001
+		} else {
+			n.portIndex++
+		}
+		session, occupied := n.portMap[nextPort]
+		if !occupied {
+			return nextPort, true
+		}
+		session.Lock()
+		expired := session.expiredLocked(now)
+		if !expired && session.closed && (closedSession == nil || session.LastActive.Before(closedAt)) {
+			closedPort = nextPort
+			closedSession = session
+			closedAt = session.LastActive
+		}
+		session.Unlock()
+		if expired {
+			n.removeSessionLocked(nextPort, session)
+			return nextPort, true
+		}
+	}
+	if closedSession != nil {
+		n.removeSessionLocked(closedPort, closedSession)
+		return closedPort, true
+	}
+	return 0, false
+}
+
+func (n *TCPNat) removeSessionLocked(port uint16, session *TCPSession) {
+	delete(n.addrMap, tcpNatKey{Source: session.Source, Destination: session.Destination})
+	delete(n.portMap, port)
+}

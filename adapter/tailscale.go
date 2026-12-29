@@ -8,7 +8,7 @@ import (
 
 type TailscaleEndpoint interface {
 	SubscribeTailscaleStatus(ctx context.Context, fn func(*TailscaleEndpointStatus)) error
-	StartTailscalePing(ctx context.Context, peerIP string, fn func(*TailscalePingResult)) error
+	StartTailscalePing(ctx context.Context, peerIP string, fn func(*TailscalePingResult) error) error
 	SetTailscaleExitNode(ctx context.Context, stableID string) error
 	Logout(ctx context.Context) error
 	Reauthenticate(ctx context.Context) error
@@ -98,6 +98,7 @@ type TailscalePeer struct {
 
 type ShellSession interface {
 	MasterFD() int32
+	StderrFD() int32
 	Resize(rows int32, cols int32) error
 	Signal(signal int32) error
 	WaitExit() (int32, error)

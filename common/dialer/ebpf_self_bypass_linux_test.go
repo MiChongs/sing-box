@@ -179,7 +179,7 @@ func (*selfBypassTestNetworkManager) DefaultInterface() string {
 	return ""
 }
 
-func (*selfBypassTestNetworkManager) AutoDetectInterfaceFunc() control.Func {
+func (*selfBypassTestNetworkManager) AutoDetectInterfaceFunc(_ **control.Interface) control.Func {
 	return nil
 }
 

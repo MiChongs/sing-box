@@ -298,6 +298,7 @@ Timeout for sniffing.
 ```json
 {
   "action": "resolve",
+  "route_only": false,
   "server": "",
   "strategy": "",
   "disable_cache": false,
@@ -308,7 +309,31 @@ Timeout for sniffing.
 }
 ```
 
-`resolve` resolve request destination from domain to IP addresses.
+`resolve` looks up IP addresses for the destination domain.
+
+#### route_only
+
+<Callout type="info" title="Since sing-box 1.15.0-beta.4" />
+
+Defaults to `false`. Enable this option to use the answers for subsequent routing rules only.
+Replace `"match_only": true` with `"route_only": true`. The old field is no longer accepted.
+
+```json
+[
+  { "action": "resolve", "server": "dial-dns" },
+  { "action": "resolve", "server": "route-dns", "route_only": true },
+  { "ip_cidr": "192.0.2.0/24", "action": "route", "outbound": "proxy" }
+]
+```
+
+Only the answers from `route-dns` are matched against the CIDR in this example. The connection still uses the answers from `dial-dns`.
+Each lookup replaces the addresses used for matching. The most recent ordinary lookup supplies the addresses for dialing.
+
+Without an ordinary lookup, Direct, VPN endpoints, SOCKS4 and Tailcat follow their own `domain_resolver`, `inner_domain_resolver` or protocol settings. Proxies that support domain names can forward them.
+Only VLESS and VMess UDP connections that actually use `packetaddr` and require an IP reuse the routing answers.
+
+`ip_version` follows the current address set. IPv4-mapped IPv6 addresses count as IPv4. Mixed results have no single version.
+A destination change through sniffing or `override_address` clears the old addresses. Internal DNS queries start with independent address state.
 
 #### server
 

@@ -102,7 +102,7 @@ func TestNaiveSelf(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "naive-out",
+								Outbound: option.OutboundReference{Tag: "naive-out"},
 							},
 						},
 					},
@@ -199,7 +199,7 @@ func TestNaiveSelfECH(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "naive-out",
+								Outbound: option.OutboundReference{Tag: "naive-out"},
 							},
 						},
 					},
@@ -307,7 +307,7 @@ func TestNaiveSelfInsecureConcurrency(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "naive-out",
+								Outbound: option.OutboundReference{Tag: "naive-out"},
 							},
 						},
 					},
@@ -434,7 +434,7 @@ func TestNaiveSelfQUIC(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "naive-out",
+								Outbound: option.OutboundReference{Tag: "naive-out"},
 							},
 						},
 					},
@@ -537,7 +537,7 @@ func TestNaiveSelfQUICCongestionControl(t *testing.T) {
 								RuleAction: option.RuleAction{
 									Action: C.RuleActionTypeRoute,
 									RouteOptions: option.RouteActionOptions{
-										Outbound: "naive-out",
+										Outbound: option.OutboundReference{Tag: "naive-out"},
 									},
 								},
 							},
@@ -635,7 +635,7 @@ func TestNaiveSelfPTLS(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "naive-out",
+								Outbound: option.OutboundReference{Tag: "naive-out"},
 							},
 						},
 					},
@@ -756,7 +756,7 @@ func TestNaiveSelfPTLSFallback(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "naive-out",
+								Outbound: option.OutboundReference{Tag: "naive-out"},
 							},
 						},
 					},

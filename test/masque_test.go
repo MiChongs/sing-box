@@ -57,7 +57,10 @@ func startMASQUEConfigured(t *testing.T, serverVersions []int, clientVersion int
 	masquePort := reserveEchoPort(t)
 	environment.serverPort = masquePort
 	_, certPem, keyPem := createSelfSignedCertificate(t, "example.org")
-	users := []option.VPNServerUser{{Username: "sekai", Password: "password"}}
+	users := []option.MASQUEServerUser{{
+		VPNServerUser: option.VPNServerUser{Username: "sekai", Password: "password"},
+		AllowedRoutes: clientRoutes,
+	}}
 	serverOptions := masqueInstanceOptions(C.TypeMASQUEServer, &option.MASQUEServerEndpointOptions{
 		ListenOptions: option.ListenOptions{
 			Listen:     common.Ptr(badoption.Addr(netip.MustParseAddr("127.0.0.1"))),
@@ -143,7 +146,7 @@ func masqueInstanceOptions(endpointType string, endpointOptions any, proxyPort u
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "masque",
+								Outbound: option.OutboundReference{Tag: "masque"},
 							},
 						},
 					},
@@ -157,7 +160,7 @@ func masqueInstanceOptions(endpointType string, endpointOptions any, proxyPort u
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "direct",
+								Outbound: option.OutboundReference{Tag: "direct"},
 								RawRouteOptionsActionOptions: option.RawRouteOptionsActionOptions{
 									OverrideAddress: overrideAddress,
 								},
@@ -256,7 +259,7 @@ func TestMASQUEHTTP2ConnectMode(t *testing.T) {
 				Path:                    "/vpn",
 				Protocol:                "example-ip",
 				HTTP2ConnectMode:        mode,
-				CapsuleIncludeContextID: common.Ptr(false),
+				DisableCapsuleContextID: true,
 				Address:                 []netip.Prefix{address},
 				OnDemand:                true,
 			}, reserveLoopbackTCPPort(t), ""))
@@ -283,6 +286,15 @@ func TestMASQUEAdvertiseRoutes(t *testing.T) {
 }
 
 func TestMASQUEInnerDomainResolver(t *testing.T) {
+	testMASQUEInnerDomainResolver(t, false)
+}
+
+func TestResolveRouteOnlyMASQUE(t *testing.T) {
+	testMASQUEInnerDomainResolver(t, true)
+}
+
+func testMASQUEInnerDomainResolver(t *testing.T, routeOnly bool) {
+	t.Helper()
 	newHosts := func(tag string, entries map[string]string) option.DNSServerOptions {
 		hosts := new(badjson.TypedMap[string, option.HostsDNSPredefinedValue])
 		for domain, address := range entries {
@@ -304,6 +316,18 @@ func TestMASQUEInnerDomainResolver(t *testing.T) {
 					},
 					Final: "default",
 				}}
+				if routeOnly {
+					// Neither dummy address is reachable through the tunnel.
+					options.DNS.Servers = append(options.DNS.Servers, newHosts("routing", map[string]string{
+						"server.invalid": "192.0.2.1", "client.invalid": "192.0.2.2",
+					}))
+					resolve := tcpConcurrentResolve("routing")
+					resolve.ResolveOptions.RouteOnly = true
+					options.Route.Rules = append([]option.Rule{
+						tcpConcurrentRule("server.invalid", resolve),
+						tcpConcurrentRule("client.invalid", resolve),
+					}, options.Route.Rules...)
+				}
 			}
 			server.Endpoints[0].Options.(*option.MASQUEServerEndpointOptions).InnerDomainResolver = &option.DomainResolveOptions{Server: "inner"}
 			clientOptions := client.Endpoints[0].Options.(*option.MASQUEClientEndpointOptions)

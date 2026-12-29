@@ -7,7 +7,7 @@
 [![Last Commit](https://img.shields.io/github/last-commit/MiChongs/sing-box/xiaobaf14g-testing)](https://github.com/MiChongs/sing-box/commits/xiaobaf14g-testing)
 [![Code Size](https://img.shields.io/github/languages/code-size/MiChongs/sing-box)](https://github.com/MiChongs/sing-box)
 
-本项目是 [sing-box](https://github.com/SagerNet/sing-box) 的衍生版本，基于 [reF1nd/sing-box](https://github.com/reF1nd/sing-box) 维护。在兼容上游配置格式的前提下，本分支新增 Smart 出站组、XHTTP 传输、VLESS Encryption、QUICX、Nowhere、AnyX（含 PseudoVPN 三层透传）与 mieru 协议、幻影 TLS、nested 嵌套代理组以及 EasyTier 端点，增强了订阅 Provider，扩展了 Clash API，并为 Windows、Linux、macOS、FreeBSD 与 Android 提供命令行程序的发布构建，SFA、SFW、SFL 图形客户端按需构建。当前同步至上游 sing-box 1.15.0-beta.3。
+本项目是 [sing-box](https://github.com/SagerNet/sing-box) 的衍生版本，基于 [reF1nd/sing-box](https://github.com/reF1nd/sing-box) 维护。在兼容上游配置格式的前提下，本分支新增 Smart 出站组、XHTTP 传输、VLESS Encryption、QUICX、Nowhere、AnyX（含 PseudoVPN 三层透传）与 mieru 协议、幻影 TLS、nested 嵌套代理组以及 EasyTier 端点，增强了订阅 Provider，扩展了 Clash API，并为 Windows、Linux、macOS、FreeBSD 与 Android 提供命令行程序的发布构建，SFA、SFW、SFL 图形客户端按需构建。当前同步至上游 sing-box 1.15.0-beta.7。
 
 完整文档：<https://michongs.github.io/sing-box/>（[简体中文](https://michongs.github.io/sing-box/zh-Hans/docs/) · [English](https://michongs.github.io/sing-box/en/docs/)）
 
@@ -24,6 +24,7 @@
 - [nested 嵌套代理组](#nested-嵌套代理组)
 - [EasyTier 端点](#easytier-端点)
 - [eBPF 入站](#ebpf-入站)
+- [域名解析与分流](#域名解析与分流)
 - [TCP 并发拨号](#tcp-并发拨号)
 - [订阅 Provider 扩展](#订阅-provider-扩展)
 - [Clash API 扩展](#clash-api-扩展)
@@ -541,6 +542,20 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 完整说明参见 [eBPF 入站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/inbound/ebpf/)、[内核要求](https://michongs.github.io/sing-box/zh-Hans/docs/manual/misc/ebpf-kernel-requirements/)与[故障排查](https://michongs.github.io/sing-box/zh-Hans/docs/manual/misc/ebpf-troubleshooting/)。
 
+## 域名解析与分流
+
+从上游 `v1.15.0-beta.4` 开始，`resolve` 支持 `route_only`。**请将旧配置中的 `"match_only": true` 改为 `"route_only": true`**。本分支已移除旧字段，保留旧字段会导致配置检查失败。
+
+```json
+{ "action": "resolve", "server": "route-dns", "route_only": true }
+```
+
+- **分流与建连分开。** 直连、WireGuard、Tailscale、NetBird、MASQUE、OpenVPN、OpenConnect、IKEv2、SSTP、SOCKS4 和 Tailcat 按自身解析策略处理域名，支持域名的代理仍可传递域名。仅当 VLESS 或 VMess 的 UDP 实际使用 `packetaddr` 且需要 IP 时，才复用分流结果。
+- **多次解析各有用途。** 后续规则只匹配最新解析结果。若此前已有普通 `resolve`，建连时会恢复最后一次普通解析的地址。
+- **地址与版本同步。** `ip_version` 将 IPv4 映射的 IPv6 地址按 IPv4 处理。嗅探覆写目标或使用 `override_address` 会清除旧结果，内部 DNS 查询也会隔离解析状态。
+
+参见 [resolve 配置与多次解析示例](docs-site/content/translations/configuration/route/rule_action.zh-Hans.mdx#route_only)。
+
 ## TCP 并发拨号
 
 `dns.tcp_concurrent` 对域名解析出的多个地址并发建立 TCP 连接，采用最先建立的连接，对应 mihomo 的 `tcp-concurrent`。
@@ -683,7 +698,9 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 ## 发布产物
 
-推送 `v*` 标签或手动触发 `xiaobaf14g-release.yml` 工作流后，将构建全部产物并发布至 [Releases](https://github.com/MiChongs/sing-box/releases)。版本号格式为 `<上游版本>-xiaobaf14g.<序号>`（例如 `1.15.0-beta.3-xiaobaf14g.1`），包含 `-alpha`、`-beta` 或 `-rc` 的版本标记为预发布版本。
+推送 `v*` 标签或手动触发 `xiaobaf14g-release.yml` 工作流后，将构建全部产物并发布至 [Releases](https://github.com/MiChongs/sing-box/releases)。版本号格式为 `<上游版本>-xiaobaf14g.<序号>`（例如 `1.15.0-beta.7-xiaobaf14g.1`），包含 `-alpha`、`-beta` 或 `-rc` 的版本标记为预发布版本。
+
+Windows 版的压缩包包含 `wintun.dll` 和 `licenses/wintun.txt`。使用 TUN 时请将对应架构的 DLL 与程序放在同一目录。
 
 命令行程序的文件名格式为 `sing-box-<版本>-<系统>-<架构>[<后缀>].tar.gz`。
 
@@ -724,6 +741,8 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 ## 从源码构建
 
+[third_party](third_party/README.md) 中保留了与 beta.7 同步的四个定制 Go 模块，构建时请保留这些目录。
+
 发布构建当前使用 Go 1.27.5，构建标记与链接器参数分别维护在 `release/DEFAULT_BUILD_TAGS_*` 与 `release/LDFLAGS` 中。以 Linux、macOS 或 FreeBSD 为目标时，可使用以下命令构建：
 
 ```bash
@@ -733,7 +752,7 @@ go build -trimpath \
   ./cmd/sing-box
 ```
 
-- 以 Windows 为目标时，改用 `release/DEFAULT_BUILD_TAGS_WINDOWS`，并移除其中的 `with_naive_outbound`。
+- 以 Windows 为目标时，改用 `release/DEFAULT_BUILD_TAGS_WINDOWS`，并移除其中的 `with_naive_outbound`。在构建主机上运行 `go run ./cmd/internal/stage_wintun amd64 .` 可将 Wintun 和许可证复制到当前目录，按目标架构替换 `amd64`。
 - 在标记列表末尾追加 `,with_ebpf`（仅 Linux 与 Android）或 `,with_easytier`，即可启用对应功能。
 - 通过 `-ldflags "-X github.com/sagernet/sing-box/constant.Version=<版本>"` 写入版本号。
 - 以 `amd64` 为目标时，可设置 `GOAMD64=v3` 或 `GOAMD64=v4` 构建针对新型处理器优化的版本。

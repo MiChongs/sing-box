@@ -837,7 +837,7 @@ func TestNowhereV3DefaultStackForwarding(t *testing.T) {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "nowhere-out",
+								Outbound: option.OutboundReference{Tag: "nowhere-out"},
 							},
 						},
 					},
@@ -966,7 +966,7 @@ func nowhereInstanceOptions(
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "nowhere-out",
+								Outbound: option.OutboundReference{Tag: "nowhere-out"},
 							},
 						},
 					},
@@ -1073,7 +1073,7 @@ func startNowhereClientBoxWithQUICOptions(t *testing.T, certPem string, quicOpti
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "nowhere-out",
+								Outbound: option.OutboundReference{Tag: "nowhere-out"},
 							},
 						},
 					},

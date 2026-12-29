@@ -127,6 +127,9 @@ func (h *Outbound) DialContext(ctx context.Context, network string, destination 
 		case N.NetworkUDP:
 			h.logger.InfoContext(ctx, "outbound packet connection to ", destination)
 		}
+		if h.packetAddr && N.NetworkName(network) == N.NetworkUDP && destination.IsDomain() {
+			destination = dialer.PacketAddrDestination(ctx, destination)
+		}
 		return (*vlessDialer)(h).DialContext(ctx, network, destination)
 	} else {
 		switch N.NetworkName(network) {
@@ -142,6 +145,9 @@ func (h *Outbound) DialContext(ctx context.Context, network string, destination 
 func (h *Outbound) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
 	if h.multiplexDialer == nil {
 		h.logger.InfoContext(ctx, "outbound packet connection to ", destination)
+		if h.packetAddr && destination.IsDomain() {
+			return dialer.ListenPacketAddr(ctx, destination, (*vlessDialer)(h).ListenPacket)
+		}
 		return (*vlessDialer)(h).ListenPacket(ctx, destination)
 	} else {
 		h.logger.InfoContext(ctx, "outbound multiplex packet connection to ", destination)

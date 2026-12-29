@@ -40,37 +40,10 @@ func NewDomainRegexItem(expressions []string, domainMatchStrategy C.DomainMatchS
 }
 
 func (r *DomainRegexItem) Match(metadata *adapter.InboundContext) bool {
-	var domainHost string
-	switch r.domainMatchStrategy {
-	case C.DomainMatchStrategyPreferFQDN:
-		if metadata.Destination.IsDomain() {
-			domainHost = metadata.Destination.Fqdn
-		} else if metadata.SniffHost != "" {
-			domainHost = metadata.SniffHost
-		} else {
-			domainHost = metadata.Domain
-		}
-	case C.DomainMatchStrategyFQDNOnly:
-		if metadata.Destination.IsDomain() {
-			domainHost = metadata.Destination.Fqdn
-		}
-	case C.DomainMatchStrategySniffHostOnly:
-		if metadata.SniffHost != "" {
-			domainHost = metadata.SniffHost
-		}
-	default:
-		if metadata.SniffHost != "" {
-			domainHost = metadata.SniffHost
-		} else if metadata.Destination.IsDomain() {
-			domainHost = metadata.Destination.Fqdn
-		} else {
-			domainHost = metadata.Domain
-		}
-	}
+	domainHost := metadata.DomainForMatchStrategy(r.domainMatchStrategy)
 	if domainHost == "" {
 		return false
 	}
-	domainHost = strings.ToLower(domainHost)
 	for _, matcher := range r.matchers {
 		if matcher.MatchString(domainHost) {
 			return true

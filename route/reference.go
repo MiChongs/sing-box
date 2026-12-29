@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/urltest"
@@ -40,7 +39,6 @@ type ReferenceManager struct {
 	domainResolvers        map[domainResolverKey][]string
 	subscriber             *observable.Subscriber[struct{}]
 	pauseManager           pause.Manager
-	devicePaused           atomic.Bool
 	keepIdle               map[any]bool
 	unreferencedTransports map[string]bool
 }
@@ -51,7 +49,7 @@ func NewReferenceManager(ctx context.Context, logger log.ContextLogger, options 
 		staticTransports []string
 	)
 	if options.NTP != nil && options.NTP.Enabled {
-		staticOutbounds = append(staticOutbounds, options.NTP.Detour)
+		staticOutbounds = append(staticOutbounds, options.NTP.Detour.Tag)
 		staticTransports = append(staticTransports, domainResolverServer(options.NTP.DialerOptions))
 	}
 	domainResolvers := make(map[domainResolverKey][]string)
@@ -97,6 +95,7 @@ func NewReferenceManager(ctx context.Context, logger log.ContextLogger, options 
 		staticOutbounds:  staticOutbounds,
 		staticTransports: staticTransports,
 		domainResolvers:  domainResolvers,
+		subscriber:       observable.NewSubscriber[struct{}](1),
 		pauseManager:     service.FromContext[pause.Manager](ctx),
 	}
 }
@@ -160,41 +159,29 @@ func (m *ReferenceManager) Start(stage adapter.StartStage, scope *adapter.Scope)
 	if stage != adapter.StartStateStarted {
 		return nil
 	}
-	subscriber := observable.NewSubscriber[struct{}](1)
-	m.domainResolversAccess.Lock()
-	m.subscriber = subscriber
-	m.domainResolversAccess.Unlock()
-	scope.Add(subscriber.Close)
+	scope.Add(m.subscriber.Close)
 	history := service.PtrFromContext[urltest.HistoryStorage](m.ctx)
 	if history != nil {
-		history.AddUpdateHook(subscriber)
+		history.AddUpdateHook(m.subscriber)
 	}
 	clashMode := service.PtrFromContext[clashmode.Manager](m.ctx)
 	if clashMode != nil {
-		clashMode.AddUpdateHook(subscriber)
+		clashMode.AddUpdateHook(m.subscriber)
 	}
-	if m.pauseManager != nil {
-		m.devicePaused.Store(m.pauseManager.IsDevicePaused())
-	}
-	m.update()
-	go m.loop()
 	if m.pauseManager != nil {
 		pauseCallback := m.pauseManager.RegisterCallback(func(event int) {
 			switch event {
-			case pause.EventDevicePaused:
-				m.devicePaused.Store(true)
-			case pause.EventDeviceWake:
-				m.devicePaused.Store(false)
-			default:
-				return
+			case pause.EventDevicePaused, pause.EventDeviceWake:
+				m.subscriber.Emit(struct{}{})
 			}
-			subscriber.Emit(struct{}{})
 		})
 		scope.Add(func() error {
 			m.pauseManager.UnregisterCallback(pauseCallback)
 			return nil
 		})
 	}
+	m.update()
+	go m.loop()
 	return nil
 }
 
@@ -328,7 +315,7 @@ func (m *ReferenceManager) update() {
 
 	referenceProviderTransports(transportManager, referencedOutbounds, referencedTransports)
 
-	devicePaused := m.devicePaused.Load()
+	devicePaused := m.pauseManager != nil && m.pauseManager.IsDevicePaused()
 	keepIdle := make(map[any]bool)
 	for _, outbound := range outboundManager.Outbounds() {
 		keeper, isKeeper := outbound.(adapter.IdleConnectionKeeper)
@@ -406,10 +393,6 @@ func (m *ReferenceManager) applyKeepIdle(keepIdle map[any]bool, target idleTarge
 	keepIdle[target.value] = target.keep
 	previous, tracked := m.keepIdle[target.value]
 	if tracked && previous == target.keep {
-		_, isOnDemandEndpoint := target.value.(adapter.OnDemandEndpoint)
-		if !target.keep && isOnDemandEndpoint {
-			target.keeper.SetKeepIdleConnections(false)
-		}
 		return
 	}
 	if !target.keep {

@@ -177,10 +177,10 @@ func (m *nestedMember) build() (adapter.Outbound, *adapter.Scope, error) {
 		return nil, nil, E.New("nested member [", m.tag, "]: outbound type ", m.outboundType, " does not dial through a detour")
 	}
 	dialerOptions := wrapper.TakeDialerOptions()
-	if dialerOptions.Detour != "" && dialerOptions.Detour != parent.detour {
-		parent.logger.Debug("nested member [", m.tag, "]: detour [", dialerOptions.Detour, "] of [", m.rawTag, "] is replaced by [", parent.detour, "]")
+	if dialerOptions.Detour.Tag != "" && dialerOptions.Detour.Tag != parent.detour {
+		parent.logger.Debug("nested member [", m.tag, "]: detour [", dialerOptions.Detour.Tag, "] of [", m.rawTag, "] is replaced by [", parent.detour, "]")
 	}
-	dialerOptions.Detour = parent.detour
+	dialerOptions.Detour = option.OutboundReference{Tag: parent.detour}
 	wrapper.ReplaceDialerOptions(dialerOptions)
 	inner, err := parent.registry.CreateOutbound(parent.ctx, parent.router, parent.logger, m.tag, m.outboundType, options)
 	if err != nil {
@@ -245,6 +245,8 @@ func (m *nestedMember) target(ctx context.Context, network string) (adapter.Outb
 	adapter.RecordGroupDial(ctx, m.tag, leaf)
 	return target, nil
 }
+
+func (m *nestedMember) DialThroughGroup() {}
 
 func (m *nestedMember) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
 	target, err := m.target(ctx, N.NetworkName(network))

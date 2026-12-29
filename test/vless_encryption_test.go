@@ -110,7 +110,7 @@ func testVLESSEncryptionVision(t *testing.T, mode string) {
 							Action: C.RuleActionTypeRoute,
 
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "vless-out",
+								Outbound: option.OutboundReference{Tag: "vless-out"},
 							},
 						},
 					},

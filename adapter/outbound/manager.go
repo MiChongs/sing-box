@@ -26,7 +26,10 @@ type Manager struct {
 	referenceTracker    adapter.DomainResolverReferenceTracker
 	registry            adapter.OutboundRegistry
 	endpoint            adapter.EndpointManager
-	defaultTag          string
+	defaultReference    option.OutboundReference
+	references          map[referenceKey]*referenceBinding
+	pending             []*referenceBinding
+	sortedOutbounds     []adapter.Outbound
 	access              sync.RWMutex
 	outbounds           []adapter.Outbound
 	outboundByTag       map[string]adapter.Outbound
@@ -38,11 +41,12 @@ type Manager struct {
 	runtime map[adapter.Outbound]struct{}
 }
 
-func NewManager(registry adapter.OutboundRegistry, endpoint adapter.EndpointManager, defaultTag string) *Manager {
+func NewManager(registry adapter.OutboundRegistry, endpoint adapter.EndpointManager, defaultReference option.OutboundReference) *Manager {
 	return &Manager{
 		registry:            registry,
 		endpoint:            endpoint,
-		defaultTag:          defaultTag,
+		defaultReference:    defaultReference,
+		references:          make(map[referenceKey]*referenceBinding),
 		outboundByTag:       make(map[string]adapter.Outbound),
 		outboundOptionByTag: make(map[string]option.Outbound),
 		runtime:             make(map[adapter.Outbound]struct{}),
@@ -52,14 +56,11 @@ func NewManager(registry adapter.OutboundRegistry, endpoint adapter.EndpointMana
 func (m *Manager) Initialize(defaultOutboundFallback func() (adapter.Outbound, error)) error {
 	m.access.Lock()
 	defer m.access.Unlock()
-	if m.defaultTag != "" && m.defaultOutbound == nil {
-		defaultEndpoint, loaded := m.endpoint.Get(m.defaultTag)
-		if !loaded {
-			return E.New("default outbound not found: ", m.defaultTag)
-		}
-		m.defaultOutbound = defaultEndpoint
+	defaultTag := m.defaultReference.Tag
+	if len(m.defaultReference.Parameters) > 0 {
+		m.registerReference(m.defaultReference, &defaultTag)
 	}
-	if m.defaultOutbound == nil {
+	if defaultTag == "" && m.defaultOutbound == nil {
 		directOutbound, err := defaultOutboundFallback()
 		if err != nil {
 			return E.Cause(err, "create direct outbound for fallback")
@@ -68,8 +69,25 @@ func (m *Manager) Initialize(defaultOutboundFallback func() (adapter.Outbound, e
 		m.outboundByTag[directOutbound.Tag()] = directOutbound
 		m.defaultOutbound = directOutbound
 	}
-	_, err := sortOutbounds(slices.Concat(m.outbounds, common.Map(m.endpoint.Endpoints(), func(it adapter.Endpoint) adapter.Outbound { return it })))
-	return err
+	if len(m.pending) > 0 {
+		err := m.resolveReferences()
+		if err != nil {
+			return err
+		}
+	}
+	if defaultTag != "" && m.defaultOutbound == nil {
+		defaultOutbound, loaded := m.lookup(defaultTag)
+		if !loaded {
+			return E.New("default outbound not found: ", defaultTag)
+		}
+		m.defaultOutbound = defaultOutbound
+	}
+	sortedOutbounds, err := sortOutbounds(slices.Concat(m.outbounds, common.Map(m.endpoint.Endpoints(), func(it adapter.Endpoint) adapter.Outbound { return it })))
+	if err != nil {
+		return err
+	}
+	m.sortedOutbounds = sortedOutbounds
+	return nil
 }
 
 func (m *Manager) Start(stage adapter.StartStage, scope *adapter.Scope) error {
@@ -167,9 +185,12 @@ func (m *Manager) Outbounds() []adapter.Outbound {
 
 func (m *Manager) Outbound(tag string) (adapter.Outbound, bool) {
 	m.access.RLock()
-	outbound, found := m.outboundByTag[tag]
-	m.access.RUnlock()
-	if found {
+	defer m.access.RUnlock()
+	return m.lookup(tag)
+}
+
+func (m *Manager) lookup(tag string) (adapter.Outbound, bool) {
+	if outbound, found := m.outboundByTag[tag]; found {
 		return outbound, true
 	}
 	return m.endpoint.Get(tag)
@@ -282,7 +303,7 @@ func (m *Manager) add(tag string, outbound adapter.Outbound, generated bool) err
 	if scope != nil {
 		m.runtime[outbound] = struct{}{}
 	}
-	if tag == m.defaultTag || (!generated && m.defaultTag == "" && m.defaultOutbound == nil) || (replaced != nil && m.defaultOutbound == replaced) {
+	if (len(m.defaultReference.Parameters) == 0 && (tag == m.defaultReference.Tag || (!generated && m.defaultReference.Tag == "" && m.defaultOutbound == nil))) || (replaced != nil && m.defaultOutbound == replaced) {
 		m.defaultOutbound = outbound
 	}
 	m.access.Unlock()

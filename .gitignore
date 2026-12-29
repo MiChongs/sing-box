@@ -11,6 +11,8 @@
 /sing-box
 /sing-box.exe
 /sing-box-android-*
+/wintun.dll
+/licenses/wintun.txt
 /build/
 /build-all/
 /build_libbox.exe

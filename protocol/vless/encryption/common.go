@@ -105,6 +105,15 @@ func (c *CommonConn) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
+func (c *CommonConn) expireTicket() error {
+	c.client.access.Lock()
+	defer c.client.access.Unlock()
+	if bytes.HasPrefix(c.unitedKey, c.client.pfsKey) {
+		c.client.expire = time.Now()
+	}
+	return errNewHandshakeNeeded
+}
+
 func (c *CommonConn) Read(b []byte) (int, error) {
 	if len(b) == 0 {
 		return 0, nil
@@ -113,6 +122,10 @@ func (c *CommonConn) Read(b []byte) (int, error) {
 		serverRandom := make([]byte, 16)
 		_, err := io.ReadFull(c.Conn, serverRandom)
 		if err != nil {
+			// A reset can arrive before the server's expired-ticket response on Windows.
+			if c.client != nil && E.IsClosed(err) {
+				return 0, c.expireTicket()
+			}
 			return 0, err
 		}
 		c.peerAEAD = newAEAD(serverRandom, c.unitedKey, c.useAES)
@@ -137,17 +150,16 @@ func (c *CommonConn) Read(b []byte) (int, error) {
 	var peerHeader [recordHeaderLen]byte
 	_, err := io.ReadFull(c.Conn, peerHeader[:])
 	if err != nil {
+		// A reset can arrive before the server's expired-ticket response on Windows.
+		if c.client != nil && E.IsClosed(err) {
+			return 0, c.expireTicket()
+		}
 		return 0, err
 	}
 	l, err := decodeHeader(peerHeader[:])
 	if err != nil {
 		if c.client != nil && errors.Is(err, errInvalidHeader) { // client's 0-RTT
-			c.client.access.Lock()
-			if bytes.HasPrefix(c.unitedKey, c.client.pfsKey) {
-				c.client.expire = time.Now() // expired
-			}
-			c.client.access.Unlock()
-			return 0, errNewHandshakeNeeded
+			return 0, c.expireTicket()
 		}
 		return 0, err
 	}

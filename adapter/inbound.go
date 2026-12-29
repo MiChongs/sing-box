@@ -1,9 +1,11 @@
 package adapter
 
 import (
+	"cmp"
 	"context"
 	"net"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/sagernet/sing-box/common/interrupt"
@@ -90,7 +92,6 @@ type InboundContext struct {
 
 	// cache
 
-	CacheIPs []netip.Addr
 	Domain   string
 
 	// Deprecated: implement in rule action
@@ -110,6 +111,8 @@ type InboundContext struct {
 	FallbackDelay   time.Duration
 
 	DestinationAddresses                []netip.Addr
+	// DialDestinationAddresses holds the last ordinary resolve while matching route-only IPs.
+	DialDestinationAddresses []netip.Addr
 	DestinationAddressesRouteOnly       bool
 	DNSResponse                         *dns.Msg
 	NamedDNSResponses                   map[string]*dns.Msg
@@ -169,6 +172,36 @@ func (c *InboundContext) ResetRuleMatchCache() {
 	c.DestinationAddressMatch = false
 	c.DestinationPortMatch = false
 	c.DeferredIPCIDRMatchGroups = 0
+}
+
+func (c *InboundContext) ClearResolvedAddresses() {
+	c.DestinationAddresses = nil
+	c.DialDestinationAddresses = nil
+	c.DestinationAddressesRouteOnly = false
+	c.IPVersion = 0
+}
+
+func (c *InboundContext) DomainForMatchStrategy(strategy C.DomainMatchStrategy) string {
+	var domain string
+	switch strategy {
+	case C.DomainMatchStrategyFQDNOnly:
+		domain = c.Destination.Fqdn
+	case C.DomainMatchStrategySniffHostOnly:
+		domain = c.SniffHost
+	case C.DomainMatchStrategyPreferFQDN:
+		domain = cmp.Or(c.Destination.Fqdn, c.SniffHost, c.Domain)
+	default:
+		domain = cmp.Or(c.SniffHost, c.Destination.Fqdn, c.Domain)
+	}
+	return strings.ToLower(strings.TrimSuffix(domain, "."))
+}
+
+func (c *InboundContext) DomainForMatch() string {
+	domain := c.Domain
+	if domain == "" {
+		domain = c.Destination.Fqdn
+	}
+	return strings.ToLower(strings.TrimSuffix(domain, "."))
 }
 
 func (c *InboundContext) DNSResponseAddressesForMatch() []netip.Addr {

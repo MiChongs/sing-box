@@ -119,7 +119,7 @@ func newProviderDNS(ctx context.Context, logFactory log.Factory, providerTag str
 	if resolver == tag {
 		return nil, E.New("provider_domain_resolver.resolver cannot be the provider DNS server itself: ", tag)
 	}
-	memberDialer.Detour = ""
+	memberDialer.Detour = option.OutboundReference{}
 	memberDialer.DomainResolver = nil
 	transport := &providerDNS{
 		ctx:              ctx,

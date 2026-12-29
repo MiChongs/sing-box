@@ -214,23 +214,23 @@ func overrideDialerWrapper(options any, overrideDialerOptions *option.OverrideDi
 }
 
 func overrideDialerOption(options option.DialerOptions, overrideDialerOptions *option.OverrideDialerOptions, tags []string, providerTag string) option.DialerOptions {
-	if options.Detour != "" {
+	if options.Detour.Tag != "" {
 		if common.Any(tags, func(tag string) bool {
-			return options.Detour == tag
+			return options.Detour.Tag == tag
 		}) {
 			if providerTag != "" {
-				options.Detour = providerTag + "/" + options.Detour
+				options.Detour.Tag = providerTag + "/" + options.Detour.Tag
 			}
 		} else {
-			options.Detour = ""
+			options.Detour = option.OutboundReference{}
 		}
 	}
 	var defaultOptions option.OverrideDialerOptions
 	if overrideDialerOptions == nil || reflect.DeepEqual(*overrideDialerOptions, defaultOptions) {
 		return options
 	}
-	if overrideDialerOptions.Detour != nil && options.Detour == "" {
-		options.Detour = *overrideDialerOptions.Detour
+	if overrideDialerOptions.Detour != nil && options.Detour.Tag == "" {
+		options.Detour.Tag = *overrideDialerOptions.Detour
 	}
 	if overrideDialerOptions.BindInterface != nil {
 		options.BindInterface = *overrideDialerOptions.BindInterface
@@ -374,7 +374,7 @@ func overrideTransportOption(options *option.V2RayTransportOptions, overrideTLSO
 	}
 	if overrideTransportOptions.XHTTPDownloadDetour != nil {
 		if xhttpOptions.DownloadSettings != nil {
-			xhttpOptions.DownloadSettings.Detour = *overrideTransportOptions.XHTTPDownloadDetour
+			xhttpOptions.DownloadSettings.Detour = option.OutboundReference{Tag: *overrideTransportOptions.XHTTPDownloadDetour}
 		}
 	}
 	return options

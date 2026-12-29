@@ -38,7 +38,7 @@ func TestParseClashMieru(t *testing.T) {
 	require.Equal(t, "secret", options.Password)
 	require.Equal(t, "MULTIPLEXING_LOW", options.Multiplexing)
 	require.Equal(t, "HANDSHAKE_NO_WAIT", options.HandshakeMode)
-	require.Equal(t, "entry", options.Detour)
+	require.Equal(t, "entry", options.Detour.Tag)
 	require.Equal(t, []string{"tcp", "udp"}, options.Network.Build())
 }
 

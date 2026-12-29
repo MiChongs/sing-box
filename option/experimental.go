@@ -40,11 +40,13 @@ type CacheFileOptions struct {
 }
 
 type ClashAPIOptions struct {
-	ExternalController               string                     `json:"external_controller,omitempty"`
-	ExternalUI                       string                     `json:"external_ui,omitempty"`
-	ExternalUIDownloadURL            string                     `json:"external_ui_download_url,omitempty"`
-	ExternalUIHTTPClient             *HTTPClientOptions         `json:"external_ui_http_client,omitempty"`
-	ExternalUIUpdateInterval         badoption.Duration         `json:"external_ui_update_interval,omitempty"`
+	ExternalController       string             `json:"external_controller,omitempty"`
+	ExternalUI               string             `json:"external_ui,omitempty"`
+	ExternalUIDownloadURL    string             `json:"external_ui_download_url,omitempty"`
+	ExternalUIHTTPClient     *HTTPClientOptions `json:"external_ui_http_client,omitempty"`
+	ExternalUIUpdateInterval badoption.Duration `json:"external_ui_update_interval,omitempty"`
+	// Deprecated: use external_ui_http_client instead
+	ExternalUIDownloadDetour         OutboundReference          `json:"external_ui_download_detour,omitzero" schema:"omit"`
 	Secret                           string                     `json:"secret,omitempty"`
 	DefaultMode                      string                     `json:"default_mode,omitempty"`
 	AccessControlAllowOrigin         badoption.Listable[string] `json:"access_control_allow_origin,omitempty"`
@@ -60,8 +62,6 @@ type ClashAPIOptions struct {
 	StoreSelected bool `json:"store_selected,omitempty" schema:"omit"`
 	// Deprecated: migrated to global cache file
 	StoreFakeIP bool `json:"store_fakeip,omitempty" schema:"omit"`
-	// Deprecated: use external_ui_http_client instead
-	ExternalUIDownloadDetour string `json:"external_ui_download_detour,omitempty" reference:"outbound" schema:"omit"`
 }
 
 type V2RayAPIOptions struct {

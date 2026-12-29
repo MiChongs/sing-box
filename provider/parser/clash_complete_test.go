@@ -90,7 +90,7 @@ proxies:
 	require.Empty(t, warnings)
 	require.Len(t, outbounds, 2)
 	ss := outbounds[0].Options.(*option.ShadowsocksOutboundOptions)
-	require.Equal(t, "ss-stls (shadow-tls)", ss.Detour)
+	require.Equal(t, "ss-stls (shadow-tls)", ss.Detour.Tag)
 	require.Empty(t, ss.Plugin)
 	require.Equal(t, option.NetworkList(N.NetworkTCP), ss.Network, "native UDP cannot pass the shadowtls detour")
 
@@ -116,7 +116,7 @@ proxies:
 	require.Len(t, outbounds, 4)
 	vless := outbounds[0].Options.(*option.VLESSOutboundOptions)
 	require.Nil(t, vless.TLS, "the proxy runs in plain text over shadow-tls")
-	require.Equal(t, "v (shadow-tls)", vless.Detour)
+	require.Equal(t, "v (shadow-tls)", vless.Detour.Tag)
 	helper := outbounds[1].Options.(*option.ShadowTLSOutboundOptions)
 	require.Equal(t, 2, helper.Version, "mihomo defaults to version 2")
 	require.Equal(t, "www.apple.com", helper.TLS.ServerName)
@@ -134,8 +134,8 @@ proxies:
   - {name: ss, type: ss, server: 1.2.3.4, port: 443, cipher: aes-128-gcm, password: x, plugin: shadow-tls, plugin-opts: {host: a.com, password: p}}
 `, &option.OverrideDialerOptions{Detour: &detour}, nil, nil, nil, "sub")
 	require.NoError(t, err)
-	require.Equal(t, "sub/ss (shadow-tls)", outbounds[0].Options.(*option.ShadowsocksOutboundOptions).Detour)
-	require.Equal(t, "front", outbounds[1].Options.(*option.ShadowTLSOutboundOptions).Detour,
+	require.Equal(t, "sub/ss (shadow-tls)", outbounds[0].Options.(*option.ShadowsocksOutboundOptions).Detour.Tag)
+	require.Equal(t, "front", outbounds[1].Options.(*option.ShadowTLSOutboundOptions).Detour.Tag,
 		"the provider detour applies to the outermost hop")
 }
 

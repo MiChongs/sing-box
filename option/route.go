@@ -12,7 +12,7 @@ type RouteOptions struct {
 	Geosite                    *GeositeOptions                   `json:"geosite,omitempty" schema:"omit"`
 	Rules                      []Rule                            `json:"rules,omitempty"`
 	RuleSet                    []RuleSet                         `json:"rule_set,omitempty"`
-	Final                      string                            `json:"final,omitempty" reference:"outbound"`
+	Final                      OutboundReference                 `json:"final,omitzero"`
 	FindProcess                bool                              `json:"find_process,omitempty"`
 	FindNeighbor               bool                              `json:"find_neighbor,omitempty"`
 	DHCPLeaseFiles             LegacyListable[string]            `json:"dhcp_lease_files,omitempty"`
@@ -42,13 +42,13 @@ func (o RouteOptions) DescribeSchema(builder schema.Builder) (*schema.Node, erro
 }
 
 type GeoIPOptions struct {
-	Path           string `json:"path,omitempty"`
-	DownloadURL    string `json:"download_url,omitempty"`
-	DownloadDetour string `json:"download_detour,omitempty" reference:"outbound"`
+	Path           string            `json:"path,omitempty"`
+	DownloadURL    string            `json:"download_url,omitempty"`
+	DownloadDetour OutboundReference `json:"download_detour,omitzero"`
 }
 
 type GeositeOptions struct {
-	Path           string `json:"path,omitempty"`
-	DownloadURL    string `json:"download_url,omitempty"`
-	DownloadDetour string `json:"download_detour,omitempty" reference:"outbound"`
+	Path           string            `json:"path,omitempty"`
+	DownloadURL    string            `json:"download_url,omitempty"`
+	DownloadDetour OutboundReference `json:"download_detour,omitzero"`
 }

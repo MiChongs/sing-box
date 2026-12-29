@@ -32,7 +32,7 @@ func newNestedTestServer(t *testing.T) *Server {
 	group.RegisterSelector(registry)
 	group.RegisterNested(registry)
 	endpointManager := endpoint.NewManager(nil)
-	manager := outbound.NewManager(registry, endpointManager, "")
+	manager := outbound.NewManager(registry, endpointManager, option.OutboundReference{})
 	ctx := service.ContextWith[adapter.OutboundManager](context.Background(), manager)
 	ctx = service.ContextWith[adapter.OutboundRegistry](ctx, registry)
 	scope := adapter.NewScope(ctx, logger.NOP())
@@ -44,7 +44,7 @@ func newNestedTestServer(t *testing.T) *Server {
 		}))
 	}
 	require.NoError(t, manager.Create(ctx, nil, nopLogger, "chain", C.TypeNested, &option.NestedOutboundOptions{
-		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"exit-a", "exit-b"}}},
+		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "exit-a"}, {Tag: "exit-b"}}}},
 		Detour:                  "entry",
 	}))
 	require.NoError(t, manager.Initialize(func() (adapter.Outbound, error) {

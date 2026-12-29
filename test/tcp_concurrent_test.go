@@ -62,7 +62,7 @@ func tcpConcurrentRule(domain string, action option.RuleAction) option.Rule {
 }
 
 func tcpConcurrentRoute(outbound string) option.RuleAction {
-	return option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: outbound}}
+	return option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: outbound}}}
 }
 
 func tcpConcurrentResolve(server string) option.RuleAction {
@@ -245,7 +245,7 @@ func TestTCPConcurrentSelf(t *testing.T) {
 			}},
 			{Type: C.TypeSOCKS, Tag: "via-detour", Options: &option.SOCKSOutboundOptions{
 				ServerOptions: option.ServerOptions{Server: "proxy.test", ServerPort: upstreamPort},
-				DialerOptions: option.DialerOptions{Detour: "direct", AbstractDialerOptions: option.AbstractDialerOptions{
+				DialerOptions: option.DialerOptions{Detour: option.OutboundReference{Tag: "direct"}, AbstractDialerOptions: option.AbstractDialerOptions{
 					DomainResolver:   resolver,
 					ResolverOnDetour: true,
 				}},
@@ -272,7 +272,7 @@ func TestTCPConcurrentSelf(t *testing.T) {
 				tcpConcurrentRule("socks-default.test", tcpConcurrentResolve("hosts")),
 				tcpConcurrentRule("socks-default.test", tcpConcurrentRoute("via-socks-default")),
 			},
-			Final:                 "direct",
+			Final:                 option.OutboundReference{Tag: "direct"},
 			DefaultDomainResolver: resolver,
 		},
 		Experimental: &option.ExperimentalOptions{

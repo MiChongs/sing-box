@@ -257,7 +257,7 @@ func (s *ProviderRemote) resolveTransport() (adapter.HTTPTransport, error) {
 		deprecated.Report(s.ctx, deprecated.OptionLegacyProviderDownloadDetour)
 		return httpClientManager.ResolveTransport(s.ctx, s.logger, option.HTTPClientOptions{
 			DialerOptions: option.DialerOptions{
-				Detour: s.downloadDetour,
+				Detour: option.OutboundReference{Tag: s.downloadDetour},
 			},
 			DisableEmptyDirectCheck: true,
 		})

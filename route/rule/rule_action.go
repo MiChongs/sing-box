@@ -42,7 +42,7 @@ func newRuleActionRouteOptions(options option.RawRouteOptionsActionOptions) (Rul
 	}, nil
 }
 
-func NewRuleAction(logger logger.ContextLogger, action option.RuleAction) (adapter.RuleAction, error) {
+func NewRuleAction(ctx context.Context, logger logger.ContextLogger, action option.RuleAction) (adapter.RuleAction, error) {
 	switch action.Action {
 	case "":
 		return nil, nil
@@ -51,10 +51,12 @@ func NewRuleAction(logger logger.ContextLogger, action option.RuleAction) (adapt
 		if err != nil {
 			return nil, err
 		}
-		return &RuleActionRoute{
-			Outbound:               action.RouteOptions.Outbound,
-			RuleActionRouteOptions: routeOptions,
-		}, nil
+		result := &RuleActionRoute{RuleActionRouteOptions: routeOptions}
+		err = adapter.BindOutboundReference(ctx, action.RouteOptions.Outbound, &result.Outbound)
+		if err != nil {
+			return nil, err
+		}
+		return result, nil
 	case C.RuleActionTypeRouteOptions:
 		routeOptions, err := newRuleActionRouteOptions(option.RawRouteOptionsActionOptions(action.RouteOptionsOptions))
 		if err != nil {
@@ -66,10 +68,12 @@ func NewRuleAction(logger logger.ContextLogger, action option.RuleAction) (adapt
 		if err != nil {
 			return nil, err
 		}
-		return &RuleActionBypass{
-			Outbound:               action.BypassOptions.Outbound,
-			RuleActionRouteOptions: routeOptions,
-		}, nil
+		result := &RuleActionBypass{RuleActionRouteOptions: routeOptions}
+		err = adapter.BindOutboundReference(ctx, action.BypassOptions.Outbound, &result.Outbound)
+		if err != nil {
+			return nil, err
+		}
+		return result, nil
 	case C.RuleActionTypeReject:
 		return &RuleActionReject{
 			Method: action.RejectOptions.Method,
@@ -96,7 +100,6 @@ func NewRuleAction(logger logger.ContextLogger, action option.RuleAction) (adapt
 			DisableOptimisticCache: action.ResolveOptions.DisableOptimisticCache,
 			RewriteTTL:             action.ResolveOptions.RewriteTTL,
 			ClientSubnet:           action.ResolveOptions.ClientSubnet.Build(netip.Prefix{}),
-			MatchOnly:              action.ResolveOptions.MatchOnly,
 		}, nil
 	default:
 		panic(F.ToString("unknown rule action: ", action.Action))
@@ -548,7 +551,6 @@ type RuleActionResolve struct {
 	DisableOptimisticCache bool
 	RewriteTTL             *uint32
 	ClientSubnet           netip.Prefix
-	MatchOnly              bool
 }
 
 func (r *RuleActionResolve) Type() string {
@@ -580,9 +582,6 @@ func (r *RuleActionResolve) String() string {
 	}
 	if r.ClientSubnet.IsValid() {
 		options = append(options, F.ToString("client_subnet=", r.ClientSubnet))
-	}
-	if r.MatchOnly {
-		options = append(options, "match_only")
 	}
 	if len(options) == 0 {
 		return "resolve"

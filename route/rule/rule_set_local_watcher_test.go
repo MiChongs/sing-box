@@ -2,9 +2,11 @@ package rule
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -134,7 +136,7 @@ func TestRuleSetUpdaterCatchesPreStartToStartReplacement(t *testing.T) {
 		if err := os.Chtimes(tmp, modTime, modTime); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Rename(tmp, filePath); err != nil {
+		if err := replaceRuleSetFile(tmp, filePath); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -219,7 +221,7 @@ func TestLocalRuleSetSerializesReloadIfChangedAndUpdateOnce(t *testing.T) {
 		if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Rename(tmp, filePath); err != nil {
+		if err := replaceRuleSetFile(tmp, filePath); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -267,4 +269,15 @@ func TestLocalRuleSetSerializesReloadIfChangedAndUpdateOnce(t *testing.T) {
 			t.Fatalf("round %d: stale b0.example overwrote c.example", round)
 		}
 	}
+}
+
+func replaceRuleSetFile(tmp, filePath string) error {
+	// Windows temporarily denies replacement while the reader has the file open.
+	deadline := time.Now().Add(time.Second)
+	err := os.Rename(tmp, filePath)
+	for runtime.GOOS == "windows" && errors.Is(err, os.ErrPermission) && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+		err = os.Rename(tmp, filePath)
+	}
+	return err
 }

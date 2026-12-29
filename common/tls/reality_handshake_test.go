@@ -330,7 +330,7 @@ func TestRealityFallbackToUnixSocket(t *testing.T) {
 	defer cancel()
 	socketPath := t.TempDir() + "/fallback.sock"
 	startRealityEchoTLSServer(t, "unix", socketPath, "fallback.example.com")
-	_, _, address, _ := newRealityFallbackTestServer(t, ctx, &option.InboundRealityFallbackOptions{Server: socketPath})
+	_, _, address, _ := newRealityFallbackTestServer(t, ctx, &option.InboundRealityFallbackOptions{Server: "unix:" + socketPath})
 	serverName, err := probeRealityFallback(t, address)
 	require.NoError(t, err)
 	require.Equal(t, "fallback.example.com", serverName)

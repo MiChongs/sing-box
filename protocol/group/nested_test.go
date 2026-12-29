@@ -28,7 +28,7 @@ func startNestedTestManager(t *testing.T) (context.Context, *nestedTestManager, 
 	RegisterSelector(registry)
 	RegisterNested(registry)
 	endpointManager := endpoint.NewManager(nil)
-	manager := outbound.NewManager(registry, endpointManager, "")
+	manager := outbound.NewManager(registry, endpointManager, option.OutboundReference{})
 	ctx := service.ContextWith[adapter.OutboundManager](context.Background(), manager)
 	ctx = service.ContextWith[adapter.OutboundRegistry](ctx, registry)
 	scope := adapter.NewScope(ctx, logger.NOP())
@@ -69,7 +69,7 @@ func TestNestedCreatesDetouredMembers(t *testing.T) {
 	createNestedTestSocks(t, ctx, manager, "exit-a", 1081)
 	createNestedTestSocks(t, ctx, manager, "exit-b", 1082)
 	require.NoError(t, manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "chain", C.TypeNested, &option.NestedOutboundOptions{
-		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"exit-a", "exit-b"}}, Default: "exit-b"},
+		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "exit-a"}, {Tag: "exit-b"}}}, Default: option.OutboundReference{Tag: "exit-b"}},
 		Detour:                  "entry",
 	}))
 	manager.startAll(t, scope)
@@ -126,7 +126,7 @@ func TestNestedReusesUnchangedMembers(t *testing.T) {
 	createNestedTestSocks(t, ctx, manager, "entry", 1080)
 	createNestedTestSocks(t, ctx, manager, "exit", 1081)
 	require.NoError(t, manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "chain", C.TypeNested, &option.NestedOutboundOptions{
-		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"exit"}}},
+		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "exit"}}}},
 		Detour:                  "entry",
 	}))
 	manager.startAll(t, scope)
@@ -152,10 +152,10 @@ func TestNestedChainsGroupMember(t *testing.T) {
 	createNestedTestSocks(t, ctx, manager, "exit-a", 1081)
 	createNestedTestSocks(t, ctx, manager, "exit-b", 1082)
 	require.NoError(t, manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "exits", C.TypeSelector, &option.SelectorOutboundOptions{
-		GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"exit-a", "exit-b"}},
+		GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "exit-a"}, {Tag: "exit-b"}}},
 	}))
 	require.NoError(t, manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "chain", C.TypeNested, &option.NestedOutboundOptions{
-		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"exits", "exit-b"}}},
+		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "exits"}, {Tag: "exit-b"}}}},
 		Detour:                  "entry",
 	}))
 	manager.startAll(t, scope)
@@ -190,11 +190,11 @@ func TestNestedRefusesExitWithoutOptions(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NoError(t, manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "chain", C.TypeNested, &option.NestedOutboundOptions{
-		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"entry"}}},
+		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "entry"}}}},
 		Detour:                  "entry-group",
 	}))
 	require.NoError(t, manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "entry-group", C.TypeSelector, &option.SelectorOutboundOptions{
-		GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"entry"}},
+		GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "entry"}}},
 	}))
 	manager.startAll(t, scope)
 	chain, _ := manager.Outbound("chain")
@@ -215,7 +215,7 @@ func TestNestedBlocksFallback(t *testing.T) {
 	ctx, manager, scope := startNestedTestManager(t)
 	createNestedTestSocks(t, ctx, manager, "entry", 1080)
 	require.NoError(t, manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "chain", C.TypeNested, &option.NestedOutboundOptions{
-		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"entry"}}},
+		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "entry"}}}},
 		Detour:                  "entry",
 	}))
 	manager.startAll(t, scope)
@@ -237,11 +237,11 @@ func TestNestedBlocksFallback(t *testing.T) {
 func TestNestedRejectsMissingDetour(t *testing.T) {
 	ctx, manager, _ := startNestedTestManager(t)
 	err := manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "chain", C.TypeNested, &option.NestedOutboundOptions{
-		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"exit"}}},
+		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "exit"}}}},
 	})
 	require.ErrorContains(t, err, "missing detour")
 	err = manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "chain", C.TypeNested, &option.NestedOutboundOptions{
-		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"exit"}}},
+		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "exit"}}}},
 		Detour:                  "chain",
 	})
 	require.ErrorContains(t, err, "circular detour")
@@ -251,10 +251,10 @@ func TestNestedBlocksWhenDetourDegraded(t *testing.T) {
 	ctx, manager, scope := startNestedTestManager(t)
 	createNestedTestSocks(t, ctx, manager, "exit", 1081)
 	require.NoError(t, manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "entry-group", C.TypeSelector, &option.SelectorOutboundOptions{
-		GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"exit"}},
+		GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "exit"}}},
 	}))
 	require.NoError(t, manager.Create(ctx, nil, log.NewNOPFactory().Logger(), "chain", C.TypeNested, &option.NestedOutboundOptions{
-		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"exit"}}},
+		SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "exit"}}}},
 		Detour:                  "entry-group",
 	}))
 	manager.startAll(t, scope)

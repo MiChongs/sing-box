@@ -256,18 +256,13 @@ func newUTLSClient(ctx context.Context, logger logger.ContextLogger, serverAddre
 	if err != nil {
 		return nil, err
 	}
-	var serverName string
-	if options.ServerName != "" {
-		serverName = options.ServerName
-	} else if serverAddress != "" {
-		serverName = serverAddress
+	serverName, err := resolveServerName(serverAddress, options, allowEmptyServerName)
+	if err != nil {
+		return nil, err
 	}
 	verificationServerName := options.CertificateServerName
 	if verificationServerName == "" {
 		verificationServerName = serverName
-	}
-	if verificationServerName == "" && !options.Insecure && !allowEmptyServerName {
-		return nil, errMissingServerName
 	}
 
 	var tlsConfig utls.Config

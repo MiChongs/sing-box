@@ -31,7 +31,7 @@ func ResolveTransport(ctx context.Context, logger logger.ContextLogger, httpClie
 	if downloadDetour != "" {
 		return manager.ResolveTransport(ctx, logger, option.HTTPClientOptions{
 			DialerOptions: option.DialerOptions{
-				Detour: downloadDetour,
+				Detour: option.OutboundReference{Tag: downloadDetour},
 			},
 			DisableEmptyDirectCheck: true,
 		})

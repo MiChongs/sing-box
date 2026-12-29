@@ -1,0 +1,2 @@
+# The Nowhere vector manifest covers the exact bytes of each fixture.
+protocol/nowhere/core/testdata/vectors/** text eol=lf

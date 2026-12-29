@@ -1,6 +1,17 @@
 package endpoint
 
-import "github.com/sagernet/sing-box/option"
+import (
+	"context"
+
+	"github.com/sagernet/sing-box/option"
+	E "github.com/sagernet/sing/common/exceptions"
+)
+
+var (
+	ErrNotReady      = E.New("endpoint is not ready yet")
+	ErrSuspended     = E.Cause(context.Canceled, "endpoint suspended")
+	ErrLoginRequired = E.New("login required")
+)
 
 type Adapter struct {
 	endpointType string
@@ -20,8 +31,8 @@ func NewAdapter(endpointType string, endpointTag string, network []string, depen
 
 func NewAdapterWithDialerOptions(endpointType string, endpointTag string, network []string, dialOptions option.DialerOptions) Adapter {
 	var dependencies []string
-	if dialOptions.Detour != "" {
-		dependencies = []string{dialOptions.Detour}
+	if dialOptions.Detour.Tag != "" {
+		dependencies = []string{dialOptions.Detour.Tag}
 	}
 	return NewAdapter(endpointType, endpointTag, network, dependencies)
 }

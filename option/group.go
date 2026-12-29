@@ -4,8 +4,8 @@ import "github.com/sagernet/sing/common/json/badoption"
 
 type SelectorOutboundOptions struct {
 	GroupCommonOption
-	Default                   string `json:"default,omitempty" reference:"outbound"`
-	InterruptExistConnections bool   `json:"interrupt_exist_connections,omitempty"`
+	Default                   OutboundReference `json:"default,omitzero"`
+	InterruptExistConnections bool              `json:"interrupt_exist_connections,omitempty"`
 }
 
 type URLTestOutboundOptions struct {
@@ -20,7 +20,7 @@ type URLTestOutboundOptions struct {
 }
 
 type GroupCommonOption struct {
-	Outbounds        []string                   `json:"outbounds" reference:"outbound"`
+	Outbounds        []OutboundReference        `json:"outbounds"`
 	Providers        []string                   `json:"providers" reference:"provider"`
 	Exclude          *badoption.Regexp          `json:"exclude,omitempty"`
 	Include          *badoption.Regexp          `json:"include,omitempty"`

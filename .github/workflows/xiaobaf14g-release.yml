@@ -334,9 +334,14 @@ jobs:
         run: |
           set -euo pipefail
           command -v pigz >/dev/null || sudo apt-get install -y --no-install-recommends pigz >/dev/null
+          extra=()
+          if [[ "${{ matrix.goos }}" == windows ]]; then
+            go run ./cmd/internal/stage_wintun "${{ matrix.goarch }}" dist
+            extra=(wintun.dll licenses/wintun.txt)
+          fi
           cd dist
           for BIN in sing-box-*; do
-            tar cf - "$BIN" | pigz -9 > "${BIN%.exe}.tar.gz"
+            tar cf - "$BIN" "${extra[@]}" | pigz -9 > "${BIN%.exe}.tar.gz"
             rm -f "$BIN"
           done
           ls -lh
@@ -434,9 +439,14 @@ jobs:
         run: |
           set -euo pipefail
           command -v pigz >/dev/null || sudo apt-get install -y --no-install-recommends pigz >/dev/null
+          extra=()
+          if [[ "${{ matrix.goos }}" == windows ]]; then
+            go run ./cmd/internal/stage_wintun "${{ matrix.goarch }}" dist
+            extra=(wintun.dll licenses/wintun.txt)
+          fi
           cd dist
           for BIN in sing-box-*; do
-            tar cf - "$BIN" | pigz -9 > "${BIN%.exe}.tar.gz"
+            tar cf - "$BIN" "${extra[@]}" | pigz -9 > "${BIN%.exe}.tar.gz"
             rm -f "$BIN"
           done
           ls -lh

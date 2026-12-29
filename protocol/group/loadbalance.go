@@ -1,6 +1,7 @@
 package group
 
 import (
+	"slices"
 	"context"
 	"fmt"
 	"io"
@@ -90,12 +91,16 @@ func NewLoadBalance(ctx context.Context, router adapter.Router, logger log.Conte
 	if err != nil {
 		return nil, err
 	}
+	tags, err := bindMembers(ctx, options.Outbounds)
+	if err != nil {
+		return nil, err
+	}
 	outbound := &LoadBalance{
-		Adapter:     outbound.NewAdapter(C.TypeLoadBalance, tag, []string{N.NetworkTCP, N.NetworkUDP}, options.Outbounds),
+		Adapter:     outbound.NewAdapter(C.TypeLoadBalance, tag, []string{N.NetworkTCP, N.NetworkUDP}, tags),
 		ctx:         ctx,
 		outbound:    service.FromContext[adapter.OutboundManager](ctx),
 		logger:      logger,
-		tags:        options.Outbounds,
+		tags:        tags,
 		link:        options.URL,
 		interval:    time.Duration(options.Interval),
 		ttl:         time.Duration(options.TTL),
@@ -195,6 +200,9 @@ func (s *LoadBalance) AttachConnection(closer io.Closer) func() {
 }
 
 func (s *LoadBalance) All() []string {
+	if s.group == nil {
+		return slices.Clone(s.tags)
+	}
 	var all []string
 	for _, outbound := range s.group.loadOutbounds() {
 		all = append(all, outbound.Tag())

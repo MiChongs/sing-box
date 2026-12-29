@@ -95,12 +95,16 @@ func NewURLTest(ctx context.Context, router adapter.Router, logger log.ContextLo
 	if err != nil {
 		return nil, err
 	}
+	tags, err := bindMembers(ctx, options.Outbounds)
+	if err != nil {
+		return nil, err
+	}
 	outbound := &URLTest{
-		Adapter:                      outbound.NewAdapter(C.TypeURLTest, tag, []string{N.NetworkTCP, N.NetworkUDP}, options.Outbounds),
+		Adapter:                      outbound.NewAdapter(C.TypeURLTest, tag, []string{N.NetworkTCP, N.NetworkUDP}, tags),
 		ctx:                          ctx,
 		outbound:                     service.FromContext[adapter.OutboundManager](ctx),
 		logger:                       logger,
-		tags:                         options.Outbounds,
+		tags:                         tags,
 		link:                         options.URL,
 		interval:                     time.Duration(options.Interval),
 		tolerance:                    options.Tolerance,
@@ -117,13 +121,6 @@ func NewURLTest(ctx context.Context, router adapter.Router, logger log.ContextLo
 		hidden:          options.Hidden,
 		icon:            options.Icon,
 		expectedStatus:  expectedStatus,
-	}
-	tagSet := make(map[string]struct{}, len(outbound.tags))
-	for _, tag := range outbound.tags {
-		if _, loaded := tagSet[tag]; loaded {
-			return nil, E.New("duplicate tag: ", tag)
-		}
-		tagSet[tag] = struct{}{}
 	}
 	if options.Fallback.Enabled {
 		outbound.fallback = URLTestFallback{
@@ -197,6 +194,9 @@ func (s *URLTest) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 }
 
 func (s *URLTest) All() []string {
+	if s.group == nil {
+		return slices.Clone(s.tags)
+	}
 	outbounds := s.group.loadOutbounds()
 	tags := make([]string, 0, len(outbounds))
 	for _, detour := range outbounds {
@@ -907,6 +907,12 @@ func (g *URLTestGroup) urlTestLocked(ctx context.Context, force bool) (map[strin
 	default:
 		g.performUpdateCheck()
 	}
+	g.history.NotifyUpdated()
+	g.access.Lock()
+	if g.ticker != nil && !g.pause.IsPaused() {
+		g.ticker.Reset(g.interval)
+	}
+	g.access.Unlock()
 	return result, nil
 }
 

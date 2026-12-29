@@ -79,7 +79,7 @@ func NewNested(ctx context.Context, router adapter.Router, logger log.ContextLog
 		router:     router,
 		registry:   registry,
 		detour:     options.Detour,
-		directTags: options.Outbounds,
+		directTags: selector.(*Selector).tags,
 		blocked:    &nestedBlocked{tag: nestedFallbackTag},
 		members:    make(map[string]*nestedMember),
 		leafChains: make(map[string]*nestedMember),

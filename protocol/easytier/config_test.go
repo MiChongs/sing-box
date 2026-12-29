@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"runtime"
 	"strconv"
 	"testing"
 
@@ -388,7 +389,12 @@ func TestPersistentMachineSeed(t *testing.T) {
 	require.Equal(t, seed, again, "the seed survives restarts")
 	info, err := os.Stat(machineSeedFile)
 	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	} else {
+		// Windows only maps the owner write bit to the read-only attribute.
+		require.NotZero(t, info.Mode().Perm()&0o200)
+	}
 
 	// A damaged seed file is replaced instead of yielding a shared ID.
 	require.NoError(t, os.WriteFile(machineSeedFile, []byte("localhost\n"), 0o600))

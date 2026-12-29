@@ -58,7 +58,7 @@ func TestMieruSelf(t *testing.T) {
 				},
 				Route: &option.RouteOptions{Rules: []option.Rule{{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultRule{
 					RawDefaultRule: option.RawDefaultRule{Inbound: []string{"mixed"}},
-					RuleAction:     option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: "mieru-out"}},
+					RuleAction:     option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: "mieru-out"}}},
 				}}}},
 			})
 			testSuit(t, clientPort, testPort)
@@ -99,15 +99,15 @@ func TestMieruNestedChain(t *testing.T) {
 						ServerOptions: option.ServerOptions{Server: "127.0.0.1", ServerPort: exitPort},
 					}},
 					{Type: C.TypeNested, Tag: "chain", Options: &option.NestedOutboundOptions{
-						SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []string{"exit"}}},
+						SelectorOutboundOptions: option.SelectorOutboundOptions{GroupCommonOption: option.GroupCommonOption{Outbounds: []option.OutboundReference{{Tag: "exit"}}}},
 						Detour:                  "entry",
 					}},
 				},
 				Route: &option.RouteOptions{
-					Final: "direct",
+					Final: option.OutboundReference{Tag: "direct"},
 					Rules: []option.Rule{{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultRule{
 						RawDefaultRule: option.RawDefaultRule{Inbound: []string{"mixed"}},
-						RuleAction:     option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: "chain"}},
+						RuleAction:     option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: "chain"}}},
 					}}},
 				},
 			})

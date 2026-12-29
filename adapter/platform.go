@@ -54,7 +54,7 @@ type PlatformInterface interface {
 	LookupUser(username string) (*PlatformUser, error)
 	LookupSFTPServer() (string, error)
 	ReadSystemSSHHostKey() ([]byte, error)
-	TailscaleHostname() string
+	DeviceHostname() string
 
 	UsePlatformBridge() bool
 	CreateBridge(options BridgeOptions) (BridgeSession, error)
@@ -68,6 +68,7 @@ type AutoRedirectOptions struct {
 	TableName                      string
 	RedirectPort                   uint16
 	RedirectListenerFileDescriptor func() (int, error)
+	RedirectPacketFileDescriptor   func() (int, error)
 	RouteAddressSetFileDescriptor  func() (int, error)
 	Handler                        tun.AutoRedirectHandler
 }

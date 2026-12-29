@@ -134,7 +134,7 @@ func testSnellSelf(t *testing.T, serverPort uint16, clientPort uint16, version i
 				RawDefaultRule: option.RawDefaultRule{Inbound: []string{"mixed-in"}},
 				RuleAction: option.RuleAction{
 					Action:       C.RuleActionTypeRoute,
-					RouteOptions: option.RouteActionOptions{Outbound: "snell-out"},
+					RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: "snell-out"}},
 				},
 			},
 		},
@@ -164,7 +164,7 @@ func testSnellSelf(t *testing.T, serverPort uint16, clientPort uint16, version i
 			RuleAction: option.RuleAction{
 				Action: C.RuleActionTypeRoute,
 				RouteOptions: option.RouteActionOptions{
-					Outbound: "direct",
+					Outbound: option.OutboundReference{Tag: "direct"},
 					RawRouteOptionsActionOptions: option.RawRouteOptionsActionOptions{
 						UDPDisableDomainUnmapping: udpDisableDomainUnmapping,
 					},

@@ -1295,7 +1295,7 @@ func clashShadowTLSChain(tag string, dialer *option.DialerOptions, server option
 			OutboundTLSOptionsContainer: option.OutboundTLSOptionsContainer{TLS: &shadowTLS},
 		},
 	}
-	*dialer = option.DialerOptions{Detour: helperTag}
+	*dialer = option.DialerOptions{Detour: option.OutboundReference{Tag: helperTag}}
 	tls.TLS = nil
 	return []option.Outbound{helper}
 }
@@ -1310,7 +1310,7 @@ type DialerOptions struct {
 
 func (b *DialerOptions) Build() option.DialerOptions {
 	return option.DialerOptions{
-		Detour: b.DialerProxy,
+		Detour: option.OutboundReference{Tag: b.DialerProxy},
 		AbstractDialerOptions: option.AbstractDialerOptions{
 			BindInterface: b.Interface,
 			TCPFastOpen:   b.TFO,

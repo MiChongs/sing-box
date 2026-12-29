@@ -22,13 +22,13 @@ import (
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/protocol/anytls"
 	"github.com/sagernet/sing-box/protocol/anyx"
-	"github.com/sagernet/sing-box/protocol/mieru"
 	"github.com/sagernet/sing-box/protocol/block"
 	"github.com/sagernet/sing-box/protocol/bridge"
 	"github.com/sagernet/sing-box/protocol/direct"
 	"github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing-box/protocol/http"
 	"github.com/sagernet/sing-box/protocol/masque"
+	"github.com/sagernet/sing-box/protocol/mieru"
 	"github.com/sagernet/sing-box/protocol/mixed"
 	"github.com/sagernet/sing-box/protocol/naive"
 	"github.com/sagernet/sing-box/protocol/nowhere"
@@ -152,6 +152,7 @@ func EndpointRegistry() *endpoint.Registry {
 	masque.RegisterEndpoint(registry)
 	registerTailscaleEndpoint(registry)
 	registerEasyTierEndpoint(registry)
+	registerNetBirdEndpoint(registry)
 
 	return registry
 }
@@ -174,6 +175,7 @@ func DNSTransportRegistry() *dns.TransportRegistry {
 	registerDHCPTransport(registry)
 	registerTailscaleTransport(registry)
 	registerEasyTierTransport(registry)
+	registerNetBirdTransport(registry)
 	registerIKEv2DNSTransport(registry)
 	registerSSTPDNSTransport(registry)
 	registerOpenConnectDNSTransport(registry)

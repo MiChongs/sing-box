@@ -154,7 +154,7 @@ func (s *Server) resolveExternalUITransport() (adapter.HTTPTransport, error) {
 	if s.externalUIDownloadDetour != "" { //nolint:staticcheck
 		return httpClientManager.ResolveTransport(s.ctx, contextLogger, option.HTTPClientOptions{
 			DialerOptions: option.DialerOptions{
-				Detour: s.externalUIDownloadDetour, //nolint:staticcheck
+				Detour: option.OutboundReference{Tag: s.externalUIDownloadDetour}, //nolint:staticcheck
 			},
 			DisableEmptyDirectCheck: true,
 		})

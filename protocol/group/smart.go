@@ -202,10 +202,9 @@ func newSmart(ctx context.Context, router adapter.Router, logger log.ContextLogg
 	if err != nil {
 		return nil, err
 	}
-	for i, member := range options.Outbounds {
-		if slices.Contains(options.Outbounds[:i], member) {
-			return nil, E.New("duplicate tag: ", member)
-		}
+	tags, err := bindMembers(ctx, options.Outbounds)
+	if err != nil {
+		return nil, err
 	}
 	matcher, err := urltest.ParseExpectedStatus(options.ExpectedStatus)
 	if err != nil {
@@ -224,7 +223,7 @@ func newSmart(ctx context.Context, router adapter.Router, logger log.ContextLogg
 	}
 	engine := smart.Default()
 	s := &Smart{
-		Adapter:                      outbound.NewAdapter(outboundType, tag, networks, options.Outbounds),
+		Adapter:                      outbound.NewAdapter(outboundType, tag, networks, tags),
 		ctx:                          ctx,
 		router:                       router,
 		outboundMgr:                  service.FromContext[adapter.OutboundManager](ctx),

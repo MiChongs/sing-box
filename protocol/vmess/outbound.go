@@ -197,6 +197,9 @@ func (h *Outbound) DialContext(ctx context.Context, network string, destination 
 func (h *Outbound) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
 	if h.multiplexDialer == nil {
 		h.logger.InfoContext(ctx, "outbound packet connection to ", destination)
+		if h.packetAddr && destination.IsDomain() {
+			return dialer.ListenPacketAddr(ctx, destination, (*vmessDialer)(h).ListenPacket)
+		}
 		return (*vmessDialer)(h).ListenPacket(ctx, destination)
 	} else {
 		h.logger.InfoContext(ctx, "outbound multiplex packet connection to ", destination)

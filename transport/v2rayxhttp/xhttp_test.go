@@ -58,7 +58,7 @@ func TestXHTTPOptionParsing(t *testing.T) {
 	}
 	download := extra.DownloadSettings
 	if download == nil || download.Server != "cdn.example.com" || download.ServerPort != 443 ||
-		download.TLS == nil || !download.TLS.Enabled || download.Detour != "direct" ||
+		download.TLS == nil || !download.TLS.Enabled || download.Detour.Tag != "direct" ||
 		download.Path != "/abcd" || len(download.Host) != 1 {
 		t.Fatalf("download_settings: %+v", download)
 	}

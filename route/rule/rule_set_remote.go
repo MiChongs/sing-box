@@ -55,6 +55,16 @@ type RemoteRuleSet struct {
 }
 
 func NewRemoteRuleSet(ctx context.Context, logger logger.ContextLogger, tag string, options option.RuleSet) (*RemoteRuleSet, error) {
+	err := adapter.BindOutboundReference(ctx, options.RemoteOptions.DownloadDetour, nil) //nolint:staticcheck
+	if err != nil {
+		return nil, err
+	}
+	if client := options.RemoteOptions.HTTPClient; client != nil {
+		err = adapter.BindOutboundReference(ctx, client.Detour, nil)
+		if err != nil {
+			return nil, err
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	if options.Path != "" && options.RemoteOptions.InitialPath != "" {
 		cancel()
@@ -249,12 +259,12 @@ func (s *RemoteRuleSet) fetch(ctx context.Context, isStart bool) error {
 func (s *RemoteRuleSet) resolveTransport() (adapter.HTTPTransport, error) {
 	httpClientManager := service.FromContext[adapter.HTTPClientManager](s.ctx)
 	if s.options.HTTPClient != nil && !s.options.HTTPClient.IsEmpty() {
-		if s.options.DownloadDetour != "" { //nolint:staticcheck
+		if s.options.DownloadDetour.Tag != "" { //nolint:staticcheck
 			return nil, E.New("http_client is conflict with deprecated download_detour field")
 		}
 		return httpClientManager.ResolveTransport(s.ctx, s.logger, *s.options.HTTPClient)
 	}
-	if s.options.DownloadDetour != "" { //nolint:staticcheck
+	if s.options.DownloadDetour.Tag != "" { //nolint:staticcheck
 		deprecated.Report(s.ctx, deprecated.OptionLegacyRuleSetDownloadDetour)
 		return httpClientManager.ResolveTransport(s.ctx, s.logger, option.HTTPClientOptions{
 			DialerOptions: option.DialerOptions{

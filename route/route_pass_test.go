@@ -32,11 +32,11 @@ func TestPassFallsThroughMatchingAndReferences(t *testing.T) {
 			require.NoError(t, err)
 			require.Same(t, next, matched)
 			require.Equal(t, destination, metadata.Destination)
-			rules := []option.Rule{{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultRule{RuleAction: option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: tag}}}}}
+			rules := []option.Rule{{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultRule{RuleAction: option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: tag}}}}}}
 			var outbounds, transports []string
 			require.False(t, collectRuleReferences(compileRouteReferenceRules(rules), "", manager, &outbounds, &transports), "pass must keep the default reachable")
 			require.Equal(t, []string{tag}, outbounds)
-			rules = append(rules, option.Rule{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultRule{RuleAction: option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: "next"}}}})
+			rules = append(rules, option.Rule{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultRule{RuleAction: option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: "next"}}}}})
 			outbounds = nil
 			require.True(t, collectRuleReferences(compileRouteReferenceRules(rules), "", manager, &outbounds, &transports))
 			require.Equal(t, []string{tag, "next"}, outbounds)

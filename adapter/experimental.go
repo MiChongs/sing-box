@@ -282,6 +282,11 @@ type ConnectionOutboundGroup interface {
 // observing every dial (Smart learning and breakers, URLTest failover).
 type DialingOutboundGroup interface {
 	OutboundGroup
+	DeferredOutbound
+}
+
+// DeferredOutbound chooses the actual outbound at dial time, after routing.
+type DeferredOutbound interface {
 	DialThroughGroup()
 }
 

@@ -3,6 +3,7 @@ package device
 import (
 	"context"
 	"net/netip"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -59,12 +60,16 @@ type Options struct {
 	// the first configured address of that family.
 	SourceAddress      func(destination netip.Addr) netip.Addr
 	RouteByDestination func(destination netip.Addr) *tun.OutboundQueue
+	StackFlow          func(network uint8, source netip.AddrPort, destination netip.AddrPort) bool
+	InterfaceRoute     bool
 	Configuration      Configuration
+	portReservation    tun.PortWithSelectorReservation
 }
 
 type Configuration struct {
 	MTU       uint32
 	Address   []netip.Prefix
+	Routes    []netip.Prefix
 	BlockIPv6 bool
 }
 
@@ -77,18 +82,20 @@ func New(options Options) (Device, error) {
 
 func newStack(options Options, memoryTun *tun.MemoryTun) (*tun.Go, error) {
 	return tun.NewGo(tun.StackOptions{
-		Context:         options.Context,
-		Tun:             memoryTun,
-		TunOptions:      tun.Options{MTU: options.MTU},
-		UDPTimeout:      options.UDPTimeout,
-		ICMPTimeout:     options.ICMPTimeout,
-		UDPMapping:      options.UDPMapping,
-		UDPFiltering:    options.UDPFiltering,
-		UDPNATMax:       options.UDPNATMax,
-		Handler:         options.Handler,
-		Logger:          options.Logger,
-		InterfaceFinder: options.InterfaceFinder,
-		MemoryPressure:  options.MemoryPressure,
+		Context:              options.Context,
+		Tun:                  memoryTun,
+		TunOptions:           tun.Options{MTU: options.MTU},
+		TCPCongestionControl: "bbr",
+		UDPTimeout:           options.UDPTimeout,
+		ICMPTimeout:          options.ICMPTimeout,
+		UDPMapping:           options.UDPMapping,
+		UDPFiltering:         options.UDPFiltering,
+		UDPNATMax:            options.UDPNATMax,
+		Handler:              options.Handler,
+		Logger:               options.Logger,
+		InterfaceFinder:      options.InterfaceFinder,
+		MemoryPressure:       options.MemoryPressure,
+		PortReservation:      options.portReservation,
 	})
 }
 
@@ -118,32 +125,33 @@ func (d *baseDevice) processInboundBuffers(packetBuffers []*buf.Buffer, writeBuf
 		return writeBuffers(packetBuffers)
 	}
 	packets := make([][]byte, len(packetBuffers))
-	var temporaryBuffers []*buf.Buffer
-	defer func() {
-		buf.ReleaseMulti(temporaryBuffers)
-	}()
 	for i, packetBuffer := range packetBuffers {
 		if packetBuffer.Start() < state.headroom {
-			temporaryBuffer := buf.NewSize(state.headroom + packetBuffer.Len())
-			temporaryBuffer.Resize(state.headroom, 0)
-			common.Must1(temporaryBuffer.Write(packetBuffer.Bytes()))
-			temporaryBuffers = append(temporaryBuffers, temporaryBuffer)
-			packetBuffer = temporaryBuffer
+			headroomBuffer := buf.NewSize(state.headroom + packetBuffer.Len())
+			headroomBuffer.Resize(state.headroom, 0)
+			common.Must1(headroomBuffer.Write(packetBuffer.Bytes()))
+			packetBuffer.Release()
+			packetBuffer = headroomBuffer
+			packetBuffers[i] = packetBuffer
 		}
 		packetBuffer.ExtendHeader(state.headroom)
 		packets[i] = packetBuffer.Bytes()
 	}
 	unconsumed := state.returnPath.ReturnPackets(packets)
-	if len(unconsumed) == 0 {
+	remaining := packetBuffers[:0]
+	for _, packetBuffer := range packetBuffers {
+		if len(unconsumed) > 0 && &unconsumed[0][0] == &packetBuffer.Bytes()[0] {
+			unconsumed = unconsumed[1:]
+			packetBuffer.Advance(state.headroom)
+			remaining = append(remaining, packetBuffer)
+		} else {
+			packetBuffer.Release()
+		}
+	}
+	if len(remaining) == 0 {
 		return nil
 	}
-	unconsumedBuffers := make([]*buf.Buffer, len(unconsumed))
-	for i, packet := range unconsumed {
-		packetBuffer := buf.As(packet)
-		packetBuffer.Advance(state.headroom)
-		unconsumedBuffers[i] = packetBuffer
-	}
-	return writeBuffers(unconsumedBuffers)
+	return writeBuffers(remaining)
 }
 
 func (d *baseDevice) AttachReturn(returnPath tun.Return) error {
@@ -197,6 +205,12 @@ func firstAddresses(addresses []netip.Prefix) (netip.Addr, netip.Addr) {
 		}
 	}
 	return inet4Address, inet6Address
+}
+
+func isLocalAddress(addresses []netip.Prefix, address netip.Addr) bool {
+	return slices.ContainsFunc(addresses, func(prefix netip.Prefix) bool {
+		return prefix.Addr() == address
+	})
 }
 
 func splitPrefixes(prefixes []netip.Prefix) ([]netip.Prefix, []netip.Prefix) {

@@ -1,8 +1,6 @@
 package rule
 
 import (
-	"strings"
-
 	"github.com/sagernet/sing-box/adapter"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing/common/domain"
@@ -33,37 +31,11 @@ func NewRawAdGuardDomainItem(matcher *domain.AdGuardMatcher, domainMatchStrategy
 }
 
 func (r *AdGuardDomainItem) Match(metadata *adapter.InboundContext) bool {
-	var domainHost string
-	switch r.domainMatchStrategy {
-	case C.DomainMatchStrategyPreferFQDN:
-		if metadata.Destination.IsDomain() {
-			domainHost = metadata.Destination.Fqdn
-		} else if metadata.SniffHost != "" {
-			domainHost = metadata.SniffHost
-		} else {
-			domainHost = metadata.Domain
-		}
-	case C.DomainMatchStrategyFQDNOnly:
-		if metadata.Destination.IsDomain() {
-			domainHost = metadata.Destination.Fqdn
-		}
-	case C.DomainMatchStrategySniffHostOnly:
-		if metadata.SniffHost != "" {
-			domainHost = metadata.SniffHost
-		}
-	default:
-		if metadata.SniffHost != "" {
-			domainHost = metadata.SniffHost
-		} else if metadata.Destination.IsDomain() {
-			domainHost = metadata.Destination.Fqdn
-		} else {
-			domainHost = metadata.Domain
-		}
-	}
+	domainHost := metadata.DomainForMatchStrategy(r.domainMatchStrategy)
 	if domainHost == "" {
 		return false
 	}
-	return r.matcher.Match(strings.ToLower(domainHost))
+	return r.matcher.Match(domainHost)
 }
 
 func (r *AdGuardDomainItem) String() string {

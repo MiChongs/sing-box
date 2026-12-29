@@ -118,7 +118,6 @@ func (e *endpointBase) startReading(scope *adapter.Scope, tunnel packetTunnel) {
 				return
 			}
 			err = e.device.WriteInboundBuffers(buffers)
-			buf.ReleaseMulti(buffers)
 			if err != nil {
 				if E.IsClosedOrCanceled(err) || ctx.Err() != nil {
 					return
@@ -202,13 +201,17 @@ func (e *endpointBase) NewPacketConnectionEx(ctx context.Context, conn N.PacketC
 	e.router.RoutePacketConnectionEx(ctx, conn, metadata, onClose)
 }
 
+func (e *endpointBase) FlowDomainResolveOptions() adapter.DNSQueryOptions {
+	return adapter.DNSQueryOptions{}
+}
+
 func (e *endpointBase) prepareDestination(ctx context.Context, destination M.Socksaddr) (N.Dialer, []netip.Addr, error) {
 	dialer, err := e.handler.outboundDialer(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	if destination.IsDomain() {
-		addresses, err := e.dnsRouter.Lookup(ctx, destination.Fqdn, adapter.DNSQueryOptions{})
+		addresses, err := e.dnsRouter.Lookup(ctx, destination.Fqdn, e.FlowDomainResolveOptions())
 		return dialer, addresses, err
 	}
 	return dialer, nil, nil

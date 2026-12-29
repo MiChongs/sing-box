@@ -145,7 +145,8 @@ func TestProberSharesConcurrentProbes(t *testing.T) {
 	// Finished results are reused back to the caller's horizon only.
 	require.Equal(t, results[0], prober.Probe(context.Background(), request))
 	require.EqualValues(t, 1, dialer.dials.Load())
-	request.Since = time.Now()
+	// Use a strictly later horizon even when the system clock has not ticked.
+	request.Since = results[0].Time.Add(time.Nanosecond)
 	require.NoError(t, prober.Probe(context.Background(), request).Err)
 	require.EqualValues(t, 2, dialer.dials.Load())
 

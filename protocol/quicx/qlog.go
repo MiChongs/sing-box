@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -232,12 +233,19 @@ func (s *qlogStore) scan() ([]qlogCandidate, int64, error) {
 		if entry.IsDir() || !isQLOGFile(entry.Name()) {
 			continue
 		}
-		info, err := entry.Info()
+		path := filepath.Join(s.directory, entry.Name())
+		var info os.FileInfo
+		if runtime.GOOS == "windows" {
+			// Directory entries can report stale sizes until a writer closes.
+			info, err = os.Lstat(path)
+		} else {
+			info, err = entry.Info()
+		}
 		if err != nil {
 			continue
 		}
 		files = append(files, qlogCandidate{
-			path:    filepath.Join(s.directory, entry.Name()),
+			path:    path,
 			size:    info.Size(),
 			modTime: info.ModTime(),
 		})

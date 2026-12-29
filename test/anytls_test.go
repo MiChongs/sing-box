@@ -61,7 +61,7 @@ func TestAnyTLSSelf(t *testing.T) {
 					},
 					Route: &option.RouteOptions{Rules: []option.Rule{{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultRule{
 						RawDefaultRule: option.RawDefaultRule{Inbound: []string{"mixed"}},
-						RuleAction:     option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: "anytls-out"}},
+						RuleAction:     option.RuleAction{Action: C.RuleActionTypeRoute, RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: "anytls-out"}}},
 					}}}},
 				})
 				dialer := socks.NewClient(N.SystemDialer, M.ParseSocksaddrHostPort("127.0.0.1", proxyListen.ListenPort), socks.Version5, "", "")

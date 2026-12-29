@@ -10,6 +10,7 @@ import (
 	"github.com/sagernet/sing-box/adapter/endpoint"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/logger"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
@@ -68,7 +69,7 @@ func startRuntimeTestManager(t *testing.T) (*Manager, *runtimeTestRegistry, *ada
 	t.Helper()
 	registry := &runtimeTestRegistry{created: make(map[string][]*runtimeTestOutbound)}
 	endpointManager := endpoint.NewManager(nil)
-	manager := NewManager(registry, endpointManager, "")
+	manager := NewManager(registry, endpointManager, option.OutboundReference{})
 	scope := adapter.NewScope(context.Background(), logger.NOP())
 	t.Cleanup(func() {
 		require.NoError(t, scope.Close())
@@ -122,7 +123,7 @@ func TestManagerRuntimeOutboundReplaceAndRemove(t *testing.T) {
 
 func TestManagerRejectsDuplicateTagBeforeStart(t *testing.T) {
 	registry := &runtimeTestRegistry{created: make(map[string][]*runtimeTestOutbound)}
-	manager := NewManager(registry, endpoint.NewManager(nil), "")
+	manager := NewManager(registry, endpoint.NewManager(nil), option.OutboundReference{})
 	require.NoError(t, manager.Create(context.Background(), nil, logger.NOP(), "static", "test", nil))
 	require.Error(t, manager.Create(context.Background(), nil, logger.NOP(), "static", "test", nil))
 }

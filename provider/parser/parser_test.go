@@ -76,7 +76,7 @@ func TestOverrideDialerKeepsDomainResolver(t *testing.T) {
 		},
 	}}, &option.OverrideDialerOptions{Detour: &detour}, nil, nil, nil, []string{"node"}, "provider")
 	options := outbounds[0].Options.(*option.SOCKSOutboundOptions)
-	require.Equal(t, "front", options.Detour)
+	require.Equal(t, "front", options.Detour.Tag)
 	require.Equal(t, resolver, options.DomainResolver, "override without domain_resolver must keep the node's own")
 
 	override := &option.DomainResolveOptions{Server: "override-dns"}
