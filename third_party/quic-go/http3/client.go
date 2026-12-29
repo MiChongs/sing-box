@@ -270,7 +270,7 @@ func (c *ClientConn) roundTrip(req *http.Request) (*http.Response, error) {
 
 	// Don't open a stream for an Extended CONNECT request the server didn't enable.
 	if isExtendedConnectRequest(req) {
-		if err := c.rawConn.WaitForExtendedConnect(req.Context()); err != nil {
+		if err := c.rawConn.waitForExtendedConnect(req.Context(), req.Proto); err != nil {
 			return nil, err
 		}
 	}

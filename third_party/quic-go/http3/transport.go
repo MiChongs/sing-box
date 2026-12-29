@@ -29,6 +29,15 @@ type Settings struct {
 	Other map[uint64]uint64
 }
 
+// SupportsExtendedConnect reports whether a request can use this protocol.
+// WARP uses cf-connect-ip with HTTP Datagrams but can omit SETTINGS_ENABLE_CONNECT_PROTOCOL.
+func (s *Settings) SupportsExtendedConnect(protocol string) bool {
+	if protocol == "cf-connect-ip" {
+		return s.EnableDatagrams
+	}
+	return s.EnableExtendedConnect
+}
+
 // RoundTripOpt contains options for [Transport.RoundTripOpt].
 type RoundTripOpt struct {
 	// OnlyCachedConn controls whether the Transport may create a new QUIC connection.

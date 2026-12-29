@@ -615,6 +615,14 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 - **拨号**：订阅 DNS 不经过 `detour`，以免通过节点解析节点地址形成环路；`override_dialer` 的其余拨号字段（`bind_interface`、`routing_mark` 等）对它照常生效。订阅为 DNS 服务器指定的拨号字段和 TLS 文件路径会被忽略。
 - **复用连接**：只要还有被引用的节点，订阅 DNS 就会保持空闲连接，DoH 等协议不用每次查询都重新握手。
 
+### Clash 订阅中的 VPN 端点
+
+- **OpenVPN** 使用 TLS 模式。订阅中的 `data-ciphers` 和 `data-ciphers-fallback` 分别优先决定协商列表和回退算法。只写了 `cipher` 时，Provider 会用它填充两项。原生 `openvpn-client` 的 `cipher` 仍仅适用于 `static_key` 模式。
+- **Cloudflare WARP MASQUE** 支持 `network: h3`（默认，需要 `with_quic`）和 `network: h2`。请提供已注册的 `private-key`、服务端 `public-key` 及至少一个隧道地址（`ip` 或 `ipv6`）。Provider 使用客户端密钥签发短期证书，始终校验服务端公钥。可用 `sni`、`uri`、`mtu` 和 `handshake-timeout` 覆写默认值。
+- WARP 的 `h3-l4proxy` 和同时指定 `remote-dns-resolve: true` 与自定义 `dns` 的节点暂不支持。Provider 会单独跳过这些节点并记录原因。正常转换的节点沿用 sing-box 的 DNS 路由。
+
+升级内核后刷新订阅，使缓存的节点按新版规则重新转换。
+
 ### 覆写范围
 
 `override_dialer` 现在作用于订阅中所有会发起拨号的协议，包括 ssh、naive、mieru、EasyTier、OpenVPN 等此前会静默忽略覆写的协议，`direct` 除外。`override_anytls` 同时作用于 `anytls` 与 `anyx` 节点，并新增 `use_anyx`、`pseudo_vpn` 及 AnyX 会话相关字段。

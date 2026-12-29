@@ -84,7 +84,7 @@ func newHTTP3Client(options ClientOptions, authorization string, closeIdle *atom
 		quicConfig:       quicConfig,
 		allowFallback:    !options.DisableVersionFallback,
 		rotationInterval: options.ConnectionRotationInterval,
-		transport:        &http3.Transport{EnableDatagrams: true, DisableCompression: true},
+		transport:        &http3.Transport{EnableDatagrams: true, DisableCompression: true, AdditionalSettings: options.HTTP3AdditionalSettings},
 		closeIdle:        closeIdle,
 	}, nil
 }
@@ -187,16 +187,16 @@ func (c *http3ClientImpl) release(conn *http3Conn, keepSession bool) {
 	}
 }
 
-func (c *http3ClientImpl) openRequestStream(ctx context.Context, extendedConnect bool, keepSession bool) (*http3Conn, *http3.RequestStream, error) {
+func (c *http3ClientImpl) openRequestStream(ctx context.Context, protocol string, keepSession bool) (*http3Conn, *http3.RequestStream, error) {
 	for retry := true; ; retry = false {
 		conn, err := c.acquire(ctx)
 		if err != nil {
 			return nil, nil, err
 		}
-		if extendedConnect {
+		if protocol != "" {
 			select {
 			case <-conn.ReceivedSettings():
-				if !conn.Settings().EnableExtendedConnect {
+				if !conn.Settings().SupportsExtendedConnect(protocol) {
 					err = errHTTP3ExtendedConnectUnsupported
 				}
 			case <-conn.Context().Done():
@@ -231,7 +231,7 @@ func (c *http3ClientImpl) openRequestStream(ctx context.Context, extendedConnect
 	}
 }
 
-func (c *http3ClientImpl) openStream(ctx context.Context, request *http.Request, extendedConnect bool, keepSession bool) (*http3.RequestStream, *http3Conn, error) {
+func (c *http3ClientImpl) openStream(ctx context.Context, request *http.Request, keepSession bool) (*http3.RequestStream, *http3Conn, error) {
 	openCtx := ctx
 	var cancel context.CancelFunc
 	if c.allowFallback {
@@ -241,7 +241,7 @@ func (c *http3ClientImpl) openStream(ctx context.Context, request *http.Request,
 		}
 		openCtx, cancel = context.WithTimeout(ctx, timeout)
 	}
-	conn, stream, err := c.openRequestStream(openCtx, extendedConnect, keepSession)
+	conn, stream, err := c.openRequestStream(openCtx, request.Proto, keepSession)
 	if cancel != nil {
 		cancel()
 	}
@@ -292,7 +292,7 @@ func (c *http3ClientImpl) DialContext(ctx context.Context, destination M.Socksad
 		URL:    &url.URL{Host: destination.String()},
 		Host:   destination.String(),
 		Header: buildRequestHeader(c.headers, c.authorization, false),
-	}, false, keepSession)
+	}, keepSession)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +316,7 @@ func (c *http3ClientImpl) OpenTunnel(ctx context.Context, request *ClientTunnelR
 		URL:    &requestURL,
 		Host:   c.authority,
 		Header: header,
-	}, true, keepSession)
+	}, keepSession)
 	if err != nil {
 		return nil, err
 	}

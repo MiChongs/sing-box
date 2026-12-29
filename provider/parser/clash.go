@@ -66,7 +66,6 @@ var clashUnsupportedTypes = map[string]string{
 	"rematch":     "rematch is a Clash routing construct",
 	"trusttunnel": "TrustTunnel is not implemented",
 	"zerotier":    "ZeroTier is not implemented",
-	"masque":      "Clash masque is Cloudflare WARP authentication, the masque-client endpoint only supports RFC 9484 with username and password",
 	"dns":         "Clash dns proxies map to the deprecated dns outbound, use a hijack-dns route rule",
 	"reject":      "Clash reject proxies map to the deprecated block outbound, use a reject route rule",
 }
@@ -129,6 +128,9 @@ func (c *ClashProxy) UnmarshalYAML(value *yaml.Node) error {
 	case "openvpn":
 		c.SingType = C.TypeOpenVPNClient
 		options = &ClashOpenVPNOption{}
+	case "masque":
+		c.SingType = C.TypeMASQUEClient
+		options = &ClashMASQUEOption{}
 	case "easytier":
 		c.SingType = C.TypeEasyTier
 		options = &ClashEasyTierOption{}
@@ -153,7 +155,7 @@ func (c *ClashProxy) UnmarshalYAML(value *yaml.Node) error {
 
 func (c *ClashProxy) isEndpoint() bool {
 	switch c.SingType {
-	case C.TypeWireGuard, C.TypeTailscale, C.TypeOpenVPNClient, C.TypeEasyTier:
+	case C.TypeWireGuard, C.TypeTailscale, C.TypeOpenVPNClient, C.TypeMASQUEClient, C.TypeEasyTier:
 		return true
 	}
 	return false

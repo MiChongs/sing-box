@@ -615,7 +615,7 @@ func (s *RequestStream) sendRequestHeader(req *http.Request) error {
 	}
 	// RFC 8441, Section 3 allows Extended CONNECT only once the server's SETTINGS enabled it.
 	if isExtendedConnectRequest(req) {
-		if err := s.conn.WaitForExtendedConnect(s.str.Context()); err != nil {
+		if err := s.conn.waitForExtendedConnect(s.str.Context(), req.Proto); err != nil {
 			return maybeReplaceError(err)
 		}
 	}

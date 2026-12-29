@@ -465,6 +465,10 @@ func (c *rawConn) Settings() *Settings { return c.settings }
 // WaitForExtendedConnect blocks until the peer's SETTINGS were received.
 // It returns an error if the peer didn't enable Extended CONNECT.
 func (c *rawConn) WaitForExtendedConnect(ctx context.Context) error {
+	return c.waitForExtendedConnect(ctx, "")
+}
+
+func (c *rawConn) waitForExtendedConnect(ctx context.Context, protocol string) error {
 	connCtx := c.conn.Context()
 	select {
 	case <-c.receivedSettings:
@@ -473,7 +477,10 @@ func (c *rawConn) WaitForExtendedConnect(ctx context.Context) error {
 	case <-ctx.Done():
 		return context.Cause(ctx)
 	}
-	if !c.settings.EnableExtendedConnect {
+	if !c.settings.SupportsExtendedConnect(protocol) {
+		if protocol == "cf-connect-ip" {
+			return errors.New("http3: cf-connect-ip requires HTTP Datagrams")
+		}
 		return errors.New("http3: server didn't enable Extended CONNECT")
 	}
 	return nil

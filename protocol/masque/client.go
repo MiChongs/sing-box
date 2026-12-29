@@ -100,20 +100,7 @@ func NewClientEndpoint(ctx context.Context, router adapter.Router, logger log.Co
 	if err != nil {
 		return nil, err
 	}
-	headers := options.Headers.Build()
-	authority := headers.Get("Host")
-	headers.Del("Host")
-	httpClient, err := http.NewClientWithTLS(ctx, logger, outboundDialer, options.ServerOptions, common.PtrValueOrDefault(options.TLS), options.DomainResolver, http.ClientOptions{
-		Authority:                  authority,
-		Username:                   options.Username,
-		Password:                   options.Password,
-		Headers:                    headers,
-		Version:                    version,
-		DisableVersionFallback:     options.DisableVersionFallback,
-		ConnectionRotationInterval: time.Duration(options.ConnectionRotationInterval),
-		HTTP2Options:               http2Options,
-		HTTP3Options:               options.HTTP3Options,
-	})
+	httpClient, err := newTunnelHTTPClient(ctx, logger, outboundDialer, options, version, http2Options)
 	if err != nil {
 		return nil, err
 	}
@@ -151,6 +138,30 @@ func NewClientEndpoint(ctx context.Context, router adapter.Router, logger log.Co
 		return nil, err
 	}
 	return clientEndpoint, nil
+}
+
+func newTunnelHTTPClient(ctx context.Context, logger log.ContextLogger, outboundDialer N.Dialer, options option.MASQUEClientEndpointOptions, version int, http2Options option.HTTP2Options) (*http.Client, error) {
+	headers := options.Headers.Build()
+	authority := headers.Get("Host")
+	headers.Del("Host")
+	tlsOptions := common.PtrValueOrDefault(options.TLS)
+	httpOptions := http.ClientOptions{
+		Authority:                  authority,
+		Username:                   options.Username,
+		Password:                   options.Password,
+		Headers:                    headers,
+		Version:                    version,
+		DisableVersionFallback:     options.DisableVersionFallback,
+		ConnectionRotationInterval: time.Duration(options.ConnectionRotationInterval),
+		HTTP2Options:               http2Options,
+		HTTP3Options:               options.HTTP3Options,
+	}
+	if options.Protocol == "cf-connect-ip" {
+		if err := configureCloudflareClient(&tlsOptions, &httpOptions); err != nil {
+			return nil, err
+		}
+	}
+	return http.NewClientWithTLS(ctx, logger, outboundDialer, options.ServerOptions, tlsOptions, options.DomainResolver, httpOptions)
 }
 
 func (c *ClientEndpoint) Start(stage adapter.StartStage, scope *adapter.Scope) error {

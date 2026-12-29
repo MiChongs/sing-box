@@ -28,7 +28,10 @@ retains its upstream module path and license.
    to the new interface finder. Keep domain replies as Socksaddr in the
    bidirectional NAT wrapper when a group exposes only net.PacketConn.
    Preserve the QUIC transport and congestion
-   control changes in both QUIC modules.
+   control changes in both QUIC modules. In quic-go/http3 keep the
+   `Settings.SupportsExtendedConnect` check at both request entry points.
+   Only WARP's `cf-connect-ip` can use the HTTP Datagram setting in place of
+   the Extended CONNECT setting.
 3. Copy the production Go and assembly sources, module files, notices and
    licenses. Exclude test fixtures, tests and CI files. Keep the three Wintun
    DLLs from the pinned sing-tun revision with their [license](sing-tun/internal/wintun/LICENSE.txt).
