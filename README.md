@@ -700,6 +700,8 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 推送 `v*` 标签或手动触发 `xiaobaf14g-release.yml` 工作流后，将构建全部产物并发布至 [Releases](https://github.com/MiChongs/sing-box/releases)。版本号格式为 `<上游版本>-xiaobaf14g.<序号>`（例如 `1.15.0-beta.7-xiaobaf14g.1`），包含 `-alpha`、`-beta` 或 `-rc` 的版本标记为预发布版本。
 
+默认发布构建已启用 `with_openvpn`，标准版和实验版均支持 OpenVPN 端点及 DNS 传输。
+
 Windows 版的压缩包包含 `wintun.dll` 和 `licenses/wintun.txt`。使用 TUN 时请将对应架构的 DLL 与程序放在同一目录。
 
 命令行程序的文件名格式为 `sing-box-<版本>-<系统>-<架构>[<后缀>].tar.gz`。

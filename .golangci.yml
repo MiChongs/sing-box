@@ -10,6 +10,7 @@ run:
     - with_clash_api
     - with_tailscale
     - with_netbird
+    - with_openvpn
     - badlinkname
     - tfogo_checklinkname0
 linters:
