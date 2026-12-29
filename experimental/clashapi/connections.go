@@ -3,6 +3,7 @@ package clashapi
 import (
 	"bytes"
 	"context"
+	"math"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -18,8 +19,6 @@ import (
 	F "github.com/sagernet/sing/common/format"
 	"github.com/sagernet/sing/common/json"
 	"github.com/sagernet/sing/service"
-	"github.com/sagernet/ws"
-	"github.com/sagernet/ws/wsutil"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
@@ -28,7 +27,7 @@ import (
 
 func connectionRouter(ctx context.Context, network adapter.NetworkManager, trafficManager *trafficcontrol.Manager) http.Handler {
 	r := chi.NewRouter()
-	r.Get("/", getConnections(ctx, trafficManager))
+	r.Get("/", getConnections(trafficManager))
 	r.Delete("/", closeAllConnections(ctx, network, trafficManager))
 	r.Delete("/{id}", closeConnection(trafficManager))
 	// Smart-block: close the connection AND mark its upstream Smart-selected
@@ -166,31 +165,30 @@ func (c *connectionObject) toJSON() connectionJSON {
 	}
 }
 
-func getConnections(ctx context.Context, trafficManager *trafficcontrol.Manager) func(w http.ResponseWriter, r *http.Request) {
+func getConnections(trafficManager *trafficcontrol.Manager) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Upgrade") != "websocket" {
 			render.JSON(w, r, connectionsSnapshot(trafficManager, nil))
 			return
 		}
 
-		conn, _, _, err := ws.UpgradeHTTP(r, w)
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-
-		intervalStr := r.URL.Query().Get("interval")
-		interval := 1000
-		if intervalStr != "" {
-			t, err := strconv.Atoi(intervalStr)
-			if err != nil {
+		interval := time.Second
+		if intervalStr := r.URL.Query().Get("interval"); intervalStr != "" {
+			milliseconds, err := strconv.ParseInt(intervalStr, 10, 64)
+			if err != nil || milliseconds <= 0 || milliseconds > math.MaxInt64/int64(time.Millisecond) {
 				render.Status(r, http.StatusBadRequest)
 				render.JSON(w, r, ErrBadRequest)
 				return
 			}
-
-			interval = t
+			interval = time.Duration(milliseconds) * time.Millisecond
 		}
+
+		stream, err := upgradeWebSocket(w, r)
+		if err != nil {
+			return
+		}
+		defer stream.Close()
+		ctx := stream.Context()
 
 		buf := &bytes.Buffer{}
 		var connections []connectionJSON
@@ -202,14 +200,14 @@ func getConnections(ctx context.Context, trafficManager *trafficcontrol.Manager)
 			if encodeErr != nil {
 				return encodeErr
 			}
-			return wsutil.WriteServerText(conn, buf.Bytes())
+			return stream.WriteText(buf.Bytes())
 		}
 
 		if err = sendSnapshot(); err != nil {
 			return
 		}
 
-		tick := time.NewTicker(time.Millisecond * time.Duration(interval))
+		tick := time.NewTicker(interval)
 		defer tick.Stop()
 		for {
 			select {
