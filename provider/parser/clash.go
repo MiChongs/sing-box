@@ -848,13 +848,13 @@ type AnyTLSOption struct {
 	DialerOptions            `yaml:",inline"`
 	ServerOptions            `yaml:",inline"`
 	TLSOptions               `yaml:",inline"`
-	Password                 string `yaml:"password"`
-	UDP                      bool   `yaml:"udp,omitempty"`
-	IdleSessionCheckInterval int    `yaml:"idle-session-check-interval,omitempty"`
-	IdleSessionTimeout       int    `yaml:"idle-session-timeout,omitempty"`
-	MinIdleSession           int    `yaml:"min-idle-session,omitempty"`
-	DisableReuse             bool   `yaml:"disable-reuse,omitempty"`
-	ClientMetadata           string `yaml:"client-metadata,omitempty"`
+	Password                 string  `yaml:"password"`
+	UDP                      bool    `yaml:"udp,omitempty"`
+	IdleSessionCheckInterval int     `yaml:"idle-session-check-interval,omitempty"`
+	IdleSessionTimeout       int     `yaml:"idle-session-timeout,omitempty"`
+	MinIdleSession           int     `yaml:"min-idle-session,omitempty"`
+	DisableReuse             bool    `yaml:"disable-reuse,omitempty"`
+	ClientMetadata           *string `yaml:"client-metadata,omitempty"`
 	clashTLSExtensions       `yaml:",inline"`
 }
 
@@ -877,10 +877,8 @@ func (a *AnyTLSOption) Build() any {
 		IdleSessionTimeout:          badoption.Duration(time.Duration(a.IdleSessionTimeout) * time.Second),
 		MinIdleSession:              a.MinIdleSession,
 		DisableReuse:                a.DisableReuse,
+		ClientMetadata:              a.ClientMetadata,
 		Network:                     clashNetworks(a.UDP),
-	}
-	if a.ClientMetadata != "" {
-		options.ClientMetadata = &a.ClientMetadata
 	}
 	return options
 }

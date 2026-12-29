@@ -7,6 +7,7 @@ import (
 
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common"
 
 	"github.com/stretchr/testify/require"
 )
@@ -35,6 +36,32 @@ proxies:
 	require.Equal(t, option.NetworkList("tcp\nudp"), snellOptions.Network)
 	require.Equal(t, "http", snellOptions.ObfsOptions.ObfsMode)
 	require.Equal(t, "example.com", snellOptions.ObfsOptions.ObfsHost)
+}
+
+func TestParseClashAnyTLSClientMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		field string
+		want  *string
+	}{
+		{"omitted", "", nil},
+		{"empty", "client-metadata: ''", common.Ptr("")},
+		{"custom", "client-metadata: 'custom client'", common.Ptr("custom client")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			outbounds, _, err := ParseClashSubscription(context.Background(), `
+proxies:
+  - name: anytls
+    type: anytls
+    server: 127.0.0.1
+    port: 443
+    password: password
+    `+tc.field)
+			require.NoError(t, err)
+			require.Len(t, outbounds, 1)
+			require.Equal(t, tc.want, outbounds[0].Options.(*option.AnyTLSOutboundOptions).ClientMetadata)
+		})
+	}
 }
 
 func TestParseClashAnyTLSDisableReuse(t *testing.T) {
