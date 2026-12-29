@@ -70,6 +70,14 @@ func (o *ClashOpenVPNOption) network() string {
 	return ""
 }
 
+func clashOpenVPNCipher(name string) string {
+	name = strings.ToUpper(strings.TrimSpace(name))
+	if name == "AES-CBC" {
+		return "AES-128-CBC"
+	}
+	return name
+}
+
 func (o *ClashOpenVPNOption) Build() any {
 	tls := &option.OpenVPNOutboundTLSOptions{}
 	tls.Certificate, tls.CertificatePath = clashPEMOrPath(o.CA)
@@ -88,6 +96,20 @@ func (o *ClashOpenVPNOption) Build() any {
 		// mihomo treats adaptive as yes
 		compression = "yes"
 	}
+	// Clash OpenVPN uses TLS. Its legacy cipher supplies the single offer
+	// and the non-negotiated cipher unless each is explicitly configured.
+	cipher := clashOpenVPNCipher(o.Cipher)
+	var ciphers []string
+	for _, name := range o.DataCiphers {
+		ciphers = append(ciphers, clashOpenVPNCipher(name))
+	}
+	if len(ciphers) == 0 && cipher != "" {
+		ciphers = []string{cipher}
+	}
+	fallback := clashOpenVPNCipher(o.DataCipherFallback)
+	if fallback == "" {
+		fallback = cipher
+	}
 	options := &option.OpenVPNClientEndpointOptions{
 		DialerOptions:       o.DialerOptions.Build(),
 		ServerOptions:       o.ServerOptions.Build(),
@@ -95,9 +117,8 @@ func (o *ClashOpenVPNOption) Build() any {
 		Username:            o.Username,
 		Password:            o.Password,
 		TLS:                 tls,
-		Cipher:              o.Cipher,
-		DataCiphers:         o.DataCiphers,
-		DataCiphersFallback: o.DataCipherFallback,
+		DataCiphers:         ciphers,
+		DataCiphersFallback: fallback,
 		Auth:                o.Auth,
 		CompressionLZO:      compression,
 		PingInterval:        badoption.Duration(time.Duration(o.Ping) * time.Second),

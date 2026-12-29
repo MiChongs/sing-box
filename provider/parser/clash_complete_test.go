@@ -269,6 +269,9 @@ proxies:
 	require.Equal(t, C.TypeOpenVPNClient, endpoints[0].Type)
 	ovpn := endpoints[0].Options.(*option.OpenVPNClientEndpointOptions)
 	require.Equal(t, "tcp", ovpn.Network)
+	require.Empty(t, ovpn.Cipher)
+	require.Equal(t, []string{"AES-256-GCM", "CHACHA20-POLY1305"}, []string(ovpn.DataCiphers))
+	require.Equal(t, "AES-256-GCM", ovpn.DataCiphersFallback)
 	require.Equal(t, "yes", ovpn.CompressionLZO)
 	require.Equal(t, "/etc/ca.crt", ovpn.TLS.CertificatePath)
 	require.Equal(t, "tls_auth", ovpn.TLS.ControlWrap.Type)
@@ -284,6 +287,33 @@ proxies:
 	require.Len(t, easytier.ProxyNetworks, 2)
 	require.Equal(t, "10.1.0.0/24", easytier.ProxyNetworks[1].MappedCIDR.Build(netip.Prefix{}).String())
 	require.Equal(t, "k", easytier.SecureMode.PrivateKey)
+}
+
+func TestClashOpenVPNTLSCiphers(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		fields   string
+		ciphers  []string
+		fallback string
+	}{
+		{"defaults", "", nil, ""},
+		{"legacy", "cipher: AES-256-CBC", []string{"AES-256-CBC"}, "AES-256-CBC"},
+		{"alias", "cipher: aes-cbc", []string{"AES-128-CBC"}, "AES-128-CBC"},
+		{"explicit fallback", "cipher: AES-256-GCM, data-ciphers-fallback: AES-128-CBC", []string{"AES-256-GCM"}, "AES-128-CBC"},
+		{"explicit list", "data-ciphers: [AES-128-GCM, AES-256-GCM]", []string{"AES-128-GCM", "AES-256-GCM"}, ""},
+		{"explicit both", "cipher: AES-256-CBC, data-ciphers: [chacha20-poly1305], data-ciphers-fallback: aes-128-gcm", []string{"CHACHA20-POLY1305"}, "AES-128-GCM"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, endpoints, warnings := parseClashWithWarnings(t, "proxies:\n  - {name: vpn, type: openvpn, server: vpn.example, port: 1194, "+test.fields+"}")
+			require.Empty(t, warnings)
+			require.Len(t, endpoints, 1)
+			o := endpoints[0].Options.(*option.OpenVPNClientEndpointOptions)
+			require.NotNil(t, o.TLS)
+			require.Empty(t, o.Cipher)
+			require.Equal(t, test.ciphers, []string(o.DataCiphers))
+			require.Equal(t, test.fallback, o.DataCiphersFallback)
+		})
+	}
 }
 
 func TestParseClashXHTTPDownloadSettings(t *testing.T) {
