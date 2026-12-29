@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -18,10 +19,88 @@ import (
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/common/pipe"
+	"github.com/sagernet/sing/common/x/list"
 )
 
 // SOCK_MIN_RCVBUF in include/net/sock.h is the floor SO_RCVBUF is clamped to.
-const goUDPReceiveMinimum = 2304
+const (
+	goUDPReceiveMinimum = 2304
+	goUDPRemoteLimit    = 4096
+)
+
+type goUDPRemote struct {
+	address  netip.AddrPort
+	deadline time.Time
+}
+
+type goUDPRemoteTable struct {
+	entries map[netip.AddrPort]*list.Element[goUDPRemote]
+	order   list.List[goUDPRemote]
+}
+
+func (t *goUDPRemoteTable) record(remote netip.AddrPort, now time.Time, timeout time.Duration) {
+	if t.entries == nil {
+		t.entries = make(map[netip.AddrPort]*list.Element[goUDPRemote])
+	}
+	deadline := now.Add(timeout)
+	if elem, loaded := t.entries[remote]; loaded {
+		elem.Value.deadline = deadline
+		t.order.MoveToBack(elem)
+		return
+	}
+	for front := t.order.Front(); front != nil && !now.Before(front.Value.deadline); front = t.order.Front() {
+		delete(t.entries, front.Value.address)
+		t.order.Remove(front)
+	}
+	for len(t.entries) >= goUDPRemoteLimit {
+		front := t.order.Front()
+		if front == nil {
+			break
+		}
+		delete(t.entries, front.Value.address)
+		t.order.Remove(front)
+	}
+	elem := t.order.PushBack(goUDPRemote{
+		address:  remote,
+		deadline: deadline,
+	})
+	t.entries[remote] = elem
+}
+
+func (t *goUDPRemoteTable) allows(remote netip.AddrPort, now time.Time) bool {
+	if t == nil || len(t.entries) == 0 {
+		return false
+	}
+	elem, loaded := t.entries[remote]
+	if !loaded {
+		return false
+	}
+	return now.Before(elem.Value.deadline)
+}
+
+func (t *goUDPRemoteTable) clear() {
+	if t == nil {
+		return
+	}
+	clear(t.entries)
+	t.order.Init()
+}
+
+const (
+	goUDPSendPending uint32 = iota
+	goUDPSendDone
+	goUDPSendCanceled
+)
+
+type goUDPSendRequest struct {
+	message goMessage
+	socket  *GoUDPConn
+	remote  netip.AddrPort
+	packet  *buf.Buffer
+	state   atomic.Uint32
+	done    chan struct{}
+	err     error
+}
 
 type goUDPDatagram struct {
 	buffer *buf.Buffer
@@ -43,6 +122,7 @@ type GoUDPConn struct {
 	queueHead       int
 	queuedBytes     int
 	receiveCapacity int
+	remotes         *goUDPRemoteTable
 	readWaitOptions N.ReadWaitOptions
 	closed          bool
 	openErr         error
@@ -168,7 +248,9 @@ func (e *goEngine) inputUDPSocket(socket *GoUDPConn, parsed *forwardPacket) {
 	}
 	payload := header.UDP(parsed.transport).Payload()
 	socket.access.Lock()
-	if socket.closed || socket.queuedBytes >= socket.receiveCapacity {
+	if socket.closed ||
+		(e.stack.outboundOnly && !socket.connected && !socket.remotes.allows(parsed.source, time.Now())) ||
+		socket.queuedBytes >= socket.receiveCapacity {
 		socket.access.Unlock()
 		return
 	}
@@ -318,6 +400,35 @@ func (c *GoUDPConn) Write(p []byte) (int, error) {
 	return c.WriteToUDPAddrPort(p, c.remote)
 }
 
+func (c *GoUDPConn) canDirectAuthorize() bool {
+	memoryIO, ok := c.engine.platformIO.(*goMemoryIO)
+	return ok && !memoryIO.tun.ethernet && memoryIO.tun.route == nil && memoryIO.tun.routeDestination == nil
+}
+
+func (c *GoUDPConn) transmitDirect(packet []byte, remote netip.AddrPort) error {
+	c.access.Lock()
+	if c.closed {
+		err := c.closeErrorLocked()
+		c.access.Unlock()
+		return err
+	}
+	select {
+	case <-c.writeDeadline.Wait():
+		c.access.Unlock()
+		return os.ErrDeadlineExceeded
+	default:
+	}
+	rawErr := c.engine.platformIO.writeDatagram(packet, ForwardFrameMeta{})
+	if rawErr == nil {
+		if c.remotes == nil {
+			c.remotes = &goUDPRemoteTable{}
+		}
+		c.remotes.record(remote, time.Now(), c.engine.stack.outboundUDPTimeout)
+	}
+	c.access.Unlock()
+	return goIgnoreDropped(rawErr)
+}
+
 func (c *GoUDPConn) transmit(payload []byte, destination netip.AddrPort) error {
 	c.access.Lock()
 	closed := c.closed
@@ -343,9 +454,119 @@ func (c *GoUDPConn) transmit(payload []byte, destination netip.AddrPort) error {
 		return E.Cause(syscall.EMSGSIZE, "go: packet payload ", len(payload))
 	}
 	packet := buf.NewSize(headerLength + len(payload))
-	defer packet.Release()
 	goEncodeUDPPacket(packet.Extend(headerLength+len(payload)), c.ipVersion, c.local, remote, payload, uint16(c.engine.stack.fragmentIdentification.Add(1)))
-	return goIgnoreDropped(c.engine.platformIO.writeDatagram(packet.Bytes(), ForwardFrameMeta{}))
+	if !c.engine.stack.outboundOnly || c.connected {
+		defer packet.Release()
+		return goIgnoreDropped(c.engine.platformIO.writeDatagram(packet.Bytes(), ForwardFrameMeta{}))
+	}
+	if c.canDirectAuthorize() {
+		defer packet.Release()
+		return c.transmitDirect(packet.Bytes(), remote)
+	}
+	req := &goUDPSendRequest{
+		socket: c,
+		remote: remote,
+		packet: packet,
+		done:   make(chan struct{}),
+	}
+	req.message = goMessage{
+		kind:    goMessageUDPSend,
+		udpSend: req,
+	}
+	c.engine.postMessage(&req.message)
+	select {
+	case <-req.done:
+		return req.err
+	case <-c.closeSignal:
+		if req.state.CompareAndSwap(goUDPSendPending, goUDPSendCanceled) {
+			return c.closeError()
+		}
+		<-req.done
+		return req.err
+	case <-c.writeDeadline.Wait():
+		if req.state.CompareAndSwap(goUDPSendPending, goUDPSendCanceled) {
+			return os.ErrDeadlineExceeded
+		}
+		<-req.done
+		return req.err
+	case <-c.engine.exitSignal:
+		if req.state.CompareAndSwap(goUDPSendPending, goUDPSendCanceled) {
+			return c.closeError()
+		}
+		<-req.done
+		return req.err
+	}
+}
+
+func (e *goEngine) handleUDPSend(req *goUDPSendRequest) {
+	defer req.packet.Release()
+	if req.state.Load() == goUDPSendCanceled {
+		close(req.done)
+		return
+	}
+	socket := req.socket
+	socket.access.Lock()
+	if socket.closed {
+		err := socket.closeErrorLocked()
+		socket.access.Unlock()
+		req.err = err
+		req.state.CompareAndSwap(goUDPSendPending, goUDPSendDone)
+		close(req.done)
+		return
+	}
+	socket.access.Unlock()
+	select {
+	case <-socket.writeDeadline.Wait():
+		req.err = os.ErrDeadlineExceeded
+		req.state.CompareAndSwap(goUDPSendPending, goUDPSendDone)
+		close(req.done)
+		return
+	default:
+	}
+	rawErr := e.platformIO.writeDatagram(req.packet.Bytes(), ForwardFrameMeta{})
+	var err error
+	socket.access.Lock()
+	if socket.closed {
+		err = socket.closeErrorLocked()
+	} else if rawErr == nil {
+		if req.state.CompareAndSwap(goUDPSendPending, goUDPSendDone) {
+			if socket.remotes == nil {
+				socket.remotes = &goUDPRemoteTable{}
+			}
+			socket.remotes.record(req.remote, time.Now(), e.stack.outboundUDPTimeout)
+			socket.access.Unlock()
+			close(req.done)
+			return
+		}
+		socket.access.Unlock()
+		close(req.done)
+		return
+	} else {
+		err = goIgnoreDropped(rawErr)
+	}
+	socket.access.Unlock()
+	req.err = err
+	req.state.CompareAndSwap(goUDPSendPending, goUDPSendDone)
+	close(req.done)
+}
+
+func (e *goEngine) releaseUDPSend(req *goUDPSendRequest) {
+	req.packet.Release()
+	req.err = req.socket.closeError()
+	req.state.CompareAndSwap(goUDPSendPending, goUDPSendDone)
+	close(req.done)
+}
+
+func (c *GoUDPConn) allowsInbound(remote netip.AddrPort) bool {
+	c.access.Lock()
+	defer c.access.Unlock()
+	if c.closed {
+		return false
+	}
+	if c.connected {
+		return remote == c.remote
+	}
+	return c.remotes.allows(remote, time.Now())
 }
 
 func goEncodeUDPPacket(packet []byte, ipVersion uint8, source netip.AddrPort, destination netip.AddrPort, payload []byte, ident uint16) {
@@ -380,13 +601,17 @@ func (c *GoUDPConn) markClosed(err error) bool {
 	return true
 }
 
-func (c *GoUDPConn) closeError() error {
-	c.access.Lock()
-	defer c.access.Unlock()
+func (c *GoUDPConn) closeErrorLocked() error {
 	if c.openErr != nil {
 		return c.openErr
 	}
 	return net.ErrClosed
+}
+
+func (c *GoUDPConn) closeError() error {
+	c.access.Lock()
+	defer c.access.Unlock()
+	return c.closeErrorLocked()
 }
 
 func (c *GoUDPConn) drain() {
@@ -398,6 +623,9 @@ func (c *GoUDPConn) drain() {
 	c.queue = c.queue[:0]
 	c.queueHead = 0
 	c.queuedBytes = 0
+	if c.remotes != nil {
+		c.remotes.clear()
+	}
 	c.access.Unlock()
 }
 

@@ -19,6 +19,10 @@ retains its upstream module path and license.
    For this release the explicit bases were `302c492` for sing-tun and `5d93195`
    for sing-quic. The reF1nd sing-tun series carries the Android, TCP NAT,
    redirect and ICMP changes from MiChongs/sing-tun `4e7edcc20cc5` on the newer API.
+   Apply the outbound-only stack change from reF1nd/sing-tun
+   [6aa30750120b](https://github.com/reF1nd/sing-tun/commit/6aa30750120b2dc814b9b90958c6f8b809a995d8)
+   separately, retaining the beta.7 port reservation support. Mixed WireGuard peers
+   use this stack for destinations outside their primary routes.
 2. Keep the upstream module files. For sing, retain the fork's bulk interface
    address lookup in `common/control/bind_finder_default.go` when adapting it
    to the new interface finder. Keep domain replies as Socksaddr in the

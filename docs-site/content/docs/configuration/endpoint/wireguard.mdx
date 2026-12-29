@@ -32,11 +32,12 @@ title: WireGuard
   "listen_port": 10000,
   "peers": [
     {
+      "tag": "office",
       "address": "127.0.0.1",
       "port": 10001,
       "public_key": "",
       "pre_shared_key": "",
-      "allowed_ips": [],
+      "allowed_ips": ["10.20.0.0/16", "fd20::/48"],
       "persistent_keepalive_interval": 0,
       "reserved": [0, 0, 0]
     }
@@ -113,6 +114,24 @@ or `sing-box generate wg-keypair`.
 
 List of WireGuard peers.
 
+#### peers.tag
+
+A unique peer name within this endpoint. A peer can have both a `tag` and `allowed_ips`.
+For example, this rule selects the `office` peer on `wg-ep`.
+
+```json
+{
+  "domain_suffix": ["corp.example"],
+  "action": "route",
+  "outbound": { "tag": "wg-ep", "peer": "office" }
+}
+```
+
+If the selected peer owns the longest matching prefix for the destination IP, the connection
+uses the endpoint's primary network stack. Otherwise, the connection still uses the selected
+peer through a separate outbound stack created on demand. Unconnected UDP sockets select
+the path for each datagram.
+
 #### peers.address
 
 WireGuard peer address.
@@ -133,9 +152,13 @@ WireGuard peer pre-shared key.
 
 #### peers.allowed_ips
 
-**Required**
+This branch supports this field without a deprecation warning. It specifies the IP prefixes
+assigned to this peer in the primary routing table.
 
-WireGuard allowed IPs.
+- If every peer omits the field, the first peer receives `0.0.0.0/0` and `::/0`.
+- If any peer specifies the field, only explicit prefixes apply. Peers without prefixes must
+  have a `tag` and can only be selected by that tag.
+- Omit the field entirely to leave the prefixes unspecified. Both `[]` and `null` are invalid.
 
 #### peers.persistent_keepalive_interval
 

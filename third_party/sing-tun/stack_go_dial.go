@@ -217,9 +217,49 @@ func (e *goEngine) inputICMPError(parsed *forwardPacket) {
 	if !ok {
 		return
 	}
+	e.inputICMPErrorEmbedded(parsed, &embedded)
+}
+
+func (e *goEngine) inputOutboundICMPError(packet []byte, meta ForwardFrameMeta, parsed *forwardPacket) {
+	inner, ok := parsed.icmpErrorInner()
+	if !ok {
+		return
+	}
+	embedded, ok := parseEmbedded(inner)
+	if !ok {
+		return
+	}
+	if embedded.source.Addr() != parsed.destination.Addr() {
+		return
+	}
+	if len(e.stack.engines) > 1 {
+		switch embedded.protocol {
+		case uint8(header.TCPProtocolNumber):
+			key := embedded.flowKey().reversed()
+			if e.flows[key] == nil {
+				if owner := e.stack.directory.lookup(key); owner != nil && owner.engine != e {
+					owner.engine.inject(packet, meta)
+				}
+				return
+			}
+		case uint8(header.UDPProtocolNumber):
+			if e.udpSockets[embedded.source] == nil {
+				if owner := e.stack.directory.lookupUDPSocket(embedded.source); owner != nil && owner.engine != e {
+					owner.engine.inject(packet, meta)
+				}
+				return
+			}
+		default:
+			return
+		}
+	}
+	e.inputICMPErrorEmbedded(parsed, &embedded)
+}
+
+func (e *goEngine) inputICMPErrorEmbedded(parsed *forwardPacket, embedded *embeddedPacket) {
 	mtu, tooBig := goICMPPacketTooBig(parsed)
 	if tooBig {
-		e.inputPacketTooBig(&embedded, mtu)
+		e.inputPacketTooBig(embedded, mtu)
 		return
 	}
 	err := goICMPError(parsed)

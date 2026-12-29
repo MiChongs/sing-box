@@ -767,6 +767,8 @@ func (e *goEngine) releasePending(message *goMessage) {
 		close(socket.openSignal)
 	case goMessageUDPClose:
 		message.socket.drain()
+	case goMessageUDPSend:
+		e.releaseUDPSend(message.udpSend)
 	case goMessageListenOpen:
 		listener := message.listener
 		listener.access.Lock()

@@ -75,11 +75,26 @@ func (s *Go) writeDeviceDatagram(platformIO goPlatformIO, packet []byte, meta Fo
 	if !ok {
 		return errGoFrameDropped
 	}
-	var writeErr error
+	var (
+		writeErr error
+		dropped  bool
+	)
 	for _, fragment := range fragments {
-		writeErr = E.Errors(writeErr, goIgnoreDropped(platformIO.writePacket(fragment, ForwardFrameMeta{})))
+		if err := platformIO.writePacket(fragment, ForwardFrameMeta{}); err != nil {
+			if err == errGoFrameDropped {
+				dropped = true
+			} else {
+				writeErr = E.Errors(writeErr, err)
+			}
+		}
 	}
-	return writeErr
+	if writeErr != nil {
+		return writeErr
+	}
+	if dropped {
+		return errGoFrameDropped
+	}
+	return nil
 }
 
 type goWriteback struct {

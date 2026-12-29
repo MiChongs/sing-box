@@ -34,6 +34,9 @@ type GoListener struct {
 }
 
 func (s *Go) ListenTCP(local netip.AddrPort) (*GoListener, error) {
+	if s.outboundOnly {
+		return nil, E.New("go: TCP listeners are disabled in outbound-only mode")
+	}
 	local = netip.AddrPortFrom(local.Addr().Unmap(), local.Port())
 	if !local.Addr().IsValid() {
 		return nil, errGoInvalidAddress

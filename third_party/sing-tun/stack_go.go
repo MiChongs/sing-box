@@ -41,13 +41,37 @@ type Go struct {
 	closed                 atomic.Bool
 	validateChecksum       bool
 	forwardMulticast       bool
+	outboundOnly           bool
+	outboundUDPTimeout     time.Duration
 	profile                goProfile
 }
 
 func NewGo(options StackOptions) (*Go, error) {
+	if options.OutboundOnly {
+		if options.Handler != nil {
+			return nil, E.New("outbound-only mode does not accept a handler")
+		}
+		if options.ForwardMulticast {
+			return nil, E.New("outbound-only mode does not support multicast forwarding")
+		}
+		switch device := options.Tun.(type) {
+		case *MemoryTun:
+			if device.ethernet {
+				return nil, E.New("outbound-only mode does not support ethernet devices")
+			}
+		case *FrameTun:
+			if device.ethernet || device.handleFrame != nil {
+				return nil, E.New("outbound-only mode does not support ethernet or custom frame handlers")
+			}
+		}
+	}
 	congestion, err := goLookupCongestionControl(options.TCPCongestionControl)
 	if err != nil {
 		return nil, err
+	}
+	outboundUDPTimeout := options.UDPTimeout
+	if options.OutboundOnly && outboundUDPTimeout <= 0 {
+		outboundUDPTimeout = defaultUDPTimeout
 	}
 	inet4LocalAddresses, inet6LocalAddresses := localICMPAddresses(options.TunOptions)
 	stack := &Go{
@@ -60,6 +84,8 @@ func NewGo(options StackOptions) (*Go, error) {
 		logger:               options.Logger,
 		broadcastAddr:        BroadcastAddr(options.TunOptions.Inet4Address),
 		forwardMulticast:     options.ForwardMulticast,
+		outboundOnly:         options.OutboundOnly,
+		outboundUDPTimeout:   outboundUDPTimeout,
 		inet4LocalAddresses:  inet4LocalAddresses,
 		inet6LocalAddresses:  inet6LocalAddresses,
 		inet4LoopbackAddress: options.TunOptions.Inet4LoopbackAddress,
@@ -241,14 +267,24 @@ func (s *Go) HasEndpoint(protocol uint8, local, remote netip.AddrPort) bool {
 	if local.Addr().Is4() != remote.Addr().Is4() {
 		return false
 	}
-	s.directory.access.RLock()
-	defer s.directory.access.RUnlock()
 	switch protocol {
 	case uint8(header.TCPProtocolNumber):
-		return s.directory.flows[flowKey{protocol: protocol, source: remote, destination: local}] != nil || s.directory.listeners[local] != nil
+		s.directory.access.RLock()
+		found := s.directory.flows[flowKey{protocol: protocol, source: remote, destination: local}] != nil ||
+			(!s.outboundOnly && s.directory.listeners[local] != nil)
+		s.directory.access.RUnlock()
+		return found
 	case uint8(header.UDPProtocolNumber):
+		s.directory.access.RLock()
 		socket := s.directory.udpSockets[local]
-		return socket != nil && (!socket.connected || socket.remote == remote)
+		s.directory.access.RUnlock()
+		if socket == nil {
+			return false
+		}
+		if s.outboundOnly {
+			return socket.allowsInbound(remote)
+		}
+		return !socket.connected || socket.remote == remote
 	default:
 		return false
 	}

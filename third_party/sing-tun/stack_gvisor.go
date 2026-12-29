@@ -58,6 +58,9 @@ type GVisorTun interface {
 func NewGVisor(
 	options StackOptions,
 ) (Stack, error) {
+	if options.OutboundOnly {
+		return nil, E.New("outbound-only mode is only supported by the go stack")
+	}
 	gTun, isGTun := options.Tun.(GVisorTun)
 	if !isGTun {
 		return nil, E.New("gVisor stack is unsupported on current platform")

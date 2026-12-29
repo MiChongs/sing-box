@@ -14,7 +14,6 @@ import (
 	"github.com/sagernet/sing-box/common/dialer"
 	"github.com/sagernet/sing-box/common/iponly"
 	C "github.com/sagernet/sing-box/constant"
-	"github.com/sagernet/sing-box/experimental/deprecated"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/service/oomkiller"
@@ -71,7 +70,7 @@ type Endpoint struct {
 	listenPort           uint16
 	workers              int
 	peers                []peerConfig
-	legacyRouting        bool
+	explicitRouting      bool
 	hasDomainPeer        bool
 	deviceOptions        device.Options
 	device               device.Device
@@ -79,8 +78,13 @@ type Endpoint struct {
 	link                 *udp.Link[struct{}]
 	pause                pause.Manager
 	pauseCallback        *list.Element[pause.Callback]
+	closeOnce            sync.Once
+	closeErr             error
 	stateAccess          sync.Mutex
 	active               bool
+	packetConnsAccess    sync.Mutex
+	packetConns          map[*peerPacketConn]struct{}
+	packetConnsClosed    bool
 	bindAccess           sync.Mutex
 	started              atomic.Bool
 }
@@ -135,22 +139,30 @@ func NewEndpoint(ctx context.Context, router adapter.Router, logger log.ContextL
 	if err != nil {
 		return nil, E.Cause(err, "parse private key")
 	}
-	ep.legacyRouting = common.Any(options.Peers, func(peer option.WireGuardPeer) bool {
-		return peer.AllowedIPs != nil
-	})
-	if ep.legacyRouting {
-		deprecated.Report(ctx, deprecated.OptionWireGuardAllowedIPs)
+	for peerIndex, rawPeer := range options.Peers {
+		if rawPeer.AllowedIPs != nil && len(rawPeer.AllowedIPs) == 0 {
+			return nil, E.New("missing allowed ips for peer ", peerIndex)
+		}
+		if len(rawPeer.AllowedIPs) > 0 {
+			ep.explicitRouting = true
+			for prefixIndex, prefix := range rawPeer.AllowedIPs {
+				if !prefix.IsValid() {
+					return nil, E.New("invalid allowed ip for peer ", peerIndex, " at index ", prefixIndex)
+				}
+			}
+		}
 	}
 	peerTags := make(map[string]bool)
 	for peerIndex, rawPeer := range options.Peers {
 		if rawPeer.Tag != "" {
-			if ep.legacyRouting {
-				return nil, E.New("peer tag is not supported with allowed_ips")
-			}
 			if peerTags[rawPeer.Tag] {
 				return nil, E.New("duplicate WireGuard peer tag: ", rawPeer.Tag)
 			}
 			peerTags[rawPeer.Tag] = true
+		}
+		hasAllowedIPs := len(rawPeer.AllowedIPs) > 0
+		if ep.explicitRouting && !hasAllowedIPs && rawPeer.Tag == "" {
+			return nil, E.New("missing tag for WireGuard peer ", peerIndex, " without allowed_ips")
 		}
 		peer := peerConfig{
 			tag: rawPeer.Tag,
@@ -170,17 +182,16 @@ func NewEndpoint(ctx context.Context, router adapter.Router, logger log.ContextL
 				return nil, E.Cause(err, "parse pre shared key for peer ", peerIndex)
 			}
 		}
-		if ep.legacyRouting {
-			if len(rawPeer.AllowedIPs) == 0 {
-				return nil, E.New("missing allowed ips for peer ", peerIndex)
-			}
-		} else if peerIndex == 0 {
+		switch {
+		case !ep.explicitRouting && peerIndex == 0:
 			peer.options.AllowedIPs = []netip.Prefix{
 				netip.PrefixFrom(netip.IPv4Unspecified(), 0),
 				netip.PrefixFrom(netip.IPv6Unspecified(), 0),
 			}
-		} else {
+		case !ep.explicitRouting || !hasAllowedIPs:
 			peer.stack = &peerStack{endpoint: ep}
+		case rawPeer.Tag != "":
+			peer.stack = &peerStack{endpoint: ep, outboundOnly: true}
 		}
 		if len(rawPeer.Reserved) > 0 {
 			if len(rawPeer.Reserved) != 3 {
@@ -421,6 +432,13 @@ func (w *Endpoint) start(scope *adapter.Scope) error {
 }
 
 func (w *Endpoint) close() error {
+	w.closeOnce.Do(func() {
+		w.closeErr = w.closeResources()
+	})
+	return w.closeErr
+}
+
+func (w *Endpoint) closeResources() error {
 	w.stateAccess.Lock()
 	w.active = false
 	if w.pauseCallback != nil {
@@ -428,7 +446,12 @@ func (w *Endpoint) close() error {
 		w.pauseCallback = nil
 	}
 	w.stateAccess.Unlock()
-	err := w.link.Close()
+	w.started.Store(false)
+	var err error
+	for _, conn := range w.closeAllPacketConns() {
+		err = E.Errors(err, conn.Close())
+	}
+	err = E.Errors(err, w.link.Close())
 	for _, peer := range w.peers {
 		if peer.stack != nil {
 			err = E.Errors(err, peer.stack.close())
@@ -755,5 +778,5 @@ func (w *Endpoint) PreferredAddress(metadata *adapter.InboundContext, address ne
 	if !w.started.Load() {
 		return false
 	}
-	return w.wgDevice.Lookup(address) != nil
+	return w.wgDevice.Lookup(address.Unmap()) != nil
 }

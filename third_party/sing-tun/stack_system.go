@@ -75,6 +75,9 @@ type Session struct {
 }
 
 func NewSystem(options StackOptions) (Stack, error) {
+	if options.OutboundOnly {
+		return nil, E.New("outbound-only mode is only supported by the go stack")
+	}
 	inet4LocalAddresses, inet6LocalAddresses := localICMPAddresses(options.TunOptions)
 	stack := &System{
 		ctx:                  options.Context,

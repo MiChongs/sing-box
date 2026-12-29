@@ -51,6 +51,7 @@ const (
 	goMessagePacketClose
 	goMessageUDPOpen
 	goMessageUDPClose
+	goMessageUDPSend
 	goMessageListenOpen
 	goMessageListenClose
 	goMessageInject
@@ -97,6 +98,7 @@ type goMessage struct {
 	packet   *GoPacketConn
 	socket   *GoUDPConn
 	listener *GoListener
+	udpSend  *goUDPSendRequest
 	queued   atomic.Bool
 	kind     uint8
 }
@@ -525,6 +527,8 @@ func (e *goEngine) handleMessage(message *goMessage) {
 		e.handleUDPOpen(message.socket)
 	case goMessageUDPClose:
 		e.handleUDPClose(message.socket)
+	case goMessageUDPSend:
+		e.handleUDPSend(message.udpSend)
 	case goMessageListenOpen:
 		e.handleListenOpen(message.listener)
 	case goMessageListenClose:
@@ -695,7 +699,7 @@ func (e *goEngine) processFrame(frame *goFrame) {
 	}
 	if parsed.fragment {
 		packet := frame.buffer.Bytes()
-		if e.dispatchStage != nil {
+		if !e.stack.outboundOnly && e.dispatchStage != nil {
 			if e.dispatchStage.ReturnParsed(packet, frame.meta, &parsed) {
 				return
 			}
@@ -747,6 +751,10 @@ func (e *goEngine) processParsed(buffer *buf.Buffer, meta ForwardFrameMeta, pars
 		parsed.transport = udp[:udp.Length()]
 	}
 	if e.stack.validateChecksum && !meta.needsChecksum && !meta.dataValid && !goValidateTransportChecksum(parsed) {
+		return
+	}
+	if e.stack.outboundOnly {
+		e.processOutboundReply(buffer, meta, parsed)
 		return
 	}
 	packet := buffer.Bytes()
@@ -850,12 +858,54 @@ func (e *goEngine) demuxL4(buffer *buf.Buffer, meta ForwardFrameMeta, parsed *fo
 	}
 }
 
+func (e *goEngine) processOutboundReply(buffer *buf.Buffer, meta ForwardFrameMeta, parsed *forwardPacket) {
+	packet := buffer.Bytes()
+	switch parsed.protocol {
+	case uint8(header.UDPProtocolNumber):
+		if !parsed.hasFlow {
+			return
+		}
+		if socket := e.udpSockets[parsed.destination]; socket != nil {
+			e.inputUDPSocket(socket, parsed)
+			return
+		}
+		if len(e.stack.engines) > 1 {
+			if owner := e.stack.directory.lookupUDPSocket(parsed.destination); owner != nil && owner.engine != e {
+				owner.engine.inject(packet, meta)
+			}
+		}
+	case uint8(header.TCPProtocolNumber):
+		if !parsed.hasFlow || parsed.isPureTCPSyn() {
+			return
+		}
+		if conn := e.flows[parsed.flowKey()]; conn != nil {
+			e.inputTCP(conn, parsed)
+			return
+		}
+		if len(e.stack.engines) > 1 {
+			if owner := e.stack.directory.lookup(parsed.flowKey()); owner != nil && owner.engine != e {
+				owner.engine.inject(packet, meta)
+			}
+		}
+	case uint8(header.ICMPv4ProtocolNumber), uint8(header.ICMPv6ProtocolNumber):
+		if parsed.ipVersion == 4 && parsed.protocol != uint8(header.ICMPv4ProtocolNumber) {
+			return
+		}
+		if parsed.ipVersion == 6 && parsed.protocol != uint8(header.ICMPv6ProtocolNumber) {
+			return
+		}
+		if parsed.isICMPError() {
+			e.inputOutboundICMPError(packet, meta, parsed)
+		}
+	}
+}
+
 func (e *goEngine) dropNonUnicast(parsed *forwardPacket) bool {
 	destination := parsed.destination.Addr()
 	if parsed.ipVersion == 4 && destination == e.stack.broadcastAddr {
 		return true
 	}
-	if e.stack.forwardMulticast && parsed.protocol == uint8(header.UDPProtocolNumber) && destination.IsMulticast() {
+	if e.stack.forwardMulticast && !e.stack.outboundOnly && parsed.protocol == uint8(header.UDPProtocolNumber) && destination.IsMulticast() {
 		return false
 	}
 	return !destination.IsGlobalUnicast()

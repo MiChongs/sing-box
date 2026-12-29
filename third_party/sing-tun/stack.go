@@ -54,12 +54,27 @@ type StackOptions struct {
 	BufferProfile          BufferProfile
 	TCPCongestionControl   string
 	PortReservation        PortWithSelectorReservation
+	// OutboundOnly restricts the Go network stack to replies for locally
+	// initiated TCP and UDP sockets (plus matching ICMP errors / PMTUD).
+	// Inbound listeners, forwarding, unknown-flow responses, and ICMP echo
+	// replies are disabled; unconnected UDP sockets accept replies only from
+	// remotes previously sent to successfully within UDPTimeout (bounded cap).
+	OutboundOnly bool
 }
 
 func NewStack(
 	stack string,
 	options StackOptions,
 ) (Stack, error) {
+	if options.OutboundOnly {
+		if stack != "" && stack != "go" {
+			return nil, E.New("outbound-only mode is only supported by the go stack")
+		}
+		if options.Handler != nil {
+			return nil, E.New("outbound-only mode does not accept a handler")
+		}
+		return NewGo(options)
+	}
 	handler, err := wrapStackHandler(options)
 	if err != nil {
 		return nil, err
