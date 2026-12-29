@@ -5446,6 +5446,19 @@
               "minimum": 0,
               "maximum": 4294967295
             },
+            "inner_dns_servers": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IPAddress"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/IPAddress"
+                  }
+                }
+              ]
+            },
             "username": {
               "type": "string"
             },
@@ -6461,6 +6474,19 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 4294967295
+            },
+            "inner_dns_servers": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IPAddress"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/IPAddress"
+                  }
+                }
+              ]
             },
             "mode": {
               "type": "string",

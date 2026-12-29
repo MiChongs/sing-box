@@ -693,9 +693,15 @@ TLS 控制数据包的初始重传超时。为空时使用 OpenVPN 默认值 `2s
 
 此选项使用与 [domain_resolver](/configuration/shared/dial/#domain_resolver) 相同的格式。
 
-未设置时，使用现有 DNS 路由规则及默认 DNS。目标为 IP 地址时不进行域名解析。
+未设置 `inner_domain_resolver` 和 `inner_dns_servers` 时，使用现有 DNS 路由规则及默认 DNS。目标为 IP 地址时不进行域名解析。
 
 此选项不影响 VPN 服务器地址的解析；服务器地址仍使用拨号字段中的 `domain_resolver`。
+
+### inner_dns_servers
+
+指定一个 DNS 服务器 IP 地址或一组地址。端点通过隧道并行向这些地址的 UDP 53 端口查询目标域名，优先采用首个成功响应。收到截断响应时通过隧道重试 TCP。此设置不影响 VPN 服务器自身的解析。
+
+不能与 `inner_domain_resolver` 同时配置。导入 Clash 订阅时，启用 `remote-dns-resolve` 的节点会从 `dns` 列表读取这些地址。
 
 ### name
 

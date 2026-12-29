@@ -15,6 +15,7 @@ import (
 	"github.com/sagernet/sing-box/common/dialer"
 	"github.com/sagernet/sing-box/common/iponly"
 	C "github.com/sagernet/sing-box/constant"
+	dnsTransport "github.com/sagernet/sing-box/dns/transport"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/service/oomkiller"
@@ -64,6 +65,7 @@ type ClientEndpoint struct {
 	terminalError  string
 
 	innerDNSQueryOptions adapter.DNSQueryOptions
+	innerDNS             *dnsTransport.EndpointResolver
 	tcpConcurrent        dialer.TCPConcurrentPolicy
 }
 
@@ -79,11 +81,20 @@ type clientState struct {
 }
 
 func NewClientEndpoint(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.OpenVPNClientEndpointOptions) (adapter.Endpoint, error) {
+	if options.InnerDomainResolver != nil && len(options.InnerDNSServers) > 0 {
+		return nil, E.New("inner_domain_resolver and inner_dns_servers are mutually exclusive")
+	}
 	innerDNSQueryOptions, err := dialer.NewInnerDNSQueryOptions(ctx, options.InnerDomainResolver)
 	if err != nil {
 		return nil, E.Cause(err, "inner domain resolver")
 	}
 	loopContext, cancelLoop := context.WithCancel(ctx)
+	success := false
+	defer func() {
+		if !success {
+			cancelLoop()
+		}
+	}()
 	clientEndpoint := &ClientEndpoint{
 		endpointBase: endpointBase{
 			Adapter: endpoint.NewAdapterWithDialerOptions(C.TypeOpenVPNClient, tag, []string{N.NetworkTCP, N.NetworkUDP, N.NetworkICMP}, options.DialerOptions),
@@ -101,13 +112,13 @@ func NewClientEndpoint(ctx context.Context, router adapter.Router, logger log.Co
 	}
 	clientEndpoint.tcpConcurrent = dialer.NewTCPConcurrentPolicy(ctx, options.TCPConcurrent)
 	clientEndpoint.innerDNSQueryOptions = innerDNSQueryOptions
-	success := false
-	defer func() {
-		if success {
-			return
+	if len(options.InnerDNSServers) > 0 {
+		clientEndpoint.innerDNS, err = dnsTransport.NewEndpointResolver(logger, clientEndpoint, options.InnerDNSServers)
+		if err != nil {
+			return nil, err
 		}
-		cancelLoop()
-	}()
+		clientEndpoint.innerDNSQueryOptions.Transport = clientEndpoint.innerDNS
+	}
 	clientOptions, err := clientEndpoint.buildClientOptions(options)
 	if err != nil {
 		return nil, err
@@ -633,6 +644,11 @@ func (c *ClientEndpoint) uninstallDNSTransport(dnsTransport *DNSTransport) {
 }
 
 func (c *ClientEndpoint) Start(stage adapter.StartStage, scope *adapter.Scope) error {
+	if c.innerDNS != nil {
+		if err := c.innerDNS.Start(stage, scope); err != nil {
+			return err
+		}
+	}
 	switch stage {
 	case adapter.StartStateInitialize:
 		scope.Add(func() error {
@@ -710,6 +726,9 @@ func (c *ClientEndpoint) readLoop(ctx context.Context) {
 }
 
 func (c *ClientEndpoint) InterfaceUpdated(ctx context.Context) {
+	if c.innerDNS != nil {
+		c.innerDNS.Reset()
+	}
 	c.client.RestartSession()
 }
 
@@ -718,6 +737,9 @@ func (c *ClientEndpoint) OnDemand() bool {
 }
 
 func (c *ClientEndpoint) SetKeepIdleConnections(keep bool) {
+	if !keep && c.innerDNS != nil {
+		c.innerDNS.Reset()
+	}
 	if keep {
 		c.client.Resume()
 	} else {

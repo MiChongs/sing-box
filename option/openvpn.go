@@ -25,6 +25,7 @@ type OpenVPNClientEndpointOptions struct {
 	DialerOptions
 	ServerOptions
 	OpenVPNEndpointOptions
+	InnerDNSServers      badoption.Listable[netip.Addr]   `json:"inner_dns_servers,omitempty"`
 	Mode                 string                           `json:"mode,omitempty" enum:"tls,static_key"`
 	Network              string                           `json:"network,omitempty" enum:"udp,udp4,udp6,tcp,tcp4,tcp6"`
 	Servers              []OpenVPNRemoteOptions           `json:"servers,omitempty"`

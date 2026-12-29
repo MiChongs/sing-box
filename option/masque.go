@@ -30,8 +30,9 @@ type _MASQUEClientEndpointOptions struct {
 	DialerOptions
 	ServerOptions
 	MASQUEEndpointOptions
-	Username string `json:"username,omitempty"`
-	Password string `json:"password,omitempty"`
+	InnerDNSServers badoption.Listable[netip.Addr] `json:"inner_dns_servers,omitempty"`
+	Username        string                         `json:"username,omitempty"`
+	Password        string                         `json:"password,omitempty"`
 	OutboundTLSOptionsContainer
 	Protocol                string                           `json:"protocol,omitempty"`
 	Path                    string                           `json:"path,omitempty"`

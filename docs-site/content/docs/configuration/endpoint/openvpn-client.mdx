@@ -707,9 +707,15 @@ It is also used to resolve unresolved domain destinations when this endpoint is 
 
 This option uses the same format as [domain_resolver](/configuration/shared/dial/#domain_resolver).
 
-When unset, existing DNS routing rules and the default DNS apply. IP destinations do not require domain resolution.
+When both `inner_domain_resolver` and `inner_dns_servers` are unset, existing DNS routing rules and the default DNS apply. IP destinations do not require domain resolution.
 
 This option does not affect VPN server address resolution, which continues to use `domain_resolver` from the dial fields.
+
+### inner_dns_servers
+
+Specify a DNS server IP address or a list of IP addresses. The endpoint queries the servers in parallel through the tunnel over UDP port 53 and prefers the first successful response. It retries truncated responses over TCP through the same tunnel. This setting does not affect resolution of the VPN server itself.
+
+This option is mutually exclusive with `inner_domain_resolver`. For Clash subscriptions with `remote-dns-resolve` enabled, the provider reads these addresses from the `dns` list.
 
 ### name
 

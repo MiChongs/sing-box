@@ -18,17 +18,16 @@ import (
 type ClashMASQUEOption struct {
 	DialerOptions    `yaml:",inline"`
 	ServerOptions    `yaml:",inline"`
-	Network          string   `yaml:"network,omitempty"`
-	PrivateKey       string   `yaml:"private-key"`
-	PublicKey        string   `yaml:"public-key"`
-	IPv4             string   `yaml:"ip,omitempty"`
-	IPv6             string   `yaml:"ipv6,omitempty"`
-	URI              string   `yaml:"uri,omitempty"`
-	SNI              string   `yaml:"sni,omitempty"`
-	MTU              int      `yaml:"mtu,omitempty"`
-	HandshakeTimeout int      `yaml:"handshake-timeout,omitempty"`
-	RemoteDNSResolve bool     `yaml:"remote-dns-resolve,omitempty"`
-	DNS              []string `yaml:"dns,omitempty"`
+	Network          string `yaml:"network,omitempty"`
+	PrivateKey       string `yaml:"private-key"`
+	PublicKey        string `yaml:"public-key"`
+	IPv4             string `yaml:"ip,omitempty"`
+	IPv6             string `yaml:"ipv6,omitempty"`
+	URI              string `yaml:"uri,omitempty"`
+	SNI              string `yaml:"sni,omitempty"`
+	MTU              int    `yaml:"mtu,omitempty"`
+	HandshakeTimeout int    `yaml:"handshake-timeout,omitempty"`
+	ClashTunnelDNS   `yaml:",inline"`
 
 	endpoint *option.MASQUEClientEndpointOptions
 }
@@ -61,8 +60,9 @@ func (o *ClashMASQUEOption) convert() (*option.MASQUEClientEndpointOptions, stri
 	if o.MTU < 0 || o.MTU > 65535 || o.HandshakeTimeout < 0 || int64(o.HandshakeTimeout) > (1<<63-1)/int64(time.Second) {
 		return nil, "invalid WARP MASQUE mtu or handshake-timeout"
 	}
-	if o.RemoteDNSResolve && len(o.DNS) > 0 {
-		return nil, "WARP MASQUE custom remote DNS requires an inner_domain_resolver"
+	servers, reason := o.innerServers()
+	if reason != "" {
+		return nil, reason
 	}
 	// Never put key material or x509 decoder input in subscription warnings.
 	keyDER, err := base64.StdEncoding.DecodeString(strings.TrimSpace(o.PrivateKey))
@@ -91,6 +91,7 @@ func (o *ClashMASQUEOption) convert() (*option.MASQUEClientEndpointOptions, stri
 	}
 	endpoint := &option.MASQUEClientEndpointOptions{
 		DialerOptions:          o.DialerOptions.Build(),
+		InnerDNSServers:        servers,
 		ServerOptions:          o.ServerOptions.Build(),
 		Protocol:               "cf-connect-ip",
 		Version:                version,

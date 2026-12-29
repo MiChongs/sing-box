@@ -316,6 +316,24 @@ func TestClashOpenVPNTLSCiphers(t *testing.T) {
 	}
 }
 
+func TestClashOpenVPNRemoteDNS(t *testing.T) {
+	_, eps, warnings := parseClashWithWarnings(t, `
+proxies:
+  - {name: on, type: openvpn, server: a, port: 1194, remote-dns-resolve: true, dns: [1.1.1.1, 8.8.8.8]}
+  - {name: off, type: openvpn, server: a, port: 1194, remote-dns-resolve: false, dns: [1.1.1.1]}
+  - {name: invalid, type: openvpn, server: a, port: 1194, remote-dns-resolve: true, dns: [dns.example]}
+`)
+	require.Len(t, eps, 2)
+	require.Len(t, warnings, 1)
+	require.Contains(t, warnings[0], "DNS server IP")
+	on := eps[0].Options.(*option.OpenVPNClientEndpointOptions)
+	require.Len(t, on.InnerDNSServers, 2)
+	require.Equal(t, "1.1.1.1", on.InnerDNSServers[0].String())
+	require.Equal(t, "8.8.8.8", on.InnerDNSServers[1].String())
+	require.Nil(t, on.DomainResolver)
+	require.Empty(t, eps[1].Options.(*option.OpenVPNClientEndpointOptions).InnerDNSServers)
+}
+
 func TestParseClashXHTTPDownloadSettings(t *testing.T) {
 	outbounds, _, warnings := parseClashWithWarnings(t, `
 proxies:

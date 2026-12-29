@@ -685,16 +685,20 @@ func processOptionsHash(include, exclude *regexp.Regexp, overrideDialer *option.
 		}
 		return it.String()
 	}
+	// Caches hold converted endpoints, not the original subscription. Changes
+	// that restore previously skipped nodes require a fresh, unconditional GET.
+	const conversionVersion = 1
 	content, err := json.Marshal(struct {
+		ConversionVersion int                              `json:"conversion_version"`
 		Include           string                           `json:"include"`
 		Exclude           string                           `json:"exclude"`
 		OverrideDialer    *option.OverrideDialerOptions    `json:"override_dialer"`
 		OverrideTLS       *option.OverrideTLSOptions       `json:"override_tls"`
 		OverrideAnyTLS    *option.OverrideAnyTLSOptions    `json:"override_anytls"`
 		OverrideTransport *option.OverrideTransportOptions `json:"override_transport,omitempty"`
-	}{regexString(include), regexString(exclude), overrideDialer, overrideTLS, overrideAnyTLS, overrideTransport})
+	}{conversionVersion, regexString(include), regexString(exclude), overrideDialer, overrideTLS, overrideAnyTLS, overrideTransport})
 	if err != nil {
-		content = []byte(fmt.Sprintf("%s\x00%s\x00%+v\x00%+v\x00%+v\x00%+v", regexString(include), regexString(exclude), overrideDialer, overrideTLS, overrideAnyTLS, overrideTransport))
+		content = []byte(fmt.Sprintf("%d\x00%s\x00%s\x00%+v\x00%+v\x00%+v\x00%+v", conversionVersion, regexString(include), regexString(exclude), overrideDialer, overrideTLS, overrideAnyTLS, overrideTransport))
 	}
 	return sha256.Sum256(content)
 }

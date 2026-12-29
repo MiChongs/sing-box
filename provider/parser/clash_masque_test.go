@@ -42,6 +42,8 @@ func TestClashMASQUEProvider(t *testing.T) {
     mtu: 1340
     dialer-proxy: parent
     handshake-timeout: 12
+    remote-dns-resolve: true
+    dns: [1.1.1.1, 8.8.8.8]
   - {name: invalid, type: masque, server: a, port: 443, private-key: %s, public-key: INVALID}
   - {name: l4, type: masque, server: a, port: 443, network: h3-l4proxy}
   - {name: vpn, type: openvpn, server: b, port: 1194, cipher: AES-256-GCM}
@@ -79,4 +81,8 @@ func TestClashMASQUEProvider(t *testing.T) {
 	require.NoError(t, json.UnmarshalContext(t.Context(), encoded, &restored))
 	require.Equal(t, o.TLS.ClientKey, restored.TLS.ClientKey)
 	require.Equal(t, o.TLS.CertificatePublicKeySHA256, restored.TLS.CertificatePublicKeySHA256)
+	require.Equal(t, o.InnerDNSServers, restored.InnerDNSServers)
+	require.Len(t, restored.InnerDNSServers, 2)
+	require.Equal(t, "1.1.1.1", restored.InnerDNSServers[0].String())
+	require.Equal(t, "8.8.8.8", restored.InnerDNSServers[1].String())
 }

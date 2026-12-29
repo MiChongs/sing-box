@@ -147,6 +147,24 @@ func TestProviderRemoteCacheUnchangedOptions(t *testing.T) {
 	require.Equal(t, `"etag"`, provider.lastEtag)
 }
 
+func TestProviderRemoteOldConverterForcesRefresh(t *testing.T) {
+	const url = "https://example.com/provider"
+	urlHash := sha256.Sum256([]byte(url))
+	oldOptions := sha256.Sum256([]byte(`{"include":"","exclude":"","override_dialer":null,"override_tls":null,"override_anytls":null}`))
+	saved := &adapter.SavedBinary{
+		Content:  []byte(twoNodes),
+		URLHash:  append(urlHash[:], oldOptions[:]...),
+		LastEtag: `"pre-migration"`,
+	}
+	provider := newCachedProvider(t, url, option.ProviderRemoteOptions{}, saved)
+	loaded, err := provider.loadCacheFile()
+	require.NoError(t, err)
+	require.True(t, loaded)
+	require.Equal(t, []string{"test/keep", "test/drop"}, outboundTags(provider))
+	require.True(t, provider.optionsChanged)
+	require.Empty(t, provider.lastEtag)
+}
+
 func TestProviderRemoteCacheFromURLOnlyBuild(t *testing.T) {
 	t.Parallel()
 

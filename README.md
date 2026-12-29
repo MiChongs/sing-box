@@ -619,9 +619,9 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 - **OpenVPN** 使用 TLS 模式。订阅中的 `data-ciphers` 和 `data-ciphers-fallback` 分别优先决定协商列表和回退算法。只写了 `cipher` 时，Provider 会用它填充两项。原生 `openvpn-client` 的 `cipher` 仍仅适用于 `static_key` 模式。
 - **Cloudflare WARP MASQUE** 支持 `network: h3`（默认，需要 `with_quic`）和 `network: h2`。请提供已注册的 `private-key`、服务端 `public-key` 及至少一个隧道地址（`ip` 或 `ipv6`）。Provider 使用客户端密钥签发短期证书，始终校验服务端公钥。可用 `sni`、`uri`、`mtu` 和 `handshake-timeout` 覆写默认值。
-- WARP 的 `h3-l4proxy` 和同时指定 `remote-dns-resolve: true` 与自定义 `dns` 的节点暂不支持。Provider 会单独跳过这些节点并记录原因。正常转换的节点沿用 sing-box 的 DNS 路由。
+- **隧道内 DNS**。当 Clash 的 OpenVPN 或 WARP MASQUE 节点设置了 `remote-dns-resolve: true` 和由 IP 地址组成的 `dns` 列表时，Provider 将其转换为 `inner_dns_servers`。查询通过相应的 VPN 隧道发出，VPN 服务器自身仍使用拨号设置解析。未配置远程 DNS 时沿用现有 DNS 路由。WARP 的 `h3-l4proxy` 仍不支持。
 
-升级内核后刷新订阅，使缓存的节点按新版规则重新转换。
+升级到 beta.7 修订版 .3 后，Provider 会在读取旧缓存时迁移 OpenVPN TLS 节点的 `cipher`，保留静态密钥节点的原始配置。检测到旧版缓存标识时，远程 Provider 会保留可用节点并在后台重新下载一次订阅，补回旧版本跳过的节点。只有本地文件、没有缓存记录时，请手动刷新订阅。
 
 ### 覆写范围
 

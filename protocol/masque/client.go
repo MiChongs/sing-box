@@ -16,6 +16,7 @@ import (
 	"github.com/sagernet/sing-box/common/dialer"
 	"github.com/sagernet/sing-box/common/iponly"
 	C "github.com/sagernet/sing-box/constant"
+	dnsTransport "github.com/sagernet/sing-box/dns/transport"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/service/oomkiller"
@@ -50,6 +51,7 @@ type ClientEndpoint struct {
 	ctx                  context.Context
 	dnsRouter            adapter.DNSRouter
 	innerDNSQueryOptions adapter.DNSQueryOptions
+	innerDNS             *dnsTransport.EndpointResolver
 	tcpConcurrent        dialer.TCPConcurrentPolicy
 	client               *masque.Client
 	deviceOptions        *device.Options
@@ -68,6 +70,9 @@ type clientState struct {
 }
 
 func NewClientEndpoint(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.MASQUEClientEndpointOptions) (adapter.Endpoint, error) {
+	if options.InnerDomainResolver != nil && len(options.InnerDNSServers) > 0 {
+		return nil, E.New("inner_domain_resolver and inner_dns_servers are mutually exclusive")
+	}
 	innerDNSQueryOptions, err := dialer.NewInnerDNSQueryOptions(ctx, options.InnerDomainResolver)
 	if err != nil {
 		return nil, E.Cause(err, "inner domain resolver")
@@ -119,6 +124,14 @@ func NewClientEndpoint(ctx context.Context, router adapter.Router, logger log.Co
 		onDemand:             options.OnDemand,
 	}
 	clientEndpoint.tcpConcurrent = dialer.NewTCPConcurrentPolicy(ctx, options.TCPConcurrent)
+	if len(options.InnerDNSServers) > 0 {
+		clientEndpoint.innerDNS, err = dnsTransport.NewEndpointResolver(logger, clientEndpoint, options.InnerDNSServers)
+		if err != nil {
+			httpClient.Close()
+			return nil, err
+		}
+		clientEndpoint.innerDNSQueryOptions.Transport = clientEndpoint.innerDNS
+	}
 	clientEndpoint.state.Store(&clientState{})
 	clientEndpoint.deviceOptions = newDeviceOptions(ctx, logger, clientEndpoint, options.MASQUEEndpointOptions, time.Duration(options.UDPTimeout), nil)
 	clientEndpoint.client, err = masque.NewClient(masque.ClientOptions{
@@ -165,6 +178,11 @@ func newTunnelHTTPClient(ctx context.Context, logger log.ContextLogger, outbound
 }
 
 func (c *ClientEndpoint) Start(stage adapter.StartStage, scope *adapter.Scope) error {
+	if c.innerDNS != nil {
+		if err := c.innerDNS.Start(stage, scope); err != nil {
+			return err
+		}
+	}
 	switch stage {
 	case adapter.StartStateInitialize:
 		c.deviceOptions.MemoryPressure = oomkiller.MemoryPressure(c.ctx)
@@ -235,6 +253,9 @@ func (c *ClientEndpoint) FrontHeadroom() int {
 }
 
 func (c *ClientEndpoint) InterfaceUpdated(ctx context.Context) {
+	if c.innerDNS != nil {
+		c.innerDNS.Reset()
+	}
 	c.client.RestartSession()
 }
 
@@ -243,6 +264,9 @@ func (c *ClientEndpoint) OnDemand() bool {
 }
 
 func (c *ClientEndpoint) SetKeepIdleConnections(keep bool) {
+	if !keep && c.innerDNS != nil {
+		c.innerDNS.Reset()
+	}
 	if keep {
 		c.client.Resume()
 	} else {

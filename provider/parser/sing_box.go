@@ -55,5 +55,10 @@ func ParseBoxSubscription(ctx context.Context, content string) ([]option.Outboun
 	if len(options.Outbounds) == 0 && len(options.Endpoints) == 0 {
 		return nil, nil, E.New("no servers found")
 	}
+	for _, endpoint := range options.Endpoints {
+		if client, ok := endpoint.Options.(*option.OpenVPNClientEndpointOptions); ok && client.Cipher != "" {
+			normalizeProviderOpenVPN(client)
+		}
+	}
 	return options.Outbounds, options.Endpoints, nil
 }
