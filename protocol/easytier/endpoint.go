@@ -474,14 +474,16 @@ func (e *Endpoint) waitReady(ctx context.Context) error {
 	}
 }
 
-// writeInbound delivers packets received from an instance to the device.
-func (e *Endpoint) writeInbound(packetBuffers []*buf.Buffer) {
+// MemoryTun may queue packets past the return of WriteInboundBuffers. The
+// device owns each copy, while loopEgress returns the originals to EasyTier.
+func (e *Endpoint) writeInbound(packets [][]byte, packetBuffers []*buf.Buffer) {
 	if !e.deviceStarted.Load() {
-		buf.ReleaseMulti(packetBuffers)
 		return
 	}
+	for i, packet := range packets {
+		packetBuffers[i] = buf.As(packet).ToOwned()
+	}
 	err := e.device.WriteInboundBuffers(packetBuffers)
-	buf.ReleaseMulti(packetBuffers)
 	if err != nil {
 		e.logger.Trace(E.Cause(err, "write inbound packets"))
 	}

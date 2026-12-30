@@ -22,6 +22,8 @@ type Device interface {
 	N.Dialer
 	Start() error
 	UpdateConfiguration(configuration Configuration) error
+	// Both writes take ownership of all buffers, even on error. The caller
+	// may reuse the slice of pointers, but not the underlying packet data.
 	WriteInboundBuffers(packetBuffers []*buf.Buffer) error
 	WaitWriteInboundBuffers(packetBuffers []*buf.Buffer) error
 	SetPacketWriter(writer PacketWriter)

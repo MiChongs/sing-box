@@ -266,10 +266,21 @@ func (e *goEngine) handleDuplicateSyn(conn *GoConn) {
 	}
 }
 
+// Bound the header once so all option parsers use the same validated extent.
+func goTCPHeader(segment []byte) header.TCP {
+	if len(segment) < header.TCPMinimumSize {
+		return nil
+	}
+	dataOffset := int(header.TCP(segment).DataOffset())
+	if dataOffset < header.TCPMinimumSize || dataOffset > len(segment) {
+		return nil
+	}
+	return segment[:dataOffset:dataOffset]
+}
+
 func (e *goEngine) inputTCP(conn *GoConn, parsed *forwardPacket) {
-	tcpHdr := header.TCP(parsed.transport)
-	dataOffset := int(tcpHdr.DataOffset())
-	if dataOffset < header.TCPMinimumSize || dataOffset > len(tcpHdr) {
+	tcpHdr := goTCPHeader(parsed.transport)
+	if tcpHdr == nil {
 		return
 	}
 	if conn.dead {
@@ -283,10 +294,10 @@ func (e *goEngine) inputTCP(conn *GoConn, parsed *forwardPacket) {
 		e.rearmTimer(conn)
 	}
 	if conn.state == goTCPSynSent {
-		e.inputSynSent(conn, parsed, tcpHdr, dataOffset)
+		e.inputSynSent(conn, parsed, tcpHdr)
 		return
 	}
-	payload := tcpHdr[dataOffset:]
+	payload := parsed.transport[len(tcpHdr):]
 	flags := tcpHdr.Flags()
 	segOffset := conn.receiveOffset(tcpHdr.SequenceNumber())
 	segmentLength := int64(len(payload))
@@ -313,7 +324,7 @@ func (e *goEngine) inputTCP(conn *GoConn, parsed *forwardPacket) {
 		hasTimestamp   bool
 	)
 	if conn.timestampsEnabled {
-		timestampValue, timestampEcho, hasTimestamp = goParseTimestampOption(tcpHdr[header.TCPMinimumSize:dataOffset])
+		timestampValue, timestampEcho, hasTimestamp = goParseTimestampOption(tcpHdr[header.TCPMinimumSize:])
 		if hasTimestamp {
 			timestampAge = int32(conn.tsRecent.Load() - timestampValue)
 		}
@@ -488,8 +499,7 @@ type goRawSackBlock struct {
 	end   int64
 }
 
-func goParseSackBlocks(tcpHdr header.TCP, dataOffset int, conn *GoConn, blocks *[goMaxSackBlocks]goRawSackBlock) int {
-	options := tcpHdr[header.TCPMinimumSize:dataOffset]
+func goParseSackBlocks(options []byte, conn *GoConn, blocks *[goMaxSackBlocks]goRawSackBlock) int {
 	count := 0
 	for index := 0; index < len(options); {
 		switch options[index] {

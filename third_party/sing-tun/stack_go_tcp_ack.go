@@ -133,7 +133,7 @@ func (e *goEngine) processAck(conn *GoConn, tcpHdr header.TCP, segOffset int64, 
 	}
 	rawCount := 0
 	if conn.sackPermitted {
-		rawCount = goParseSackBlocks(tcpHdr, int(tcpHdr.DataOffset()), conn, &e.sackRaw)
+		rawCount = goParseSackBlocks(tcpHdr[header.TCPMinimumSize:], conn, &e.sackRaw)
 	}
 	if segmentAck < int64(priorUnacked) {
 		if rawCount > 0 {

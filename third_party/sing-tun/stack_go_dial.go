@@ -167,7 +167,7 @@ func (e *goEngine) retransmitSyn(conn *GoConn, now int64) {
 	e.rearmTimer(conn)
 }
 
-func (e *goEngine) inputSynSent(conn *GoConn, parsed *forwardPacket, tcpHdr header.TCP, dataOffset int) {
+func (e *goEngine) inputSynSent(conn *GoConn, parsed *forwardPacket, tcpHdr header.TCP) {
 	flags := tcpHdr.Flags()
 	ackAcceptable := false
 	if flags&header.TCPFlagAck != 0 {
@@ -188,7 +188,7 @@ func (e *goEngine) inputSynSent(conn *GoConn, parsed *forwardPacket, tcpHdr head
 	if flags&header.TCPFlagSyn == 0 || !ackAcceptable {
 		return
 	}
-	synOptions := header.ParseSynOptions(tcpHdr[header.TCPMinimumSize:dataOffset], true)
+	synOptions := header.ParseSynOptions(tcpHdr[header.TCPMinimumSize:], true)
 	now := e.coarseTime.Load()
 	conn.clientISN = tcpHdr.SequenceNumber()
 	conn.sackPermitted = synOptions.SACKPermitted

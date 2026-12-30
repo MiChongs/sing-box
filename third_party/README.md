@@ -22,7 +22,9 @@ retains its upstream module path and license.
    Apply the outbound-only stack change from reF1nd/sing-tun
    [6aa30750120b](https://github.com/reF1nd/sing-tun/commit/6aa30750120b2dc814b9b90958c6f8b809a995d8)
    separately, retaining the beta.7 port reservation support. Mixed WireGuard peers
-   use this stack for destinations outside their primary routes.
+   use this stack for destinations outside their primary routes. Preserve the
+   local Go TCP header bounds check and its regression tests. ACK processing
+   must parse only the options bounded by the original validated data offset.
 2. Keep the upstream module files. For sing, retain the fork's bulk interface
    address lookup in `common/control/bind_finder_default.go` when adapting it
    to the new interface finder. Keep domain replies as Socksaddr in the
@@ -33,7 +35,7 @@ retains its upstream module path and license.
    Only WARP's `cf-connect-ip` can use the HTTP Datagram setting in place of
    the Extended CONNECT setting.
 3. Copy the production Go and assembly sources, module files, notices and
-   licenses. Exclude test fixtures, tests and CI files. Keep the three Wintun
+   licenses. Exclude upstream test fixtures, tests and CI files. Keep the three Wintun
    DLLs from the pinned sing-tun revision with their [license](sing-tun/internal/wintun/LICENSE.txt).
    Windows packaging uses `go run ./cmd/internal/stage_wintun <goarch> <directory>`.
 4. Update both module manifests and run the root tests, protocol integration

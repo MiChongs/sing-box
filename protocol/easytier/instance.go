@@ -128,7 +128,7 @@ func (a *attachedInstance) logPrefix() string {
 
 func (a *attachedInstance) loopEgress() {
 	packets := make([][]byte, packetEgressBatch)
-	packetBuffers := make([]*buf.Buffer, 0, packetEgressBatch)
+	packetBuffers := make([]*buf.Buffer, packetEgressBatch)
 	for {
 		n, err := a.instance.ReceivePackets(a.ctx, packets)
 		if err != nil {
@@ -137,14 +137,8 @@ func (a *attachedInstance) loopEgress() {
 			}
 			return
 		}
-		packetBuffers = packetBuffers[:0]
-		for _, packet := range packets[:n] {
-			packetBuffers = append(packetBuffers, buf.As(packet))
-		}
-		// The device copies the packets, so their pooled buffers go back to
-		// the core once it returns.
-		a.endpoint.writeInbound(packetBuffers)
-		clear(packetBuffers)
+		a.endpoint.writeInbound(packets[:n], packetBuffers[:n])
+		clear(packetBuffers[:n])
 		for index, packet := range packets[:n] {
 			corehost.ReleasePacket(packet)
 			packets[index] = nil

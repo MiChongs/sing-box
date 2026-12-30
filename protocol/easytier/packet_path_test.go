@@ -10,11 +10,46 @@ import (
 	"time"
 
 	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing-box/transport/device"
 	"github.com/sagernet/sing/common/buf"
 
 	corehost "github.com/easytier/easytier/easytier-go"
 	"github.com/stretchr/testify/require"
 )
+
+// A MemoryTun queue consumes the buffers after WriteInboundBuffers returns.
+type queuedDevice struct {
+	device.Device
+	queued []*buf.Buffer
+}
+
+func (d *queuedDevice) WriteInboundBuffers(buffers []*buf.Buffer) error {
+	d.queued = append(d.queued, buffers...)
+	return nil
+}
+
+func TestWriteInboundKeepsQueuedPackets(t *testing.T) {
+	d := new(queuedDevice)
+	endpoint := &Endpoint{device: d}
+	endpoint.deviceStarted.Store(true)
+	packets := [][]byte{make([]byte, 52, 2048), make([]byte, 1360, 2048)}
+	packets[0][20+12] = 8 << 4 // 32-byte TCP header
+	packets[1][1359] = 42
+	buffers := make([]*buf.Buffer, len(packets))
+	endpoint.writeInbound(packets, buffers)
+	clear(buffers)
+	defer buf.ReleaseMulti(d.queued)
+
+	// Simulate immediate reuse by the core's pool, including the offset
+	// changing from 32 to 12 while an ACK is still queued for the Go stack.
+	packets[0][20+12] = 3 << 4
+	clear(packets[1])
+	require.Len(t, d.queued, 2)
+	require.Len(t, d.queued[0].Bytes(), 52)
+	require.Equal(t, byte(8<<4), d.queued[0].Bytes()[20+12])
+	require.Len(t, d.queued[1].Bytes(), 1360)
+	require.Equal(t, byte(42), d.queued[1].Bytes()[1359])
+}
 
 func testIPv4Packet(source, destination netip.Addr, payload []byte) []byte {
 	packet := make([]byte, 20+len(payload))
