@@ -1,0 +1,34 @@
+---
+title: 标签选项
+---
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+在使用出站或端点的位置，
+可以通过将其标签替换为对象来指定标签选项。
+
+### 结构
+
+```json
+{
+  "tag": "",
+
+  ... // 标签选项
+}
+```
+
+### 字段
+
+#### tag
+
+**必填**
+
+出站或端点的标签。
+
+### 出站/端点 [#outboundendpoints]
+
+| 类型        | 标签选项                                                   |
+|-------------|------------------------------------------------------------|
+| `wireguard` | [WireGuard](/configuration/endpoint/wireguard/#tag-options) |
+| `tailscale` | [Tailscale](/configuration/endpoint/tailscale/#tag-options) |
+| `netbird`   | [NetBird](/configuration/endpoint/netbird/#tag-options)     |

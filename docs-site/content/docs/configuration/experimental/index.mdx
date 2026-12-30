@@ -17,7 +17,10 @@ title: Experimental
     "cache_file": {},
     "clash_api": {},
     "observability": {},
-    "v2ray_api": {}
+    "v2ray_api": {},
+    "urltest_unified_delay": false,
+    "smart": {},
+    "geox": {}
   }
 }
 ```
@@ -30,3 +33,10 @@ title: Experimental
 | `clash_api`  | [Clash API](/configuration/experimental/clash-api/)   |
 | `observability` | [Observability](/configuration/experimental/observability/) |
 | `v2ray_api`  | [V2Ray API](/configuration/experimental/v2ray-api/)   |
+| `urltest_unified_delay` | [Unified delay](#urltest_unified_delay) |
+| `smart` | [Smart model and training data](/smart/config/#experimentalsmart) |
+| `geox` | [Geographic data](/smart/config/#experimentalgeox) |
+
+#### urltest_unified_delay
+
+Defaults to `false`. Enable this option to make a second HTTP request after a successful [URLTest](/configuration/outbound/urltest/) probe. The second request can reuse the connection, reducing the effect of the initial handshake. Its elapsed time replaces the first result only if it succeeds and passes `expected_status`. Allow for the extra request when choosing the test interval.

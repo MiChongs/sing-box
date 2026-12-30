@@ -2,6 +2,12 @@
 title: 路由
 ---
 
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+- ⚠️ [final](#final)
+
+</Callout>
+
 <Callout type="info" title="sing-box 1.14.0 中的更改">
 
 - ➕ [default_http_client](#default_http_client)
@@ -41,8 +47,9 @@ title: 路由
 {
   "route": {
     "rules": [],
+    "default_domain_match_strategy": "",
     "rule_set": [],
-    "final": "",
+    "final": "", // 或 {}
     "auto_detect_interface": false,
     "override_android_vpn": false,
     "default_interface": "",
@@ -67,7 +74,7 @@ title: 路由
 
 <Callout type="info">
 
-当内容只有一项时，可以忽略 JSON 数组 [] 标签
+当内容只有一项时，可以忽略 JSON 数组 [] 标签。
 
 </Callout>
 
@@ -77,11 +84,23 @@ title: 路由
 
 一组 [路由规则](/configuration/route/rule/)。
 
+#### default_domain_match_strategy
+
+选择域名匹配时使用的名称。`prefer_fqdn` 优先使用目标域名，其次使用嗅探到的主机名。`prefer_sniffhost` 的顺序相反。`as_is` 或留空时优先使用嗅探结果。两者均缺失时可回退到连接记录的域名。
+
+[路由规则](/configuration/route/rule/#domain_match_strategy)与[源格式规则集](/configuration/rule-set/headless-rule/#domain_match_strategy)可单独覆写。该设置只影响匹配，不重写目标地址。
+
 #### rule_set
 
 一组 [规则集](/configuration/rule-set/)。
 
 #### final
+
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+支持 [标签选项](/configuration/shared/tag-options/)。
+
+</Callout>
 
 默认出站标签。如果为空，将使用第一个出站。
 

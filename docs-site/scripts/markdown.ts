@@ -63,7 +63,7 @@ export function resolveLinks(
     if (!href.startsWith("/")) return tag;
     const [, path, suffix] = /^([^?#]*)(.*)$/.exec(href)!;
     if (
-      !/^\/(?:zh\/)?(?:$|(?:configuration|installation|manual|clients|smart|migration|deprecated|changelog|support|sponsors)(?:\/|$))/.test(
+      !/^\/(?:zh\/)?(?:$|(?:configuration|features|installation|manual|clients|smart|migration|deprecated|changelog|support|sponsors)(?:\/|$))/.test(
         path,
       )
     )

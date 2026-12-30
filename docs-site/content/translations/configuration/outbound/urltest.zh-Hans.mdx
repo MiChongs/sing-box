@@ -2,6 +2,12 @@
 title: URLTest
 ---
 
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+- ⚠️ [outbounds](#outbounds)
+
+</Callout>
+
 ### 结构
 
 ```json
@@ -26,9 +32,12 @@ title: URLTest
   "exclude_transport": [],
   "network": "",
   "url": "",
+  "expected_status": "",
   "interval": "",
   "tolerance": 0,
   "idle_timeout": "",
+  "hidden": false,
+  "icon": "",
   "use_all_providers": false,
   "fallback": {
     "enabled": false,
@@ -41,6 +50,14 @@ title: URLTest
 ### 字段
 
 #### outbounds
+
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+支持 [标签选项](/configuration/shared/tag-options/)。
+
+</Callout>
+
+**必填**
 
 用于测试的出站标签列表。
 
@@ -101,7 +118,13 @@ title: URLTest
 
 #### url
 
+需要用同一 HTTP 客户端进行第二次测量时，可开启 [experimental.urltest_unified_delay](/configuration/experimental/#urltest_unified_delay)。
+
 用于测试的链接。默认使用 `https://www.gstatic.com/generate_204`。
+
+#### expected_status
+
+期望的 HTTP 响应码。留空或 `"*"` 接受任意响应码。`"204"` 指定单个状态，`"200-299"` 表示含两端的范围，`"200/204/301-302"` 表示多组条件满足其一即可。状态码必须在 100 到 599 之间，不符合条件时本次探测失败。
 
 #### interval
 
@@ -119,6 +142,14 @@ title: URLTest
 #### idle_timeout
 
 空闲超时。默认使用 `30m`。
+
+#### hidden
+
+设为 `true` 时，支持此字段的 Clash API 面板可隐藏本组。路由和选点行为不受影响。
+
+#### icon
+
+[Clash API](/configuration/experimental/clash-api/#branch-api) 返回的组图标字符串，支持的格式由面板决定。
 
 #### use_all_providers
 

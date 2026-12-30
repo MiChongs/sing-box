@@ -2,6 +2,113 @@
 title: 更新日志
 ---
 
+#### 1.15.0-beta.7-xiaobaf14g.4
+
+* 修复 EasyTier 入站缓冲区提前复用引发的 sing-tun TCP SACK 解析崩溃。使用 [EasyTier](/configuration/endpoint/easytier/) 的路由器可直接升级，无需修改 MTU。
+* [Naive](/configuration/outbound/naive/) 同步上游接收窗口和连接轮换接口，更新 Cronet 及 29 个平台库，保留幻影 TLS。
+* 新增 Linux arm64 的 eBPF + EasyTier 组合包，以及 Windows、Linux 和 Android 的 Naive 版。参阅[下载与安装](/installation/releases/)。
+
+#### 1.15.0-beta.7-xiaobaf14g.3
+
+* 加载旧订阅缓存时也会迁移 OpenVPN TLS 模式下的 `cipher`，避免升级后跳过已有节点。
+* [OpenVPN 客户端](/configuration/endpoint/openvpn-client/#inner_dns_servers)与 [WARP MASQUE](/configuration/endpoint/masque-client/#inner_dns_servers) 支持 `inner_dns_servers`。参阅[订阅 DNS 与缓存刷新](/configuration/provider/clash/#dns)。
+
+#### 1.15.0-beta.7-xiaobaf14g.2
+
+* [Clash 订阅转换](/configuration/provider/clash/)将 OpenVPN TLS 的 `cipher` 映射到数据通道加密选项，静态密钥模式保留原字段。
+* 支持导入 Cloudflare WARP MASQUE 的 HTTP/3 和 HTTP/2 节点并校验服务端公钥。
+
+#### 1.15.0-beta.7-xiaobaf14g.1
+
+* 合入上游 beta.7，保留[分支特性](/features/)。标准构建默认启用 OpenVPN。新增 [NetBird](/configuration/endpoint/netbird/) 端点和 DNS 传输，支持 [标签选项](/configuration/shared/tag-options/)。
+* [`resolve.route_only`](/configuration/route/rule_action/#route_only) 独立保存分流与建连解析结果。旧配置请按[迁移指南](/migration/#fork-beta7)替换 `match_only`。
+* 修复 Clash AnyTLS 订阅的 `client-metadata` 丢失，保留显式空值。
+* [WireGuard](/configuration/endpoint/wireguard/) 保留 `allowed_ips`，支持与 `tag` 混用。
+* 修复 [Clash API](/configuration/experimental/clash-api/#branch-api) 在订阅空闲或阻塞时因客户端断开或服务关闭而泄露 goroutine 的问题。
+
+#### 1.15.0-beta.7
+
+* 新增 NetBird 端点和 DNS 服务器 **1**
+* 新增 DNS 规则项 `ip_match_ptr` **2**
+* 修复与改进
+
+**1**:
+
+参阅 [NetBird](/configuration/endpoint/netbird/)和 [NetBird DNS 服务器](/configuration/dns/server/netbird/)。
+
+**2**:
+
+[`ip_match_ptr`](/configuration/dns/rule/#ip_match_ptr) 使 IP 规则匹配 PTR 查询名称中的 IP。
+
+#### 1.14.12
+
+* 修复与改进
+
+#### 1.15.0-beta.6
+
+* 修复与改进
+
+#### 1.15.0-beta.5
+
+* 支持同时连接多个 WireGuard 对等端和 Tailscale 出口节点 **1**
+* 为 Tailscale 端点新增自定义 DERP 和独立拨号器选项 **2**
+* 为 MASQUE 服务器新增按用户配置的路由授权 **3**
+* 为 OpenConnect 新增 F5 SAML 认证支持 **4**
+* 更新 MASQUE 客户端和 Tailcat 选项 **5**
+* 修复与改进
+
+**1**:
+
+出站和端点引用（如 `outbound`、`final`、`detour`、`selector` 和 `urltest`）现在支持[标签选项](/configuration/shared/tag-options/)，允许将其写为对象，并为每个引用指定独立选项。
+
+[WireGuard](/configuration/endpoint/wireguard/#tag-options) 支持通过 `peer` 按 [`peers.tag`](/configuration/endpoint/wireguard/#peerstag) 选择对等端，[Tailscale](/configuration/endpoint/tailscale/#tag-options) 支持通过 `exit_node` 为每个引用选择出口节点。
+
+上游将 WireGuard 的 `allowed_ips` 标为废弃。本分支保留该字段，并支持与 `tag` 同时使用。参阅[迁移指南](/migration/#migrate-wireguard-allowed-ips)。
+
+**2**:
+
+[Tailscale](/configuration/endpoint/tailscale/) 端点新增 [`derp_region`](/configuration/endpoint/tailscale/#derp_region)、[`derp_servers`](/configuration/endpoint/tailscale/#derp_servers)、[`disable_control_derp_servers`](/configuration/endpoint/tailscale/#disable_control_derp_servers)、[`derp_dialer`](/configuration/endpoint/tailscale/#derp_dialer) 和 [`wireguard_dialer`](/configuration/endpoint/tailscale/#wireguard_dialer)，用于自定义 DERP 区域或服务器，并为 DERP 和对等端直连分别配置拨号器。
+
+**3**:
+
+[`users.allowed_routes`](/configuration/endpoint/masque-server/#usersallowed_routes) 限制每个用户可向 [MASQUE 服务器](/configuration/endpoint/masque-server/)通告的 IP 前缀。默认不接受任何客户端通告的路由。
+
+**4**:
+
+[OpenConnect 客户端](/configuration/endpoint/openconnect/#external_auth_disabled)端点现在支持通过 sing-box 图形客户端和 `sing-box api` 对 F5 VPN 服务器进行 SAML 认证。
+
+**5**:
+
+[MASQUE 客户端](/configuration/endpoint/masque-client/)中的 `capsule_include_context_id` 已被 [`disable_capsule_context_id`](/configuration/endpoint/masque-client/#disable_capsule_context_id) 取代。
+
+[Tailcat](/configuration/inbound/tailcat/#derp_servers) 中的 `derp_servers` 现在使用 `server`、`server_port` 和 `tls`，取代 `host`、`derp_port` 和 `cert_name`。`ipv4` 和 `ipv6` 已移除。
+
+#### 1.14.11
+
+* 修复与改进
+
+#### 1.15.0-beta.4
+
+* 为 HTTP/2 和 HTTP/3 客户端新增[连接轮换](/configuration/shared/http-client/#connection_rotation_interval) **1**
+* 统一 NaiveProxy 出站的 HTTP/2 和 QUIC 接收窗口设置 **2**
+* 新增 WireGuard 和 Tailscale 协议探测
+* `resolve` 规则动作新增 `route_only` **3**
+* 修复与改进
+
+**1**:
+
+对于 [NaiveProxy 出站](/configuration/outbound/naive/#connection_rotation_interval)，`connection_rotation_interval` 在 Android 上默认为 `10m`，在其他平台上默认为 `30m`。
+
+**2**:
+
+对于 HTTP/2，`stream_receive_window` 现在分别作用于每个流。连接窗口请使用 `connection_receive_window`。
+
+`quic_session_receive_window` 已废弃，将在 sing-box 1.17.0 中移除。参阅[迁移指南](/migration/#migrate-naive-receive-windows)。
+
+**3**:
+
+[`route_only`](/configuration/route/rule_action/#route_only) 使 sing-box 按 IP 地址路由，同时将目标域名转发给支持该功能的代理。
+
 #### 1.15.0-beta.3
 
 * 修复与改进

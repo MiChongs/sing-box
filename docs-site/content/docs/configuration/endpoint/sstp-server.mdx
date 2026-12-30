@@ -6,7 +6,7 @@ title: SSTP Server
 
 `sstp-server` endpoint is an [SSTP](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-sstp/) server.
 
-## Structure
+### Structure
 
 ```json
 {
@@ -46,15 +46,15 @@ title: SSTP Server
 }
 ```
 
-## Listen Fields
+### Listen Fields
 
 See [Listen Fields](/configuration/shared/listen/) for details.
 
 `listen_port` is the TCP port for SSTP, `443` by default.
 
-## Fields
+### Fields
 
-### tls
+#### tls
 
 **Required**
 
@@ -62,68 +62,80 @@ TLS configuration, see [TLS](/configuration/shared/tls/#inbound).
 
 EAP-TLS and PEAP use the same server certificate as SSTP.
 
-### address
+#### address
 
 **Required**
 
-Tunnel addresses with prefix lengths. The server uses each specified address and assigns client addresses from the rest of the prefix.
+List of IP prefixes of the tunnel network.
 
-### users
+The address of the prefix is used by the server itself, other addresses in the prefix are assigned to clients.
+
+#### users
 
 Usernames and passwords for PPP authentication. The authenticated username is available to the [auth_user](/configuration/route/rule/#auth_user) route rule.
 
-### users.address
+#### users.address
 
 List of IP prefixes within [address](#address) reserved for the user.
 
-### auth_methods
+#### auth_methods
 
 [PPP authentication methods](/configuration/endpoint/sstp-client/#auth_methods) in order of preference.
 
 Configure [users](#users) or [eap_tls](#eap_tls) to require PPP authentication.
 
-### eap_tls
+#### eap_tls
 
-#### client_certificate, client_certificate_path
+Accept clients authenticated with EAP-TLS.
 
-Trusted CA certificates for EAP-TLS client authentication, in PEM format or paths to PEM files.
+Either `eap_tls.client_certificate` or `eap_tls.client_certificate_path` is required.
 
-Required when `eap_tls` is set.
+#### eap_tls.client_certificate
 
-### mppe
+Trusted CA certificate line array to verify client certificates, in PEM format.
+
+#### eap_tls.client_certificate_path
+
+List of paths to trusted CA certificates to verify client certificates, in PEM format.
+
+#### mppe
 
 Request Microsoft Point-to-Point Encryption (MPPE) during PPP negotiation.
 
-### advertise_routes
+#### advertise_routes
 
-List of IP prefixes to advertise to clients through DHCPv4 classless static routes and IPv6 Router Advertisements.
+List of IP prefixes to advertise to clients.
 
-### dns
+#### dns
 
-DNS server addresses to advertise to clients.
+DNS server addresses to push to clients.
 
-### search_domains
+#### search_domains
 
-DNS search domains to advertise to clients.
+DNS search domains to push to clients.
 
-### wins
+#### wins
 
-IPv4 addresses of Windows Internet Name Service (WINS) servers to advertise to clients.
+IPv4 addresses of Windows Internet Name Service (WINS) servers to push to clients.
 
-### system
+#### system
 
-Use a system interface.
+Use system interface.
 
-Requires privileges.
+Requires privilege and cannot conflict with existing system interfaces.
 
-### name
+#### name
 
-Custom interface name for the system interface.
+Custom interface name for system interface.
 
-### mtu
+An automatically generated `sstp` interface name is used by default.
 
-Maximum PPP payload size in bytes.
+#### mtu
 
-## UDP NAT Fields
+Tunnel MTU.
+
+`1500` will be used by default.
+
+### UDP NAT Fields
 
 See [UDP NAT Fields](/configuration/shared/udp-nat/) for details.

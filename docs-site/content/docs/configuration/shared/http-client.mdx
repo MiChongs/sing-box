@@ -17,6 +17,7 @@ When object:
   "engine": "",
   "version": 0,
   "disable_version_fallback": false,
+  "connection_rotation_interval": "",
   "headers": {},
 
   ... // HTTP2 Fields
@@ -63,6 +64,7 @@ Unsupported fields:
 
 * `version`
 * `disable_version_fallback`
+* `connection_rotation_interval`
 * HTTP2 Fields
 * QUIC Fields
 * `tls.engine`
@@ -90,6 +92,14 @@ When `3`, [HTTP2 Fields](#http2-fields) are replaced by [QUIC Fields](#quic-fiel
 #### disable_version_fallback
 
 Disable automatic fallback to lower HTTP version.
+
+#### connection_rotation_interval
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+After this interval, the next HTTP/2 or HTTP/3 request uses a new connection.
+
+Disabled by default.
 
 #### headers
 

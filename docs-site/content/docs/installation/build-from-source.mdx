@@ -27,27 +27,26 @@ title: Build from source
 
 ## Simple Build
 
-```bash
-make
-```
-
-Or build and install binary to `$GOBIN`:
+Run these commands from the root of the [fork](https://github.com/MiChongs/sing-box/tree/xiaobaf14g-testing). Keep `third_party/` and the `replace` directives in `go.mod`. The beta.7 releases use Go 1.27.5. For a standard Linux, macOS or FreeBSD build, run the following in Bash.
 
 ```bash
-make install
+TAGS="$(cat release/DEFAULT_BUILD_TAGS_OTHERS)"
+LDFLAGS="-s -w -buildid= $(cat release/LDFLAGS)"
+go build -trimpath -tags "$TAGS" -ldflags "$LDFLAGS" ./cmd/sing-box
+./sing-box version
 ```
 
 ## Custom Build
 
-```bash
-TAGS="tag_a tag_b" make
-```
-
-or
+Append feature tags to `TAGS` before building. For example, add `,with_wireguard` to enable the WireGuard endpoint. To build the combined Linux arm64 binary from the same shell, run
 
 ```bash
-go build -tags "tag_a tag_b" ./cmd/sing-box
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -tags "$TAGS,with_ebpf,with_easytier" -ldflags "$LDFLAGS" -o sing-box-linux-arm64 ./cmd/sing-box
 ```
+
+For Windows use `release/DEFAULT_BUILD_TAGS_WINDOWS`. Remove `with_naive_outbound` for a standard build and keep `with_purego`. On the build host, run `go run ./cmd/internal/stage_wintun amd64 .` to stage Wintun and its license. Replace `amd64` with the target architecture.
+
+The table refers to the [standard CLI builds](/installation/releases/) in this fork. The release workflow adds tags for each variant.
 
 ## Build Tags
 
@@ -56,9 +55,11 @@ go build -tags "tag_a tag_b" ./cmd/sing-box
 | `with_quic`                        | ✅     | Build with QUIC support, see [QUIC and HTTP3 DNS transports](/configuration/dns/server/), [Naive inbound](/configuration/inbound/naive/), [Hysteria Inbound](/configuration/inbound/hysteria/), [Hysteria Outbound](/configuration/outbound/hysteria/) and [V2Ray Transport#QUIC](/configuration/shared/v2ray-transport/#quic). |
 | `with_grpc`                        | ❌    | Build with standard gRPC support, see [V2Ray Transport#gRPC](/configuration/shared/v2ray-transport/#grpc).                                                                                                                                                                                                                      |
 | `with_dhcp`                        | ❌     | Build with DHCP support, see [DHCP DNS transport](/configuration/dns/server/).                                                                                                                                                                                                                                                 |
-| `with_wireguard`                   | ✅     | Build with WireGuard support, see [WireGuard outbound](/configuration/outbound/wireguard/).                                                                                                                                                                                                                                    |
-| `with_ikev2`                       | ✅     | Build with IKEv2 support, see [IKEv2 Client Endpoint](/configuration/endpoint/ikev2-client/), [IKEv2 Server Endpoint](/configuration/endpoint/ikev2-server/) and [IKEv2 DNS Server](/configuration/dns/server/ikev2/).                                                                                                         |
-| `with_sstp`                        | ✅     | Build with SSTP support, see [SSTP Client Endpoint](/configuration/endpoint/sstp-client/), [SSTP Server Endpoint](/configuration/endpoint/sstp-server/) and [SSTP DNS Server](/configuration/dns/server/sstp/). |
+| `with_wireguard`                   | ❌     | Build with WireGuard support, see [WireGuard endpoint](/configuration/endpoint/wireguard/).                                                                                                                                                                                                                                    |
+| `with_openvpn`                     | ✅     | Build with OpenVPN support, see [OpenVPN Client Endpoint](/configuration/endpoint/openvpn-client/), [OpenVPN Server Endpoint](/configuration/endpoint/openvpn-server/) and [OpenVPN DNS Server](/configuration/dns/server/openvpn/).                                                                                           |
+| `with_openconnect`                 | ❌     | Build with OpenConnect support, see [OpenConnect Endpoint](/configuration/endpoint/openconnect/) and [OpenConnect DNS Server](/configuration/dns/server/openconnect/).                                                                                                                                                         |
+| `with_ikev2`                       | ❌     | Build with IKEv2 support, see [IKEv2 Client Endpoint](/configuration/endpoint/ikev2-client/), [IKEv2 Server Endpoint](/configuration/endpoint/ikev2-server/) and [IKEv2 DNS Server](/configuration/dns/server/ikev2/).                                                                                                         |
+| `with_sstp`                        | ❌     | Build with SSTP support, see [SSTP Client Endpoint](/configuration/endpoint/sstp-client/), [SSTP Server Endpoint](/configuration/endpoint/sstp-server/) and [SSTP DNS Server](/configuration/dns/server/sstp/). |
 | `with_xhttp`                       | ✅     | Build with XHTTP transport support, see [V2Ray Transport#XHTTP](/configuration/shared/v2ray-transport/#xhttp). |
 | `with_utls`                        | ✅     | Build with [uTLS](https://github.com/refraction-networking/utls) support for TLS outbound, see [TLS](/configuration/shared/tls/#utls).                                                                                                                                                                                          |
 | `with_acme`                        | ❌     | Build with ACME TLS certificate issuer support, see [TLS](/configuration/shared/tls/).                                                                                                                                                                                                                                         |
@@ -71,8 +72,10 @@ go build -tags "tag_a tag_b" ./cmd/sing-box
 | `with_easytier`                    | ❌     | Build with EasyTier support, see [EasyTier endpoint](/configuration/endpoint/easytier/).                                                                                                                                                                                                                                       |
 | `with_ccm`                         | ❌     | Build with Claude Code Multiplexer service support.                                                                                                                                                                                                                                                                            |
 | `with_ocm`                         | ❌     | Build with OpenAI Codex Multiplexer service support.                                                                                                                                                                                                                                                                           |
-| `with_naive_outbound`              | ✅     | Build with NaiveProxy outbound support, see [NaiveProxy outbound](/configuration/outbound/naive/).                                                                                                                                                                                                                             |
+| `with_netbird`                     | ✅     | Build with NetBird support, see [NetBird Endpoint](/configuration/endpoint/netbird/) and [NetBird DNS Server](/configuration/dns/server/netbird/).                                                                                                                                                                              |
+| `with_naive_outbound`              | ❌     | Build with NaiveProxy outbound support, see [NaiveProxy outbound](/configuration/outbound/naive/).                                                                                                                                                                                                                             |
 | `with_cloudflared`                 | ❌     | Build with Cloudflare Tunnel inbound support, see [Cloudflared inbound](/configuration/inbound/cloudflared/).                                                                                                                                                                                                                  |
+| `with_usbip`                       | ❌     | Build with USB/IP support, see [USB/IP Server](/configuration/service/usbip-server/) and [USB/IP Client](/configuration/service/usbip-client/).                                                                                                                                                                                |
 | `badlinkname`                      | ✅     | Enable `go:linkname` access to internal standard library functions.                                                                                                                                                                                                                                                            |
 | `tfogo_checklinkname0`             | ✅     | Indicates the build uses the `-checklinkname=0` linker flag. Required together with `badlinkname`.                                                                                                                                                                                                                            |
 
@@ -102,45 +105,39 @@ The default build tag lists and linker flags are available as files in the repos
 
 | File | Description |
 |------|-------------|
-| `release/DEFAULT_BUILD_TAGS` | Default for Linux (common architectures), Darwin, and Android. |
-| `release/DEFAULT_BUILD_TAGS_WINDOWS` | Default for Windows (includes `with_purego`). |
-| `release/DEFAULT_BUILD_TAGS_OTHERS` | Default for other platforms (no `with_naive_outbound`). |
+| `release/DEFAULT_BUILD_TAGS` | General upstream-style tag set, including `with_naive_outbound`. |
+| `release/DEFAULT_BUILD_TAGS_WINDOWS` | Windows base with `with_purego`. Only the Naive variant keeps `with_naive_outbound`. |
+| `release/DEFAULT_BUILD_TAGS_OTHERS` | Base for the other standard CLI builds, including Android. |
 | `release/LDFLAGS` | Required linker flags (see above). |
 
 ## with_naive_outbound
 
-NaiveProxy outbound requires special build configurations depending on your target platform.
-
-### Supported Platforms
-
-| Platform        | Architectures                                          | Mode   | Requirements                                                    |
-|-----------------|--------------------------------------------------------|--------|-----------------------------------------------------------------|
-| Linux           | amd64, arm64                                           | purego | None (library included in official releases)                    |
-| Linux           | 386, amd64, arm, arm64, mipsle, mips64le, riscv64, loong64 | CGO    | Chromium toolchain, glibc >= 2.31 (loong64: >= 2.36) at runtime |
-| Linux (musl)    | 386, amd64, arm, arm64, mipsle, riscv64, loong64       | CGO    | Chromium toolchain                                              |
-| Windows         | amd64, arm64                                           | purego | None (library included in official releases)                    |
-| Apple platforms | *                                                      | CGO    | Xcode                                                           |
-| Android         | *                                                      | CGO    | Android NDK                                                     |
+Use the Cronet revision pinned in `go.mod`. The fork updates the Go API and the native libraries together to support [receive windows and connection rotation](/configuration/outbound/naive/) and retain Phantom TLS.
 
 ### Windows
 
-Use `with_purego` tag.
-
-For official releases, `libcronet.dll` is included in the archive. For self-built binaries, download from [cronet-go releases](https://github.com/sagernet/cronet-go/releases) and place in the same directory as `sing-box.exe` or in a directory listed in `PATH`.
+For amd64 and arm64, build with `release/DEFAULT_BUILD_TAGS_WINDOWS`, including `with_naive_outbound` and `with_purego`. Copy `libcronet.dll` from the corresponding `windows_amd64` or `windows_arm64` module next to the executable. Also stage Wintun as described above.
 
 ### Linux (purego, amd64/arm64 only)
 
-Use `with_purego` tag.
+The Linux Naive archives target glibc. For a native amd64 build, continue in the Bash session above. For arm64 on an arm64 host, change the module suffix to `linux_arm64`.
 
-For official releases, `libcronet.so` is included in the archive. For self-built binaries, download from [cronet-go releases](https://github.com/sagernet/cronet-go/releases) and place in the same directory as sing-box binary or in system library path.
+```bash
+CGO_ENABLED=0 go build -trimpath -tags "$TAGS,with_naive_outbound,with_purego" -ldflags "$LDFLAGS" ./cmd/sing-box
+module=github.com/sagernet/cronet-go/lib/linux_amd64
+go mod download "$module"
+libdir="$(go list -mod=readonly -m -f '{{.Dir}}' "$module")"
+cp "$libdir/libcronet.so" .
+mkdir -p licenses
+cp "$libdir/LICENSE" licenses/cronet.txt
+```
 
-### Linux (CGO)
+### Android
 
-See [cronet-go](https://github.com/sagernet/cronet-go#linux-build-instructions).
+The arm64-v8a CLI uses Android NDK r28c and links Cronet statically. Run the following from the repository root in the Android build environment.
 
-- **glibc build**: Requires glibc >= 2.31 at runtime
-- **musl build**: Use `with_musl` tag, statically linked, no runtime requirements
+```bash
+go run ./cmd/internal/build_libbox -target android-bin -platform android/arm64 -version 1.15.0-beta.7-xiaobaf14g.4 -tags with_naive_outbound
+```
 
-### Apple platforms / Android
-
-See [cronet-go](https://github.com/sagernet/cronet-go).
+For other targets, consult the [Cronet source](https://github.com/MiChongs/cronet-go) and [release workflow](https://github.com/MiChongs/sing-box/blob/xiaobaf14g-testing/.github/workflows/xiaobaf14g-release.yml) for toolchain requirements.

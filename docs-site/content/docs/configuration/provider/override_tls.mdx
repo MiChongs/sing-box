@@ -31,3 +31,9 @@ title: TLS Fields Override
 `enabled` `disable_sni` `server_name` `certificate_server_name` `insecure` `kernel_tx` `kernel_rx` `ech` see [TLS Fields](/configuration/shared/tls/#outbound).
 
 `reality.key_share` and `reality.version` override the [REALITY fields](/configuration/shared/tls/#reality-fields) of nodes that already use REALITY, including the TLS of an XHTTP `download_settings`.
+
+### Scope in beta.7
+
+- `enabled: false` clears the existing TLS settings. `enabled: true` alone cannot add TLS to a node that lacks a TLS configuration.
+- For ECH, setting only `config_path` clears the node's inline ECH configuration. If both are provided, `config` takes priority. Set `query_server_name` inside `ech`.
+- The provider parser only applies the overrides listed above. Configure ALPN, cipher suites, certificate pins, client certificates, uTLS fingerprints and REALITY public keys on the source node. The presence of these fields in the configuration schema does not guarantee that a provider can override them.

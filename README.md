@@ -641,7 +641,7 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 | `hitCount` / `hitAt` | 命中次数与最近命中时间 |
 | `missCount` / `missAt` | 未命中次数与最近未命中时间 |
 
-规则列表依次包含 DNS 规则与路由规则，`index` 为规则在合并列表中的位置。`PATCH /rules/disable` 按索引批量启用或禁用规则，请求体为索引到布尔值的映射，例如 `{"0": true, "5": false}`，成功时返回 204。
+规则列表依次包含路由规则与 DNS 规则，`index` 为规则在合并列表中的位置。`PATCH /rules/disable` 按索引批量启用或禁用规则，请求体为索引到布尔值的映射，例如 `{"0": true, "5": false}`，成功时返回 204。
 
 统计仅计入顶层规则，已禁用的规则及位于首条终止规则之后的规则不参与计数。统计数据保存在内存中，重启或重新加载配置后清零。
 
@@ -672,7 +672,7 @@ wazero 仅在 amd64 与 arm64 架构上以编译方式执行，其他架构使�
 
 ## 其他改进
 
-- **URLTest 健康检查**：每个检查周期优先探测热点节点（手动指定的节点、当前选择的节点及延迟最低的 4 个节点）与尚未探测的节点，其余节点按探测时间先后轮流检查。持续失败的节点按 1、2、4、8 个周期退避，网络变化时重置。当前选择的节点在连续 2 次探测失败或 5 次拨号失败后才会更换。
+- **URLTest 健康检查**：自动选择时，连接失败 3 秒后单独复测该节点。复测通过则保留延迟并信任 1 分钟，否则移除历史结果并重新选点。手动固定的成员由用户解除固定或触发组测速后恢复自动选择。详见 [URLTest](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/urltest/)。
 - **缓存一致性**：规则集与订阅 Provider 的缓存记录与磁盘文件不一致时，直接加载磁盘文件，不再重新下载。远程规则集的下载体积上限为 50 MiB。
 - **订阅解析**：支持 XHTTP 配置与 VLESS Encryption；正确解析 ECH 配置中的 `query-server-name`；修复 VMess `cipher: auto` 在 TLS 下被转换为 `zero` 的问题。
 - **网络切换**：尚未获取默认网卡时由内核选择路由；网络切换期间的不可达错误降为 Debug 级别，且每秒至多记录一次。
@@ -774,8 +774,9 @@ go build -trimpath \
 
 文档站 <https://michongs.github.io/sing-box/> 基于上游 [SagerNet/sing-box.sagernet.org](https://github.com/SagerNet/sing-box.sagernet.org) 构建，提供简体中文与英文，内容同步上游最新文档并包含本分支的全部扩展功能。源码位于 [`docs-site/`](./docs-site)。
 
-- 入门：[安装](https://michongs.github.io/sing-box/zh-Hans/docs/installation/package-manager/) · [从源码构建](https://michongs.github.io/sing-box/zh-Hans/docs/installation/build-from-source/) · [配置总览](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/)
-- [Smart 出站组](https://michongs.github.io/sing-box/zh-Hans/docs/smart/) · [订阅 Provider](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/provider/) · [Clash API](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/experimental/clash-api/)
+- [分支特性](https://michongs.github.io/sing-box/zh-Hans/docs/features/) · [升级到 beta.7](https://michongs.github.io/sing-box/zh-Hans/docs/migration/#fork-beta7) · [更新日志](https://michongs.github.io/sing-box/zh-Hans/docs/changelog/)
+- 入门：[下载与安装](https://michongs.github.io/sing-box/zh-Hans/docs/installation/releases/) · [从源码构建](https://michongs.github.io/sing-box/zh-Hans/docs/installation/build-from-source/) · [配置总览](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/)
+- [Smart 出站组](https://michongs.github.io/sing-box/zh-Hans/docs/smart/) · [订阅 Provider](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/provider/) · [Clash 转换](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/provider/clash/) · [Clash API](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/experimental/clash-api/)
 - 协议：[AnyX](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/anyx/) · [QUICX](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/quicx/) · [Nowhere](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/nowhere/) · [mieru](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/mieru/) · [XHTTP](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/shared/v2ray-transport/#xhttp) · [TLS（含幻影 TLS）](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/shared/tls/)
 - 代理组：[nested](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/nested/) · [loadbalance](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/loadbalance/) · [URLTest](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/urltest/) · [pass](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/outbound/pass/)
 - 网络：[EasyTier 端点](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/endpoint/easytier/) · [eBPF 入站](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/inbound/ebpf/) · [预匹配](https://michongs.github.io/sing-box/zh-Hans/docs/configuration/shared/pre-match/)

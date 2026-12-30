@@ -4,6 +4,7 @@ title: Dial Fields
 
 <Callout type="info" title="Changes in sing-box 1.15.0">
 
+- ⚠️ [detour](#detour)
 - ⚠️ [inet4_bind_address](#inet4_bind_address)
 - ⚠️ [inet6_bind_address](#inet6_bind_address)
 
@@ -47,12 +48,13 @@ title: Dial Fields
 
 ```json
 {
-  "detour": "",
+  "detour": "", // or {}
   "bind_interface": "",
   "inet4_bind_address": "",
   "inet6_bind_address": "",
   "bind_address_no_port": false,
   "routing_mark": 0,
+  "protect_path": "",
   "reuse_addr": false,
   "netns": "",
   "connect_timeout": "",
@@ -95,6 +97,12 @@ The `server` of an outbound can be a unix domain socket path (`/path`, `./path`,
 ### Fields
 
 #### detour
+
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+[Tag Options](/configuration/shared/tag-options/) are supported.
+
+</Callout>
 
 The tag of the upstream outbound.
 
@@ -147,6 +155,10 @@ Only supported on Linux.
 Set netfilter routing mark.
 
 Integers (e.g. `1234`) and string hexadecimals (e.g. `"0x1234"`) are supported.
+
+#### protect_path
+
+Local socket path for a platform service that protects outgoing sockets from re-entering the VPN. Set it only if the host application provides that service. Leave it empty in ordinary CLI configurations.
 
 #### reuse_addr
 

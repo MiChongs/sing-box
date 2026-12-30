@@ -162,7 +162,7 @@ None of these count as success or failure, and clients usually reconnect at once
 
 ## Training data stops growing
 
-- The file reached `size_limit_mb` (100 MB by default) and writing stopped; delete it and a new one is created within 5 s.
+- When the CSV reaches `size_limit_mb` (100 MiB by default), collection stops unless [max_files](/smart/config/#collector-max_files) enables rotation. Move the full file to resume collection or configure rotation in advance.
 - Only groups with `collect_data` write; with `sample_rate` below 1 only some connections are recorded; dial failures and inconclusive connections never are.
 - Rows are flushed every 100; the newest may still be in the buffer.
 

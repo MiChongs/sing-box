@@ -1,0 +1,156 @@
+---
+title: NetBird
+---
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+### 结构
+
+```json
+{
+  "type": "netbird",
+  "tag": "nb-ep",
+
+  "state_directory": "",
+  "management_url": "",
+  "setup_key": "",
+  "hostname": "",
+  "extra_dns_labels": [],
+  "pre_shared_key": "",
+  "post_quantum": "",
+  "exit_node": "",
+  "relay_dialer": {},
+  "wireguard_dialer": {},
+  "listen_port": 0,
+  "system": false,
+  "name": "",
+  "mtu": 1280,
+  "on_demand": false,
+
+  ... // UDP NAT Fields
+  ... // Dial Fields
+}
+```
+
+### 字段
+
+#### state_directory
+
+存储 NetBird 状态的目录。
+
+默认使用 `netbird`。
+
+#### management_url
+
+管理服务器 URL。
+
+默认使用 `https://api.netbird.io:443`。
+
+#### setup_key
+
+用于注册对端的设置密钥（Setup Key）。
+
+#### hostname
+
+对端的主机名。
+
+默认使用系统主机名，在 iOS、tvOS 和 Android 上则使用设备名称。
+
+#### extra_dns_labels
+
+对端的额外 DNS 标签。
+
+需要允许额外 DNS 标签的设置密钥。
+
+#### pre_shared_key
+
+WireGuard 预共享密钥。
+
+#### post_quantum
+
+在 WireGuard 密钥交换中使用 ML-KEM。
+
+| 值          | 行为 |
+|-------------|------|
+| `preferred` | 优先使用混合密钥交换，允许回退到经典密钥交换。 |
+| `required`  | 要求使用混合密钥交换。 |
+
+默认禁用。
+
+#### exit_node
+
+要使用的出口节点的网络 ID，或对端的名称、IP 地址或公钥。
+
+默认使用管理服务器自动应用的出口节点。
+
+#### relay_dialer
+
+用于连接中继服务器的 [拨号字段](/configuration/shared/dial/)。
+
+#### wireguard_dialer
+
+用于与其他对端直接连接的 [拨号字段](/configuration/shared/dial/)。
+
+#### listen_port
+
+监听的 UDP 端口。
+
+默认自动选择端口。
+
+与 `wireguard_dialer.detour` 冲突。
+
+#### system
+
+使用系统接口。
+
+需要特权且不能与已有系统接口冲突。
+
+#### name
+
+系统接口的自定义接口名称。
+
+默认使用自动生成的 `netbird` 接口名称。
+
+#### mtu
+
+隧道 MTU。
+
+默认使用 `1280`。
+
+#### on_demand
+
+允许该端点在需要时断开连接。
+
+### UDP NAT 字段
+
+参阅 [UDP NAT 字段](/configuration/shared/udp-nat/)。
+
+### 拨号字段
+
+<Callout type="info">
+
+NetBird 端点中的拨号字段仅控制它如何连接到控制平面。
+
+</Callout>
+
+参阅 [拨号字段](/configuration/shared/dial/)。
+
+### 标签选项 [#tag-options]
+
+参阅 [标签选项](/configuration/shared/tag-options/) 了解用法。
+
+```json
+{
+  "exit_node": ""
+}
+```
+
+#### exit_node
+
+**必填**
+
+要使用的出口节点的网络 ID，或对端的名称、IP 地址或公钥。
+
+### 交互式认证
+
+在 sing-box 仪表板或任意 sing-box 图形客户端中，通过 `工具` > `端点` 进行端点认证和管理。

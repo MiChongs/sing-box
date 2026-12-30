@@ -19,7 +19,7 @@ Pre-match is rule matching that runs before the connection is established.
 
 ### How it works
 
-When an L3 inbound (TUN, WireGuard, Tailscale, OpenConnect, OpenVPN, or MASQUE) receives a connection request, the connection has not yet been established:
+When an L3 inbound (TUN, Tailcat, or endpoints) receives a connection request, the connection has not yet been established:
 for TCP connections no connection data is available, while for UDP connections only the first packet is available.
 In this phase, sing-box runs the routing rules in pre-match mode.
 
@@ -47,8 +47,8 @@ without going through L3 to L4 translation.
 
 Supported targets:
 
-- ICMP connections: Direct and Bridge outbounds, and WireGuard / Tailscale / NetBird / OpenConnect / OpenVPN / MASQUE / IKEv2 / SSTP endpoints.
-- TCP and UDP connections: Bridge outbounds, and WireGuard / Tailscale / NetBird / OpenConnect / OpenVPN / MASQUE / IKEv2 / SSTP endpoints.
+- ICMP connections: Direct and Bridge outbounds, and WireGuard / Tailscale / NetBird / OpenConnect / OpenVPN / MASQUE / IKEv2 / SSTP / EasyTier endpoints.
+- TCP and UDP connections: Bridge outbounds, and WireGuard / Tailscale / NetBird / OpenConnect / OpenVPN / MASQUE / IKEv2 / SSTP / EasyTier endpoints.
 - AnyX outbounds with [`pseudo_vpn`](/configuration/outbound/anyx/#pseudo_vpn): TCP and ICMP connections; UDP follows its `udp` mode.
 
 L3 forwarding also applies when no rule matches and the default outbound is a supported

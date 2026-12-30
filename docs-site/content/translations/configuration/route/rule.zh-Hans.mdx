@@ -66,6 +66,7 @@ title: 路由规则
   "route": {
     "rules": [
       {
+        "domain_match_strategy": "",
         "inbound": [
           "mixed-in"
         ],
@@ -249,7 +250,7 @@ title: 路由规则
 (`source_port` || `source_port_range`) &&  
 `其他字段`
 
-当规则集仅包含一条默认规则且非 invert 时，其中字段视为按以上规则与外层规则合并；否则，作为一条 `其他字段` 匹配；不同规则集之间始终保持 or。
+当规则集仅包含一条未设置 `invert` 的默认规则时，其字段视为按以上逻辑合并到外层规则；否则，作为一条 `其他字段` 匹配；不同规则集之间始终保持 OR 语义。
 
 </Callout>
 
@@ -281,7 +282,7 @@ title: 路由规则
 
 您可以通过新的 `icmp` 网络匹配 ICMP 回显（ping）请求。
 
-此类流量源自 `TUN`、`WireGuard` 和 `Tailscale` 入站，并可路由至 `Direct`、`WireGuard` 和 `Tailscale` 出站。
+此类流量源自 `TUN`、`Tailcat` 和 `Cloudflared` 入站以及端点，并可路由至 `Direct` 和 `Bridge` 出站以及端点。
 
 </Callout>
 
@@ -292,6 +293,10 @@ title: 路由规则
 #### domain
 
 匹配完整域名。
+
+#### domain_match_strategy
+
+默认规则和逻辑规则可使用 `prefer_fqdn`、`prefer_sniffhost`、`fqdn_only` 和 `sniffhost_only`。后两项只使用指定来源，缺失时不回退。省略或使用 `as_is` 时继承外层逻辑规则或[路由默认策略](/configuration/route/#default_domain_match_strategy)。依赖嗅探主机名时，请在这条规则之前执行 [sniff](/configuration/route/rule_action/#sniff)。
 
 #### domain_suffix
 
@@ -309,7 +314,7 @@ title: 路由规则
 
 <Callout type="error" title="已在 sing-box 1.8.0 废弃">
 
-Geosite 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migration/#迁移-geosite-到规则集)。
+Geosite 已废弃且将在 sing-box 1.12.0 中被移除，参阅 [迁移指南](/migration/#迁移-geosite-到规则集)。
 
 </Callout>
 
@@ -319,7 +324,7 @@ Geosite 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migr
 
 <Callout type="error" title="已在 sing-box 1.8.0 废弃">
 
-GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migration/#迁移-geoip-到规则集)。
+GeoIP 已废弃且将在 sing-box 1.12.0 中被移除，参阅 [迁移指南](/migration/#迁移-geoip-到规则集)。
 
 </Callout>
 
@@ -329,7 +334,7 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 
 <Callout type="error" title="已在 sing-box 1.8.0 废弃">
 
-GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migration/#迁移-geoip-到规则集)。
+GeoIP 已废弃且将在 sing-box 1.12.0 中被移除，参阅 [迁移指南](/migration/#迁移-geoip-到规则集)。
 
 </Callout>
 
@@ -339,17 +344,17 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 
 匹配源 IP CIDR。
 
-#### source_ip_is_private
+#### ip_is_private
 
-匹配非公开源 IP。
+匹配非公开 IP。
 
 #### ip_cidr
 
 匹配 IP CIDR。
 
-#### ip_is_private
+#### source_ip_is_private
 
-匹配非公开 IP。
+匹配非公开源 IP。
 
 #### source_port
 
@@ -381,7 +386,7 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 
 <Callout type="info">
 
-仅支持 Linux、Windows 和 macOS.
+仅支持 Linux、Windows 和 macOS。
 
 </Callout>
 
@@ -391,7 +396,7 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 
 <Callout type="info">
 
-仅支持 Linux、Windows 和 macOS.
+仅支持 Linux、Windows 和 macOS。
 
 </Callout>
 
@@ -411,7 +416,7 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 
 <Callout type="info">
 
-仅支持 Linux.
+仅支持 Linux。
 
 </Callout>
 
@@ -421,7 +426,7 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 
 <Callout type="info">
 
-仅支持 Linux.
+仅支持 Linux。
 
 </Callout>
 
@@ -451,8 +456,8 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 
 </Callout>
 
-匹配如果网络被视为计费 (在 Android) 或被视为昂贵，
-像蜂窝网络或个人热点 (在 Apple 平台)。
+如果网络被视为按流量计费（在 Android 上）或被视为昂贵（在 Apple 平台上，
+如蜂窝网络或个人热点），则匹配。
 
 #### network_is_constrained
 
@@ -462,13 +467,13 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 
 </Callout>
 
-匹配如果网络在低数据模式下。
+如果网络处于低数据模式，则匹配。
 
 #### interface_address
 
 <Callout type="info">
 
-仅支持 Linux、Windows 和 macOS.
+仅支持 Linux、Windows 和 macOS。
 
 </Callout>
 
@@ -488,7 +493,7 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 
 <Callout type="info">
 
-仅支持 Linux、Windows 和 macOS.
+仅支持 Linux、Windows 和 macOS。
 
 </Callout>
 
@@ -497,6 +502,12 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 #### gateway_mac_address
 
 <Callout type="info" title="自 sing-box 1.15.0 起" />
+
+<Callout type="info">
+
+仅支持 Linux、Windows 和 macOS。
+
+</Callout>
 
 匹配默认网关 MAC 地址。
 
@@ -519,6 +530,7 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 | 类型          | 匹配                             |
 |-------------|--------------------------------|
 | `tailscale` | 匹配 MagicDNS 域名和对端的 allowed IPs |
+| `netbird`   | 匹配 NetBird DNS 域名、对端和路由        |
 | `wireguard` | 匹配对端的 allowed IPs              |
 | `easytier`  | 匹配虚拟子网、节点地址与节点通告的网段；配置 [EasyTier DNS 服务器](/configuration/dns/server/easytier/) 时还匹配 Magic DNS 域名 |
 | `openvpn-client` | 匹配隧道路由、分流 DNS 域名和搜索域 |
@@ -543,6 +555,7 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 | `dhcp`        | 匹配通过 DHCP 获取的 DNS 服务器             |
 | `resolved`    | 匹配 systemd-resolved 链路中的 DNS 服务器  |
 | `tailscale`   | 匹配 tailnet 的 DNS 解析器              |
+| `netbird`     | 匹配 NetBird 网络的域名服务器               |
 | `openvpn`     | 匹配 VPN 服务器推送的 DNS 服务器             |
 | `openconnect` | 匹配 VPN 服务器推送的 DNS 服务器             |
 | `ikev2`       | 匹配 VPN 服务器推送的 DNS 服务器             |
@@ -560,6 +573,7 @@ GeoIP 已废弃且可能在不久的将来移除，参阅 [迁移指南](/migrat
 | `dhcp`        | 匹配通过 DHCP 获取的搜索域              |
 | `resolved`    | 匹配 systemd-resolved 链路中的搜索域    |
 | `tailscale`   | 匹配 tailnet 的搜索域                |
+| `netbird`     | 匹配 NetBird 网络的搜索域              |
 | `easytier`    | 匹配各网络的 Magic DNS 区域                  |
 | `openvpn`     | 匹配 VPN 服务器推送的搜索域              |
 | `openconnect` | 匹配 VPN 服务器推送的搜索域              |

@@ -29,6 +29,16 @@ options, are deprecated, check [Migration](/migration/#migrate-tls-fragmentation
 
 Old formats will be removed in sing-box 1.17.0.
 
+#### Naive `quic_session_receive_window` option
+
+The [Naive outbound](/configuration/outbound/naive/#quic_session_receive_window) option `quic_session_receive_window`
+is deprecated and will be removed in sing-box 1.17.0.
+Use `connection_receive_window` instead. See [Migration](/migration/#migrate-naive-receive-windows).
+
+#### WireGuard peer `allowed_ips`
+
+This fork keeps `allowed_ips` and allows it alongside `tag`. See [peer routing](/migration/#migrate-wireguard-allowed-ips).
+
 ## 1.14.10
 
 #### CCM and OCM services

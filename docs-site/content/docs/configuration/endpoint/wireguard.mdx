@@ -4,7 +4,10 @@ title: WireGuard
 
 <Callout type="info" title="Changes in sing-box 1.15.0">
 
+- ➕ [peers.tag](#peerstag)
+- [peers.allowed_ips](#peersallowed_ips)
 - ➕ [on_demand](#on_demand)
+- ➕ [Tag Options](#tag-options)
 
 </Callout>
 
@@ -199,3 +202,21 @@ See [UDP NAT Fields](/configuration/shared/udp-nat/) for details.
 ### Dial Fields
 
 See [Dial Fields](/configuration/shared/dial/) for details.
+
+### Tag Options
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+See [Tag Options](/configuration/shared/tag-options/) for usage.
+
+```json
+{
+  "peer": ""
+}
+```
+
+#### peer
+
+The tag of the peer to use.
+
+Without `peer`, the primary routing table selects a peer by destination. See [peers.allowed_ips](#peersallowed_ips).

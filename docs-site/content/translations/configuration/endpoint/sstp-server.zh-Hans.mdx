@@ -6,7 +6,7 @@ title: SSTP 服务器
 
 `sstp-server` 端点是一个 [SSTP](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-sstp/) 服务器。
 
-## 结构
+### 结构
 
 ```json
 {
@@ -46,15 +46,15 @@ title: SSTP 服务器
 }
 ```
 
-## 监听字段
+### 监听字段
 
 参阅 [监听字段](/configuration/shared/listen/)。
 
 `listen_port` 是 SSTP 使用的 TCP 端口，默认为 `443`。
 
-## 字段
+### 字段
 
-### tls
+#### tls
 
 **必填**
 
@@ -62,68 +62,80 @@ TLS 配置，参阅 [TLS](/configuration/shared/tls/#入站)。
 
 EAP-TLS 和 PEAP 使用与 SSTP 相同的服务器证书。
 
-### address
+#### address
 
 **必填**
 
-带前缀长度的隧道地址。服务器使用指定的各个地址，并从前缀内的其余地址中为客户端分配地址。
+隧道网络的 IP 前缀列表。
 
-### users
+前缀中的地址由服务器自己使用，前缀内的其他地址分配给客户端。
+
+#### users
 
 用于 PPP 认证的用户名和密码。认证后的用户名可用于 [auth_user](/configuration/route/rule/#auth_user) 路由规则。
 
-### users.address
+#### users.address
 
 为该用户预留的 [address](#address) 范围内 IP 前缀列表。
 
-### auth_methods
+#### auth_methods
 
 按优先顺序排列的 [PPP 认证方式](/configuration/endpoint/sstp-client/#auth_methods)。
 
 配置 [users](#users) 或 [eap_tls](#eap_tls) 以要求 PPP 认证。
 
-### eap_tls
+#### eap_tls
 
-#### client_certificate, client_certificate_path
+接受使用 EAP-TLS 认证的客户端。
 
-用于 EAP-TLS 客户端认证的受信任 CA 证书，PEM 格式，或 PEM 文件路径。
+`eap_tls.client_certificate` 或 `eap_tls.client_certificate_path` 必填其一。
 
-设置 `eap_tls` 时必填。
+#### eap_tls.client_certificate
 
-### mppe
+用于验证客户端证书的受信任 CA 证书行数组，PEM 格式。
+
+#### eap_tls.client_certificate_path
+
+用于验证客户端证书的受信任 CA 证书路径列表，PEM 格式。
+
+#### mppe
 
 在 PPP 协商期间请求 Microsoft 点对点加密（MPPE）。
 
-### advertise_routes
+#### advertise_routes
 
-通过 DHCPv4 无类静态路由和 IPv6 路由器通告向客户端通告的 IP 前缀列表。
+向客户端通告的 IP 前缀列表。
 
-### dns
+#### dns
 
-向客户端通告的 DNS 服务器地址。
+推送给客户端的 DNS 服务器地址。
 
-### search_domains
+#### search_domains
 
-向客户端通告的 DNS 搜索域。
+推送给客户端的 DNS 搜索域。
 
-### wins
+#### wins
 
-向客户端通告的 Windows Internet 名称服务（WINS）服务器的 IPv4 地址。
+推送给客户端的 Windows Internet 名称服务（WINS）服务器的 IPv4 地址。
 
-### system
+#### system
 
 使用系统接口。
 
-需要特权。
+需要特权且不能与已有系统接口冲突。
 
-### name
+#### name
 
 系统接口的自定义接口名称。
 
-### mtu
+默认使用自动生成的 `sstp` 接口名称。
 
-PPP 载荷的最大字节数。
+#### mtu
 
-## UDP NAT 字段
+隧道 MTU。
+
+默认使用 `1500`。
+
+### UDP NAT 字段
 
 参阅 [UDP NAT 字段](/configuration/shared/udp-nat/)。

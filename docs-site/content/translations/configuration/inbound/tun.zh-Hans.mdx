@@ -587,7 +587,7 @@ VPN 默认优先于 tun。要使 tun 经过 VPN，启用 `route.override_android
 <Callout type="error" title="已在 sing-box 1.15.0 废弃">
 
 `stack` 已废弃，并将在 sing-box 1.17.0 中被移除。
-移除 `stack` 参数以使用 sing-tun 自有的 TCP/IP 协议栈。
+移除 `stack` 选项以使用 sing-tun 自有的 TCP/IP 协议栈。
 参阅[迁移指南](/migration/#迁移-tun-stack)。
 
 </Callout>
@@ -730,23 +730,23 @@ Android 用户和应用规则仅在 Android 下被支持，并且需要 `auto_ro
 
 系统 HTTP 代理设置。
 
-##### platform.http_proxy.enabled
+#### platform.http_proxy.enabled
 
 启用系统 HTTP 代理。
 
-##### platform.http_proxy.server
+#### platform.http_proxy.server
 
 **必填**
 
 系统 HTTP 代理服务器地址。
 
-##### platform.http_proxy.server_port
+#### platform.http_proxy.server_port
 
 **必填**
 
 系统 HTTP 代理服务器端口。
 
-##### platform.http_proxy.bypass_domain
+#### platform.http_proxy.bypass_domain
 
 <Callout type="info">
 
@@ -756,7 +756,7 @@ Android 用户和应用规则仅在 Android 下被支持，并且需要 `auto_ro
 
 绕过 HTTP 代理的主机名列表。
 
-##### platform.http_proxy.match_domain
+#### platform.http_proxy.match_domain
 
 <Callout type="info">
 

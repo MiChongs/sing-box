@@ -77,7 +77,8 @@ pre {
 
 .home h1 {
   font-weight: 680;
-  font-size: clamp(3.25rem, 7vw, 5.25rem);
+  font-size: clamp(2rem, 6.4vw, 4.5rem);
+  overflow-wrap: anywhere;
   letter-spacing: -0.065em;
   line-height: 1.1;
 }

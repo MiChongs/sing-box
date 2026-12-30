@@ -150,6 +150,21 @@ milliseconds, `expiresAt`) and the failed addresses `failures` (`address`, `expi
 
 </Callout>
 
+### Branch management API [#branch-api]
+
+Use the controller address configured in `external_controller`. When a secret is set, send `Authorization: Bearer <secret>`. Replace path parameters with the actual names. Use `Content-Type: application/json` for JSON bodies.
+
+| Operation | Request and result |
+|---|---|
+| Toggle rules | Read `index` from `GET /rules` after each reload. `PATCH /rules/disable` with `{"0":true,"5":false}` disables index 0 and enables index 5. A successful update returns HTTP 204. |
+| Inspect or refresh subscriptions | `GET /providers/proxies` lists providers, their nodes and available subscription details. `PUT /providers/proxies/{name}` requests an update. `GET /providers/proxies/{name}/healthcheck` tests the members. |
+| Inspect or refresh rule sets | List them with `GET /providers/rules`, inspect one with `GET /providers/rules/{name}` and request a refresh with `PUT /providers/rules/{name}`. |
+| Choose a member | Send `{"name":"exit"}` via `PUT` or `PATCH` to `/proxies/{name}`. Use the member name from `all`. `DELETE /proxies/{name}` releases a manual selection for URLTest, Smart or SmartRegion. |
+| Inspect selection | `GET /proxies` includes `udpTest` when UDP probe history exists. A [nested group](/configuration/outbound/nested/) appears as a selector with `nested`, `detour` and `detourNow`. Virtual `<exit>@<group>` entries have `nestedGroup` and `exit` and stay out of `GLOBAL`. |
+| Diagnose Smart | `GET /smart/groups/{name}/diag` shows group state. See the [Smart API](/smart/clash-api/) for weights, regions, load balancing and cache management. |
+
+As of beta.7-xiaobaf14g.1 the server releases idle and blocked subscriptions on disconnect or shutdown.
+
 ### Fields
 
 #### external_controller

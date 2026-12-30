@@ -90,7 +90,7 @@ title: Clash API
 
 <Callout type="info">
 
-当内容只有一项时，可以忽略 JSON 数组 [] 标签
+当内容只有一项时，可以忽略 JSON 数组 [] 标签。
 
 </Callout>
 
@@ -141,6 +141,21 @@ HTTP API 会挂载到该 Controller，并使用相同的 `secret` 保护。
 与失败地址 `failures`（`address`、`expiresAt`）。`DELETE /dns/tcp-concurrent` 清空连接历史并保留统计数据。
 
 </Callout>
+
+### 分支管理接口 [#branch-api]
+
+以下路径均相对于 `external_controller` 地址。设置了密钥时，请发送 `Authorization: Bearer <secret>`。路径中的占位符替换为实际名称。发送 JSON 时使用 `Content-Type: application/json`。
+
+| 操作 | 请求和结果 |
+|---|---|
+| 切换规则 | 每次重载后从 `GET /rules` 重新读取 `index`。向 `PATCH /rules/disable` 发送 `{"0":true,"5":false}`，禁用索引 0 并启用索引 5。成功返回 HTTP 204。 |
+| 查看或刷新订阅 | `GET /providers/proxies` 列出订阅、节点和可用的订阅信息。`PUT /providers/proxies/{name}` 请求更新，`GET /providers/proxies/{name}/healthcheck` 检查成员健康状态。 |
+| 查看或刷新规则集 | `GET /providers/rules` 列出规则集，`GET /providers/rules/{name}` 查看单个规则集，`PUT /providers/rules/{name}` 请求刷新。 |
+| 选择成员 | 向 `/proxies/{name}` 发送 `PUT` 或 `PATCH` 请求，正文为 `{"name":"exit"}`。成员名取自 `all`。`DELETE /proxies/{name}` 可解除 URLTest、Smart 或 SmartRegion 的手动固定。 |
+| 查看选择结果 | `GET /proxies` 在有 UDP 探测记录时返回 `udpTest`。[nested 组](/configuration/outbound/nested/)显示为选择器，提供 `nested`、`detour` 和 `detourNow`。虚拟成员 `<出口>@<组名>` 带有 `nestedGroup` 和 `exit`，不会加入 `GLOBAL`。 |
+| 诊断 Smart | `GET /smart/groups/{name}/diag` 查看出站组状态。权重、地区、负载均衡及缓存管理见 [Smart 管理接口](/smart/clash-api/)。 |
+
+自 beta.7-xiaobaf14g.1 起，客户端断开或服务关闭时，空闲和阻塞的订阅也会释放，避免残留 goroutine。
 
 ### 字段 [#fields]
 

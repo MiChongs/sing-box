@@ -20,6 +20,7 @@ title: HTTP
   "network": "tcp",
   "version": 0,
   "disable_version_fallback": false,
+  "connection_rotation_interval": "",
   "tls": {},
 
   ... // HTTP2 字段 / QUIC 字段
@@ -87,9 +88,15 @@ HTTP 版本。
 
 禁用自动回退到更低的 HTTP 版本。
 
+#### connection_rotation_interval
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+参阅 [HTTP 客户端](/configuration/shared/http-client/#connection_rotation_interval) 了解 HTTP/2 和 HTTP/3 连接轮换。
+
 #### tls
 
-TLS 配置, 参阅 [TLS](/configuration/shared/tls/#出站)。
+TLS 配置，参阅 [TLS](/configuration/shared/tls/#出站)。
 
 ### HTTP2 字段
 

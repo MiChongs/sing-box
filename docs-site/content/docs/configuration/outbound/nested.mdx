@@ -33,6 +33,8 @@ When the group or `detour` falls back to `Compatible` (no usable member), the gr
 
 ### Clash API
 
+The group inherits [hidden and icon](/configuration/outbound/selector/#hidden) from the selector.
+
 The group is reported as a `Selector` so dashboards (metacubexd, zashboard, Yacd) can switch it, with `nested: true`, `detour` (the entry tag) and `detourNow` (the node the entry uses). Members report `nestedGroup` and `exit`, and their delay history is the delay of the whole chain. Members are listed in `/proxies` but not in `GLOBAL`.
 
 Both `exit-a` and `exit-a@chain` select the same member.

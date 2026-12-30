@@ -4,6 +4,9 @@ title: Rule Action
 
 <Callout type="info" title="Changes in sing-box 1.15.0">
 
+- ⚠️ [route.outbound](#outbound)
+- ⚠️ [bypass.outbound](#outbound-1)
+- ➕ [resolve.route_only](#route_only)
 - ⚠️ [tls_fragment](#tls_fragment)
 - ⏳ [tls_record_fragment](#tls_record_fragment)
 
@@ -43,7 +46,7 @@ title: Rule Action
 ```json
 {
   "action": "route", // default
-  "outbound": "",
+  "outbound": "", // or {}
  
   ... // route-options Fields
 }
@@ -52,6 +55,12 @@ title: Rule Action
 `route` inherits the classic rule behavior of routing connection to the specified outbound.
 
 #### outbound
+
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+[Tag Options](/configuration/shared/tag-options/) are supported.
+
+</Callout>
 
 **Required**
 
@@ -72,7 +81,7 @@ Only supported on Linux with `auto_redirect` enabled.
 ```json
 {
   "action": "bypass",
-  "outbound": "",
+  "outbound": "", // or {}
 
   ... // route-options Fields
 }
@@ -85,6 +94,12 @@ if `outbound` is specified, the behavior is the same as `route`;
 otherwise, the rule will be skipped.
 
 #### outbound
+
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+[Tag Options](/configuration/shared/tag-options/) are supported.
+
+</Callout>
 
 Tag of target outbound.
 
@@ -298,9 +313,9 @@ Timeout for sniffing.
 ```json
 {
   "action": "resolve",
-  "route_only": false,
   "server": "",
   "strategy": "",
+  "route_only": false,
   "disable_cache": false,
   "disable_optimistic_cache": false,
   "rewrite_ttl": null,
@@ -329,7 +344,7 @@ Replace `"match_only": true` with `"route_only": true`. The old field is no long
 Only the answers from `route-dns` are matched against the CIDR in this example. The connection still uses the answers from `dial-dns`.
 Each lookup replaces the addresses used for matching. The most recent ordinary lookup supplies the addresses for dialing.
 
-Without an ordinary lookup, Direct, VPN endpoints, SOCKS4 and Tailcat follow their own `domain_resolver`, `inner_domain_resolver` or protocol settings. Proxies that support domain names can forward them.
+Without an ordinary lookup, Direct, WireGuard, Tailscale, NetBird, MASQUE, OpenVPN, OpenConnect, IKEv2, SSTP, EasyTier, SOCKS4 and Tailcat follow their own `domain_resolver`, `inner_domain_resolver` or protocol settings. Proxies that support domain names can forward them.
 Only VLESS and VMess UDP connections that actually use `packetaddr` and require an IP reuse the routing answers.
 
 `ip_version` follows the current address set. IPv4-mapped IPv6 addresses count as IPv4. Mixed results have no single version.

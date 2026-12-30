@@ -20,6 +20,7 @@ title: Direct
   
   "override_address": "1.0.0.1",
   "override_port": 53,
+  "direct_domain_strategy": "",
   "proxy_protocol": 0,
   
   ... // Dial Fields
@@ -47,6 +48,12 @@ Destination override fields are deprecated in sing-box 1.11.0 and will be remove
 </Callout>
 
 Override the connection destination port.
+
+#### direct_domain_strategy
+
+Controls how Direct uses candidate IP addresses. Leave it empty to keep the normal dialing policy. `prefer_ipv4` and `prefer_ipv6` put the requested family first, keeping the other family for fallback. `ipv4_only` and `ipv6_only` filter the list and fail if the requested family is unavailable.
+
+This applies to existing addresses from a normal [resolve](/configuration/route/rule_action/#route_only) action and to IP literals. When only a domain is available, a non-default setting first performs a lookup using the outbound resolver.
 
 #### proxy_protocol
 

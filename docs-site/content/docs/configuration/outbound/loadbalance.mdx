@@ -34,6 +34,8 @@ results. This keeps their on-demand dependencies available for selection.
   "interval": "",
   "idle_timeout": "",
   "ttl": "10m",
+  "hidden": false,
+  "icon": "",
   "use_all_providers": false
 }
 ```
@@ -136,6 +138,14 @@ The idle timeout. `30m` will be used if empty.
 #### ttl
 
 The time to live used for `sticky-sessions` strategy  timeout. `10m` will be used if empty.
+
+#### hidden
+
+Set to `true` to ask compatible Clash API dashboards to hide this group. Routing and member selection are unaffected.
+
+#### icon
+
+Icon string returned by the [Clash API](/configuration/experimental/clash-api/#branch-api). Supported formats depend on the dashboard.
 
 #### use_all_providers
 

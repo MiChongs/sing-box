@@ -1,5 +1,7 @@
 {
   "en": {
+    "Provider": "Provider",
+    "Smart": "Smart",
     "Installation": "Installation",
     "Graphical Clients": "Graphical Clients",
     "Android": "Android",
@@ -30,7 +32,8 @@
     "Refresh": "Refresh",
     "Generate Password": "Generate Password",
     "Other ciphers": "Other ciphers",
-    "The universal proxy platform.": "The universal proxy platform.",
+    "Branch features": "Branch features",
+    "The universal proxy platform.": "1.15.0-beta.7-xiaobaf14g.4 · Configuration, downloads and migration",
     "License": "License",
     "Home": "Home",
     "Package Manager": "Package Manager",
@@ -76,7 +79,8 @@
     "Refresh": "刷新",
     "Generate Password": "生成密码",
     "Other ciphers": "其他加密方法",
-    "The universal proxy platform.": "通用代理平台。",
+    "Branch features": "分支特性",
+    "The universal proxy platform.": "1.15.0-beta.7-xiaobaf14g.4 · 配置、下载与迁移",
     "License": "许可证",
     "Home": "开始",
     "Package Manager": "包管理器",

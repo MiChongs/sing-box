@@ -17,6 +17,7 @@ title: HTTP 客户端
   "engine": "",
   "version": 0,
   "disable_version_fallback": false,
+  "connection_rotation_interval": "",
   "headers": {},
 
   ... // HTTP2 字段
@@ -63,6 +64,7 @@ title: HTTP 客户端
 
 * `version`
 * `disable_version_fallback`
+* `connection_rotation_interval`
 * HTTP2 字段
 * QUIC 字段
 * `tls.engine`
@@ -91,6 +93,14 @@ HTTP 版本。
 
 禁用自动回退到更低的 HTTP 版本。
 
+#### connection_rotation_interval
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+超过此间隔后，下一个 HTTP/2 或 HTTP/3 请求将使用新连接。
+
+默认禁用。
+
 #### headers
 
 自定义 HTTP 标头。
@@ -115,4 +125,4 @@ HTTP 版本。
 
 ### 拨号字段
 
-参阅 [拨号字段](/configuration/shared/dial/) 了解详情。
+参阅 [拨号字段](/configuration/shared/dial/)。

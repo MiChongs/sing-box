@@ -66,6 +66,7 @@ title: Route Rule
   "route": {
     "rules": [
       {
+        "domain_match_strategy": "",
         "inbound": [
           "mixed-in"
         ],
@@ -281,7 +282,7 @@ Sniffed client type, see [Protocol Sniff](/configuration/route/sniff/) for detai
 
 You can match ICMP echo (ping) requests via the new `icmp` network.
 
-Such traffic originates from `TUN`, `WireGuard`, and `Tailscale` inbounds and can be routed to `Direct`, `WireGuard`, and `Tailscale` outbounds.
+Such traffic originates from `TUN`, `Tailcat` and `Cloudflared` inbounds and endpoints, and can be routed to `Direct` and `Bridge` outbounds and endpoints.
 
 </Callout>
 
@@ -292,6 +293,10 @@ Match network type.
 #### domain
 
 Match full domain.
+
+#### domain_match_strategy
+
+Default and logical route rules accept `prefer_fqdn`, `prefer_sniffhost`, `fqdn_only` and `sniffhost_only`. The last two require the selected name and never fall back. An empty value or `as_is` inherits the enclosing logical rule or [route default](/configuration/route/#default_domain_match_strategy). Run [sniff](/configuration/route/rule_action/#sniff) before a rule that needs the sniffed host.
 
 #### domain_suffix
 
@@ -498,6 +503,12 @@ Match default interface address.
 
 <Callout type="info" title="Since sing-box 1.15.0" />
 
+<Callout type="info">
+
+Only supported on Linux, Windows, and macOS.
+
+</Callout>
+
 Match default gateway MAC address.
 
 #### wifi_ssid
@@ -519,6 +530,7 @@ Match specified outbounds' preferred routes.
 | Type        | Match                                              |
 |-------------|----------------------------------------------------|
 | `tailscale` | Match MagicDNS domains and peers' allowed IPs      |
+| `netbird`   | Match NetBird DNS domains, peers and routes        |
 | `wireguard` | Match peers's allowed IPs                          |
 | `easytier`  | Match virtual subnets, peer addresses and networks advertised by peers, and Magic DNS domains with an [EasyTier DNS server](/configuration/dns/server/easytier/) |
 | `openvpn-client` | Match tunnel routes, split DNS domains and search domains |
@@ -543,6 +555,7 @@ Match specified DNS servers' server addresses.
 | `dhcp`        | Match DNS servers from DHCP                   |
 | `resolved`    | Match DNS servers from systemd-resolved links |
 | `tailscale`   | Match DNS resolvers of the tailnet            |
+| `netbird`     | Match nameservers of the NetBird network      |
 | `openvpn`     | Match DNS servers pushed by the VPN server    |
 | `openconnect` | Match DNS servers pushed by the VPN server    |
 | `ikev2`       | Match DNS servers pushed by the VPN server    |
@@ -560,6 +573,7 @@ Match specified DNS servers' search domains.
 | `dhcp`        | Match search domains from DHCP                   |
 | `resolved`    | Match search domains from systemd-resolved links |
 | `tailscale`   | Match search domains of the tailnet              |
+| `netbird`     | Match search domains of the NetBird network      |
 | `easytier`    | Match Magic DNS zones of the networks            |
 | `openvpn`     | Match search domains pushed by the VPN server    |
 | `openconnect` | Match search domains pushed by the VPN server    |

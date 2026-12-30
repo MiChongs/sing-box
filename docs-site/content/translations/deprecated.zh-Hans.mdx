@@ -4,12 +4,12 @@ title: 废弃功能列表
 
 ## 1.15.0
 
-#### TUN `stack` 参数
+#### TUN `stack` 选项
 
-TUN 的 `stack` 参数已废弃，并将在 sing-box 1.17.0 中被移除。
+TUN 的 `stack` 选项已废弃，并将在 sing-box 1.17.0 中被移除。
 
 自 1.15.0 起，sing-tun 使用自有的 TCP/IP 协议栈，与此前的所有实现相比，峰值性能和能效大幅提升，内存占用显著降低。
-移除 `stack` 参数即可使用，参阅[迁移指南](/migration/#迁移-tun-stack)。
+移除 `stack` 选项即可使用，参阅[迁移指南](/migration/#迁移-tun-stack)。
 
 `with_gvisor` [构建标记](/installation/build-from-source/#构建标记)已不再默认启用；
 未包含该构建标记时配置 `gvisor` 或 `mixed` 将触发废弃警告并自动回退至 sing-tun 自有的 TCP/IP 协议栈。
@@ -26,6 +26,16 @@ TUN 的 `stack` 参数已废弃，并将在 sing-box 1.17.0 中被移除。
 `fragment` 和 `tls_fragment` 的布尔值，以及 `record_fragment` 和 `tls_record_fragment` 选项已废弃，参阅[迁移指南](/migration/#迁移-tls-分片选项)。
 
 旧格式将在 sing-box 1.17.0 中被移除。
+
+#### Naive `quic_session_receive_window` 选项
+
+[Naive 出站](/configuration/outbound/naive/#quic_session_receive_window) 的 `quic_session_receive_window` 选项已废弃，
+将在 sing-box 1.17.0 中被移除。
+请使用 `connection_receive_window` 代替，参阅[迁移指南](/migration/#migrate-naive-receive-windows)。
+
+#### WireGuard 对等方 `allowed_ips`
+
+本分支已取消该字段的弃用标记，允许同时设置 `tag`。参阅[对等方与路由](/migration/#migrate-wireguard-allowed-ips)。
 
 ## 1.14.10
 
@@ -153,11 +163,6 @@ GSO 对透明代理场景没有优势，已废弃且在 TUN 中不再起作用�
 
 ## 1.10.0
 
-#### 匹配源地址的规则项已重命名 [#match-source-规则项已重命名]
-
-`rule_set_ipcidr_match_source` 路由和 DNS 规则项已被重命名为
-`rule_set_ip_cidr_match_source` 且已在 sing-box 1.11.0 中被移除。
-
 #### TUN 地址字段已合并
 
 `inet4_address` 和 `inet6_address` 已合并为 `address`，
@@ -165,6 +170,11 @@ GSO 对透明代理场景没有优势，已废弃且在 TUN 中不再起作用�
 `inet4_route_exclude_address` 和 `inet6_route_exclude_address` 已合并为 `route_exclude_address`。
 
 旧字段已在 sing-box 1.12.0 中被移除。
+
+#### 匹配源地址的规则项已重命名 [#match-source-规则项已重命名]
+
+`rule_set_ipcidr_match_source` 路由和 DNS 规则项已被重命名为
+`rule_set_ip_cidr_match_source` 且已在 sing-box 1.11.0 中被移除。
 
 #### 移除对 go1.18 和 go1.19 的支持
 
@@ -185,7 +195,7 @@ MaxMind GeoIP 国家数据库用于对 IP 地址进行分类，并不完全适�
 且现有实现均存在内存占用高、管理困难的问题。
 
 sing-box 1.8.0 引入了[规则集](/configuration/rule-set/)，
-可以完全替代 GeoIP， 参阅 [迁移指南](/migration/#迁移-geoip-到规则集)。
+可以完全替代 GeoIP，参阅 [迁移指南](/migration/#迁移-geoip-到规则集)。
 
 #### Geosite
 

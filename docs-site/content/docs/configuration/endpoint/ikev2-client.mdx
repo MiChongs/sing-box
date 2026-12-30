@@ -6,7 +6,7 @@ title: IKEv2 Client
 
 `ikev2-client` endpoint is an IKEv2/IPsec ([RFC 7296](https://datatracker.ietf.org/doc/html/rfc7296)) client.
 
-## Structure
+### Structure
 
 ```json
 {
@@ -58,45 +58,51 @@ title: IKEv2 Client
 }
 ```
 
-## Fields
+### Fields
 
-### server
+#### server
 
 **Required**
 
 The server address.
 
-### server_port
+#### server_port
 
-Initial port for the selected transport. Defaults to `500` for `udp` and `4500` for `udp_encapsulation` and `tcp`.
+The server port.
 
-### transport
+`500` is used by default, or `4500` if `transport` is `udp_encapsulation` or `tcp`.
+
+#### transport
 
 | Value               | Behavior |
 |---------------------|----------|
-| `udp`               | Start on `server_port`, then switch to `nat_traversal_port` ([RFC 3948](https://datatracker.ietf.org/doc/html/rfc3948)). |
+| `udp`               | Start on `server_port`, then switch to `nat_traversal_port`. |
 | `udp_encapsulation` | Use UDP encapsulation on `server_port` from the first message. |
-| `tcp`               | Use TCP encapsulation on `server_port` ([RFC 9329](https://datatracker.ietf.org/doc/html/rfc9329)). |
+| `tcp`               | Use TCP encapsulation on `server_port`. |
 
-Defaults to `udp`.
+`udp` is used by default.
 
-### nat_traversal_port
+#### nat_traversal_port
 
-UDP port for NAT traversal. Only available with `udp`. Defaults to `4500`.
+UDP port for NAT traversal.
 
-If set to the same port as `server_port`, UDP encapsulation starts with the first message.
+Only available when `transport` is `udp`.
 
-### tcp_fallback
+`4500` is used by default.
+
+#### tcp_fallback
 
 Retry over TCP if the `udp` or `udp_encapsulation` transport fails during connection setup.
 
 Disabled by default.
 
-### tcp_fallback_port
+#### tcp_fallback_port
 
-TCP port to use when `tcp_fallback` is enabled. Defaults to `4500`.
+TCP port to use when `tcp_fallback` is enabled.
 
-### local_id
+`4500` is used by default.
+
+#### local_id
 
 IKE identity of the client.
 
@@ -111,19 +117,17 @@ IKE identity of the client.
 
 A distinguished name is written in the order of the certificate subject, as printed by `openssl x509 -subject`, for example `dn:C=US, O=Example, CN=client`.
 
-The default is the certificate identity for certificate authentication, the EAP identity for EAP-TLS, `username` for EAP-MSCHAPv2, and a random key ID for a pre-shared key.
+An identity is automatically selected by default.
 
-When authenticating with a certificate, it must match the certificate.
-
-### remote_id
+#### remote_id
 
 IKE identity of the server, in the same format as `local_id`.
 
-When set, the server must authenticate with this identity.
+When set, the server must authenticate with this identity, or with a certificate that is valid for it.
 
 By default, the server certificate must be valid for `server`.
 
-### certificate
+#### certificate
 
 Trusted CA certificate line array to verify the server certificate, in PEM format.
 
@@ -131,11 +135,11 @@ If empty, the trusted CA certificates configured in [Certificate](/configuration
 
 The server certificate is not verified with a pre-shared key.
 
-### certificate_path
+#### certificate_path
 
 The path to trusted CA certificates to verify the server certificate, in PEM format.
 
-### pre_shared_key
+#### pre_shared_key
 
 Authenticate with a pre-shared key.
 
@@ -143,121 +147,120 @@ The server is authenticated with the same key.
 
 Exactly one of `pre_shared_key`, `username`, `client_certificate` or `client_certificate_path`, and `eap_tls` must be set.
 
-### username
+#### username
 
 EAP-MSCHAPv2 username.
 
-### password
+#### password
 
 EAP-MSCHAPv2 password.
 
-### client_certificate
+#### client_certificate
 
 Client certificate chain line array for IKEv2 certificate authentication, in PEM format.
 
-### client_certificate_path
+#### client_certificate_path
 
 The path to client certificate chain for IKEv2 certificate authentication, in PEM format.
 
-### client_key
+#### client_key
 
 Client private key line array for IKEv2 certificate authentication, in PEM format.
 
-### client_key_path
+#### client_key_path
 
 The path to client private key for IKEv2 certificate authentication, in PEM format.
 
-### eap_tls
+#### eap_tls
 
 Authenticate with EAP-TLS.
 
 Set either `client_certificate` or `client_certificate_path` and either `client_key` or `client_key_path` within `eap_tls`.
 
-#### identity
+#### eap_tls.identity
 
 EAP identity.
 
 The client certificate identity is used by default.
 
-#### server_name
+#### eap_tls.server_name
 
 Server name to verify the inner TLS server certificate.
 
 `remote_id`, or `server`, is used by default.
 
-#### certificate
+#### eap_tls.certificate
 
 Trusted CA certificate line array to verify the inner TLS server certificate, in PEM format.
 
 The outer trusted CA certificates are used by default.
 
-#### certificate_path
+#### eap_tls.certificate_path
 
 The path to trusted CA certificates to verify the inner TLS server certificate, in PEM format.
 
-#### client_certificate
+#### eap_tls.client_certificate
 
 Client certificate chain line array, in PEM format.
 
-#### client_certificate_path
+#### eap_tls.client_certificate_path
 
 The path to client certificate chain, in PEM format.
 
-#### client_key
+#### eap_tls.client_key
 
 Client private key line array, in PEM format.
 
-#### client_key_path
+#### eap_tls.client_key_path
 
 The path to client private key, in PEM format.
 
-### ike_proposals
+#### ike_proposals
 
 IKE SA proposals in strongSwan format.
 
 For older peers, IKE and ESP proposals support `sha1` and `modp1024`. IKE proposals also support `prfsha1`. These algorithms are disabled by default.
 
-Mutually exclusive with `post_quantum`.
+Conflict with `post_quantum`.
 
-### esp_proposals
+#### esp_proposals
 
 ESP (Child SA) proposals in strongSwan format. Key exchange methods in these proposals apply when rekeying a Child SA.
 
-### post_quantum
+#### post_quantum
 
-Use ML-KEM as an additional key exchange for the IKE SA ([RFC 9370](https://datatracker.ietf.org/doc/html/rfc9370)).
+Use ML-KEM as an additional key exchange for the IKE SA.
 
 | Value       | Behavior |
 |-------------|----------|
 | `preferred` | Prefer hybrid key exchange and allow classical key exchange. |
 | `required`  | Require hybrid key exchange. |
 
-Disabled by default. This setting does not change the ESP proposals.
+Disabled by default.
 
-### dpd_interval
+#### dpd_interval
 
-Idle interval before probing the peer. Defaults to `2m`.
+Idle interval before probing the peer.
 
-### ike_lifetime
+`2m` is used by default.
 
-Maximum lifetime of an IKE SA. Defaults to `4h`.
+#### ike_lifetime
 
-### child_lifetime
+Maximum lifetime of an IKE SA.
 
-Maximum lifetime of a Child SA. Defaults to `2h`.
+`4h` is used by default.
 
-### system
+#### child_lifetime
+
+Maximum lifetime of a Child SA.
+
+`2h` is used by default.
+
+#### system
 
 Use system interface.
 
-Requires privilege and cannot conflict with existing system interfaces.
-
-The endpoint configures interface addresses and MTU but does not install
-operating-system routes or DNS settings.
-
-If disabled, sing-box uses the internal network stack.
-
-### gso
+#### gso
 
 <Callout type="info">
 
@@ -271,7 +274,7 @@ Enabled by default when `system` is `true`. Set to `false` to disable.
 
 This option has no effect when `system` is `false`.
 
-### inner_domain_resolver
+#### inner_domain_resolver
 
 Set the DNS resolver used for destination domain names when this endpoint is selected as an outbound. Applies to TCP and UDP.
 
@@ -283,28 +286,26 @@ When unset, existing DNS routing rules and the default DNS apply. IP destination
 
 This option does not affect VPN server address resolution, which continues to use `domain_resolver` from the dial fields.
 
-### name
+#### name
 
 Custom interface name for system interface.
 
 An automatically generated `ikev2` interface name is used by default.
 
-### mtu
+#### mtu
 
 Tunnel MTU.
 
-When set, it is used even if a 1500-byte path cannot carry it (for example, on jumbo-frame links), and is lowered only when a smaller path MTU is detected.
+The largest MTU that fits a 1500-byte path is used by default.
 
-By default, the largest MTU that fits a 1500-byte path is used, and is lowered when a smaller path MTU is detected.
-
-### on_demand
+#### on_demand
 
 Allow the endpoint to be disconnected when necessary.
 
-## UDP NAT Fields
+### UDP NAT Fields
 
 See [UDP NAT Fields](/configuration/shared/udp-nat/) for details.
 
-## Dial Fields
+### Dial Fields
 
 See [Dial Fields](/configuration/shared/dial/) for details.

@@ -4,6 +4,9 @@ title: 规则动作
 
 <Callout type="info" title="sing-box 1.15.0 中的更改">
 
+- ⚠️ [route.outbound](#outbound)
+- ⚠️ [bypass.outbound](#outbound-1)
+- ➕ [resolve.route_only](#route_only)
 - ⚠️ [tls_fragment](#tls_fragment)
 - ⏳ [tls_record_fragment](#tls_record_fragment)
 
@@ -43,7 +46,7 @@ title: 规则动作
 ```json
 {
   "action": "route", // 默认
-  "outbound": "",
+  "outbound": "", // 或 {}
   
   ... // route-options 字段
 }
@@ -52,6 +55,12 @@ title: 规则动作
 `route` 继承了将连接路由到指定出站的经典规则动作。
 
 #### outbound
+
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+支持 [标签选项](/configuration/shared/tag-options/)。
+
+</Callout>
 
 **必填**
 
@@ -72,7 +81,7 @@ title: 规则动作
 ```json
 {
   "action": "bypass",
-  "outbound": "",
+  "outbound": "", // 或 {}
 
   ... // route-options 字段
 }
@@ -83,6 +92,12 @@ title: 规则动作
 对于非 auto redirect 连接和已建立的连接，如果指定了 `outbound`，行为与 `route` 相同；否则规则将被跳过。
 
 #### outbound
+
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+支持 [标签选项](/configuration/shared/tag-options/)。
+
+</Callout>
 
 目标出站的标签。
 
@@ -171,11 +186,11 @@ title: 规则动作
 
 #### override_address
 
-覆盖目标地址。
+覆盖连接目标地址。
 
 #### override_port
 
-覆盖目标端口。
+覆盖连接目标端口。
 
 #### network_strategy
 
@@ -284,16 +299,16 @@ UDP 连接超时时间。
 
 探测超时时间。
 
-默认使用 300ms。
+默认使用 `300ms`。
 
 ### resolve
 
 ```json
 {
   "action": "resolve",
-  "route_only": false,
   "server": "",
   "strategy": "",
+  "route_only": false,
   "disable_cache": false,
   "disable_optimistic_cache": false,
   "rewrite_ttl": null,
@@ -302,7 +317,7 @@ UDP 连接超时时间。
 }
 ```
 
-`resolve` 将请求的目标从域名解析为 IP 地址。
+将目标域名解析为 IP 地址。
 
 #### route_only
 
@@ -321,7 +336,7 @@ UDP 连接超时时间。
 在这个例子中，只有 `route-dns` 的结果参与最后一条规则的匹配。建连时仍使用 `dial-dns` 的结果。
 连续执行多次 `resolve` 时，匹配只看最新一组地址，建连则以最后一次普通解析为准。
 
-如果没有普通解析结果，直连、VPN 端点、SOCKS4 和 Tailcat 按各自的 `domain_resolver`、`inner_domain_resolver` 或协议策略解析，支持域名的代理仍可传递域名。
+如果没有普通解析结果，直连、WireGuard、Tailscale、NetBird、MASQUE、OpenVPN、OpenConnect、IKEv2、SSTP、EasyTier、SOCKS4 和 Tailcat 按各自的 `domain_resolver`、`inner_domain_resolver` 或协议策略解析，支持域名的代理仍可传递域名。
 仅当 VLESS 或 VMess 的 UDP 实际使用 `packetaddr` 且无法传递域名时，才复用分流 IP。
 
 `ip_version` 随当前地址集变化。IPv4 映射的 IPv6 地址按 IPv4 处理，混合地址集不指定单一版本。
@@ -365,4 +380,4 @@ DNS 解析策略，可用值有：`prefer_ipv4`、`prefer_ipv6`、`ipv4_only`、
 
 如果值是 IP 地址而不是前缀，则会自动附加 `/32` 或 `/128`。
 
-将覆盖 `dns.client_subnet`.
+将覆盖 `dns.client_subnet`。

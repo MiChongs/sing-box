@@ -30,6 +30,7 @@ title: DNS
     "servers": [],
     "rules": [],
     "final": "",
+    "default_reject_rcode": "REFUSED",
     "strategy": "",
     "disable_cache": false,
     "disable_expire": false,
@@ -70,11 +71,15 @@ title: DNS
 
 如果为空，将使用第一个服务器。
 
+#### default_reject_rcode
+
+[DNS reject](/configuration/dns/rule_action/#reject) 返回应答时使用的默认响应码。可填写大写名称（如 `NXDOMAIN`）或对应整数（如 `3`）。单条规则的 `rcode` 优先，均未设置时使用 `REFUSED`。丢弃请求时不返回响应。
+
 #### strategy
 
-解析域名的默认域策略。
+默认解析策略。
 
-可选值：`prefer_ipv4` `prefer_ipv6` `ipv4_only` `ipv6_only`。
+可选项：`prefer_ipv4` `prefer_ipv6` `ipv4_only` `ipv6_only`。
 
 #### disable_cache
 

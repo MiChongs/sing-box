@@ -27,27 +27,26 @@ title: 从源代码构建
 
 ## 简单构建
 
-```bash
-make
-```
-
-或者构建二进制文件并将其安装到 `$GOBIN`：
+请在[本分支源码](https://github.com/MiChongs/sing-box/tree/xiaobaf14g-testing)根目录执行，保留 `third_party/` 和 `go.mod` 中的 `replace`。beta.7 发布流程使用 Go 1.27.5。在 Linux、macOS 或 FreeBSD 上可用以下 Bash 命令构建标准版。
 
 ```bash
-make install
+TAGS="$(cat release/DEFAULT_BUILD_TAGS_OTHERS)"
+LDFLAGS="-s -w -buildid= $(cat release/LDFLAGS)"
+go build -trimpath -tags "$TAGS" -ldflags "$LDFLAGS" ./cmd/sing-box
+./sing-box version
 ```
 
 ## 自定义构建
 
-```bash
-TAGS="tag_a tag_b" make
-```
-
-或
+在构建命令中追加所需标记。例如，启用 WireGuard 端点时追加 `,with_wireguard`。在同一 Bash 环境中执行下方命令可构建 Linux arm64 的 eBPF + EasyTier 组合版。
 
 ```bash
-go build -tags "tag_a tag_b" ./cmd/sing-box
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -tags "$TAGS,with_ebpf,with_easytier" -ldflags "$LDFLAGS" -o sing-box-linux-arm64 ./cmd/sing-box
 ```
+
+Windows 使用 `release/DEFAULT_BUILD_TAGS_WINDOWS`。标准版需移除 `with_naive_outbound`，保留 `with_purego`。在构建主机执行 `go run ./cmd/internal/stage_wintun amd64 .` 复制 Wintun 和许可证，按目标架构替换 `amd64`。
+
+下表的默认状态对应本分支[命令行标准版](/installation/releases/)。发布流程按版本追加相应标记。
 
 ## 构建标记
 
@@ -56,9 +55,11 @@ go build -tags "tag_a tag_b" ./cmd/sing-box
 | `with_quic`                        | ✅    | 构建 QUIC 支持，参阅 [QUIC 和 HTTP3 DNS 传输层](/configuration/dns/server/)、[Naive 入站](/configuration/inbound/naive/)、[Hysteria 入站](/configuration/inbound/hysteria/)、[Hysteria 出站](/configuration/outbound/hysteria/) 和 [V2Ray 传输层#QUIC](/configuration/shared/v2ray-transport/#quic)。 |
 | `with_grpc`                        | ❌    | 构建标准 gRPC 支持，参阅 [V2Ray 传输层#gRPC](/configuration/shared/v2ray-transport/#grpc)。 |
 | `with_dhcp`                        | ❌    | 构建 DHCP 支持，参阅 [DHCP DNS 传输层](/configuration/dns/server/)。 |
-| `with_wireguard`                   | ✅    | 构建 WireGuard 支持，参阅 [WireGuard 出站](/configuration/outbound/wireguard/)。 |
-| `with_ikev2`                       | ✅    | 构建 IKEv2 支持，参阅 [IKEv2 客户端端点](/configuration/endpoint/ikev2-client/)、[IKEv2 服务器端点](/configuration/endpoint/ikev2-server/) 和 [IKEv2 DNS 服务器](/configuration/dns/server/ikev2/)。 |
-| `with_sstp`                        | ✅    | 构建 SSTP 支持，参阅 [SSTP 客户端端点](/configuration/endpoint/sstp-client/)、[SSTP 服务器端点](/configuration/endpoint/sstp-server/) 和 [SSTP DNS 服务器](/configuration/dns/server/sstp/)。 |
+| `with_wireguard`                   | ❌    | 构建 WireGuard 支持，参阅 [WireGuard 端点](/configuration/endpoint/wireguard/)。 |
+| `with_openvpn`                     | ✅    | 构建 OpenVPN 支持，参阅 [OpenVPN 客户端端点](/configuration/endpoint/openvpn-client/)、[OpenVPN 服务器端点](/configuration/endpoint/openvpn-server/) 和 [OpenVPN DNS 服务器](/configuration/dns/server/openvpn/)。 |
+| `with_openconnect`                 | ❌    | 构建 OpenConnect 支持，参阅 [OpenConnect 端点](/configuration/endpoint/openconnect/) 和 [OpenConnect DNS 服务器](/configuration/dns/server/openconnect/)。 |
+| `with_ikev2`                       | ❌    | 构建 IKEv2 支持，参阅 [IKEv2 客户端端点](/configuration/endpoint/ikev2-client/)、[IKEv2 服务器端点](/configuration/endpoint/ikev2-server/) 和 [IKEv2 DNS 服务器](/configuration/dns/server/ikev2/)。 |
+| `with_sstp`                        | ❌    | 构建 SSTP 支持，参阅 [SSTP 客户端端点](/configuration/endpoint/sstp-client/)、[SSTP 服务器端点](/configuration/endpoint/sstp-server/) 和 [SSTP DNS 服务器](/configuration/dns/server/sstp/)。 |
 | `with_xhttp`                       | ✅    | 构建 XHTTP 传输层支持，参阅 [V2Ray 传输层#XHTTP](/configuration/shared/v2ray-transport/#xhttp)。 |
 | `with_utls`                        | ✅    | 为 TLS 出站构建 [uTLS](https://github.com/refraction-networking/utls) 支持，参阅 [TLS](/configuration/shared/tls/#utls)。 |
 | `with_acme`                        | ❌    | 构建 ACME TLS 证书签发支持，参阅 [TLS](/configuration/shared/tls/)。 |
@@ -71,8 +72,10 @@ go build -tags "tag_a tag_b" ./cmd/sing-box
 | `with_easytier`                    | ❌  | 构建 EasyTier 支持，参阅 [EasyTier 端点](/configuration/endpoint/easytier/)。                                                                                                                                                                                                                                                           |
 | `with_ccm`                         | ❌  | 构建 Claude Code Multiplexer 服务支持。                                                                                                                                                                                                                                                                                              |
 | `with_ocm`                         | ❌  | 构建 OpenAI Codex Multiplexer 服务支持。                                                                                                                                                                                                                                                                                             |
-| `with_naive_outbound`              | ✅    | 构建 NaiveProxy 出站支持，参阅 [NaiveProxy 出站](/configuration/outbound/naive/)。 |
+| `with_netbird`                     | ✅    | 构建 NetBird 支持，参阅 [NetBird 端点](/configuration/endpoint/netbird/) 和 [NetBird DNS 服务器](/configuration/dns/server/netbird/)。 |
+| `with_naive_outbound`              | ❌    | 构建 NaiveProxy 出站支持，参阅 [NaiveProxy 出站](/configuration/outbound/naive/)。 |
 | `with_cloudflared`                 | ❌    | 构建 Cloudflare Tunnel 入站支持，参阅 [Cloudflared 入站](/configuration/inbound/cloudflared/)。 |
+| `with_usbip`                       | ❌    | 构建 USB/IP 支持，参阅 [USB/IP 服务端](/configuration/service/usbip-server/) 和 [USB/IP 客户端](/configuration/service/usbip-client/)。 |
 | `badlinkname`                      | ✅    | 启用 `go:linkname` 以访问标准库内部函数。 |
 | `tfogo_checklinkname0`             | ✅    | 表示构建使用 `-checklinkname=0` 链接器标志，需要与 `badlinkname` 一起使用。 |
 
@@ -101,45 +104,39 @@ go build -tags "tag_a tag_b" ./cmd/sing-box
 
 | 文件 | 说明 |
 |------|------|
-| `release/DEFAULT_BUILD_TAGS` | Linux（常见架构）、Darwin 和 Android 的默认标签。 |
-| `release/DEFAULT_BUILD_TAGS_WINDOWS` | Windows 的默认标签（包含 `with_purego`）。 |
-| `release/DEFAULT_BUILD_TAGS_OTHERS` | 其他平台的默认标签（不含 `with_naive_outbound`）。 |
+| `release/DEFAULT_BUILD_TAGS` | 通用标记，含 `with_naive_outbound`。 |
+| `release/DEFAULT_BUILD_TAGS_WINDOWS` | Windows 基础标记，含 `with_purego`。仅 Naive 版保留 `with_naive_outbound`。 |
+| `release/DEFAULT_BUILD_TAGS_OTHERS` | 其他平台命令行标准版的基础标记，包括 Android。 |
 | `release/LDFLAGS` | 必需的链接器标志（参见上文）。 |
 
 ## with_naive_outbound
 
-NaiveProxy 出站需要根据目标平台进行特殊的构建配置。
-
-### 支持的平台
-
-| 平台           | 架构                                                       | 模式     | 要求                                                  |
-|--------------|----------------------------------------------------------|--------|-----------------------------------------------------|
-| Linux        | amd64, arm64                                             | purego | 无（官方发布版本已包含库文件）                                     |
-| Linux        | 386, amd64, arm, arm64, mipsle, mips64le, riscv64, loong64 | CGO    | Chromium 工具链，运行时需要 glibc >= 2.31（loong64: >= 2.36） |
-| Linux (musl) | 386, amd64, arm, arm64, mipsle, riscv64, loong64          | CGO    | Chromium 工具链                                        |
-| Windows      | amd64, arm64                                             | purego | 无（官方发布版本已包含库文件）                                     |
-| Apple 平台     | *                                                        | CGO    | Xcode                                               |
-| Android      | *                                                        | CGO    | Android NDK                                          |
+使用 `go.mod` 锁定的 Cronet 版本。本分支同步更新 Go 接口和原生库，以支持 [Naive 接收窗口与连接轮换](/configuration/outbound/naive/)，并保留幻影 TLS。
 
 ### Windows
 
-使用 `with_purego` 标记。
-
-官方发布版本已包含 `libcronet.dll`。自行构建时，从 [cronet-go 发布页](https://github.com/sagernet/cronet-go/releases) 下载并放置在 `sing-box.exe` 相同目录或 `PATH` 中的任意目录。
+amd64 和 arm64 使用 `release/DEFAULT_BUILD_TAGS_WINDOWS`，保留 `with_naive_outbound` 和 `with_purego`。将 `windows_amd64` 或 `windows_arm64` 模块中的 `libcronet.dll` 放到程序旁，并按前文步骤复制 Wintun。
 
 ### Linux (purego, 仅 amd64/arm64)
 
-使用 `with_purego` 标记。
+Linux Naive 发布包使用 glibc。以下命令接续上文 Bash 环境，在 amd64 主机上构建本机版本。在 arm64 主机上构建 arm64 版时，将模块后缀改为 `linux_arm64`。
 
-官方发布版本已包含 `libcronet.so`。自行构建时，从 [cronet-go 发布页](https://github.com/sagernet/cronet-go/releases) 下载并放置在 sing-box 二进制文件相同目录或系统库路径中。
+```bash
+CGO_ENABLED=0 go build -trimpath -tags "$TAGS,with_naive_outbound,with_purego" -ldflags "$LDFLAGS" ./cmd/sing-box
+module=github.com/sagernet/cronet-go/lib/linux_amd64
+go mod download "$module"
+libdir="$(go list -mod=readonly -m -f '{{.Dir}}' "$module")"
+cp "$libdir/libcronet.so" .
+mkdir -p licenses
+cp "$libdir/LICENSE" licenses/cronet.txt
+```
 
-### Linux (CGO)
+### Android
 
-参阅 [cronet-go](https://github.com/sagernet/cronet-go#linux-build-instructions)。
+arm64-v8a 命令行程序使用 Android NDK r28c，静态链接 Cronet。请在 Android 构建环境中从源码根目录执行。
 
-- **glibc 构建**：运行时需要 glibc >= 2.31
-- **musl 构建**：使用 `with_musl` 标记，静态链接，无运行时要求
+```bash
+go run ./cmd/internal/build_libbox -target android-bin -platform android/arm64 -version 1.15.0-beta.7-xiaobaf14g.4 -tags with_naive_outbound
+```
 
-### Apple 平台 / Android
-
-参阅 [cronet-go](https://github.com/sagernet/cronet-go)。
+其他目标的工具链要求参见 [Cronet 源码](https://github.com/MiChongs/cronet-go)及[分支发布流程](https://github.com/MiChongs/sing-box/blob/xiaobaf14g-testing/.github/workflows/xiaobaf14g-release.yml)。

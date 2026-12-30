@@ -4,7 +4,10 @@ title: WireGuard
 
 <Callout type="info" title="sing-box 1.15.0 中的更改">
 
+- ➕ [peers.tag](#peerstag)
+- [peers.allowed_ips](#peersallowed_ips)
 - ➕ [on_demand](#on_demand)
+- ➕ [标签选项](#tag-options)
 
 </Callout>
 
@@ -55,7 +58,7 @@ title: WireGuard
 
 <Callout type="info">
 
-当内容只有一项时，可以忽略 JSON 数组 [] 标签
+当内容只有一项时，可以忽略 JSON 数组 [] 标签。
 
 </Callout>
 
@@ -63,13 +66,13 @@ title: WireGuard
 
 #### system
 
-使用系统设备。
+使用系统接口。
 
 需要特权且不能与已有系统接口冲突。
 
 #### name
 
-为系统接口自定义设备名称。
+系统接口的自定义接口名称。
 
 #### gso
 
@@ -99,7 +102,7 @@ WireGuard MTU。
 
 **必填**
 
-WireGuard 需要 base64 编码的公钥和私钥。可以使用 wg(8) 工具生成：
+WireGuard 需要 base64 编码的公钥和私钥。这些可以使用 wg(8) 实用程序生成：
 
 ```shell
 wg genkey
@@ -165,11 +168,11 @@ WireGuard 对等方的列表。
 
 #### peers.reserved
 
-对等方的保留字段字节。
+WireGuard 保留字段字节。
 
 #### workers
 
-WireGuard 工作协程数。
+WireGuard worker 数量。
 
 默认使用 CPU 数量。
 
@@ -196,3 +199,21 @@ WireGuard 工作协程数。
 ### 拨号字段
 
 参阅 [拨号字段](/configuration/shared/dial/)。
+
+### 标签选项 [#tag-options]
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+参阅 [标签选项](/configuration/shared/tag-options/) 了解用法。
+
+```json
+{
+  "peer": ""
+}
+```
+
+#### peer
+
+要使用的对等方的标签。
+
+省略 `peer` 时按目标地址在主路由表中选路，参阅 [peers.allowed_ips](#peersallowed_ips)。

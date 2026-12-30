@@ -20,6 +20,7 @@ title: HTTP
   "network": "tcp",
   "version": 0,
   "disable_version_fallback": false,
+  "connection_rotation_interval": "",
   "tls": {},
 
   ... // HTTP2 Fields / QUIC Fields
@@ -86,6 +87,12 @@ When `3`, [HTTP2 Fields](#http2-fields) are replaced by [QUIC Fields](#quic-fiel
 <Callout type="info" title="Since sing-box 1.15.0" />
 
 Disable automatic fallback to lower HTTP version.
+
+#### connection_rotation_interval
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+See [HTTP Client](/configuration/shared/http-client/#connection_rotation_interval) for HTTP/2 and HTTP/3 connection rotation.
 
 #### tls
 

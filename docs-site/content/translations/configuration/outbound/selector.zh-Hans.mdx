@@ -2,6 +2,13 @@
 title: Selector
 ---
 
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+- ⚠️ [outbounds](#outbounds)
+- ⚠️ [default](#default)
+
+</Callout>
+
 ### 结构
 
 ```json
@@ -26,6 +33,8 @@ title: Selector
   "exclude_transport": [],
   "network": "",
   "default": "proxy-c",
+  "hidden": false,
+  "icon": "",
   "use_all_providers": false,
   "interrupt_exist_connections": false
 }
@@ -40,6 +49,14 @@ title: Selector
 ### 字段
 
 #### outbounds
+
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+支持 [标签选项](/configuration/shared/tag-options/)。
+
+</Callout>
+
+**必填**
 
 用于选择的出站标签列表。
 
@@ -100,7 +117,21 @@ title: Selector
 
 #### default
 
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+支持 [标签选项](/configuration/shared/tag-options/)。
+
+</Callout>
+
 默认的出站标签。默认使用第一个出站。
+
+#### hidden
+
+设为 `true` 时，支持此字段的 Clash API 面板可隐藏本组。路由和选点行为不受影响。
+
+#### icon
+
+[Clash API](/configuration/experimental/clash-api/#branch-api) 返回的组图标字符串，支持的格式由面板决定。
 
 #### use_all_providers
 

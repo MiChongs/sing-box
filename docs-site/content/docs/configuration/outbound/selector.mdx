@@ -2,6 +2,13 @@
 title: Selector
 ---
 
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+- ⚠️ [outbounds](#outbounds)
+- ⚠️ [default](#default)
+
+</Callout>
+
 ### Structure
 
 ```json
@@ -26,6 +33,8 @@ title: Selector
   "exclude_transport": [],
   "network": "",
   "default": "proxy-c",
+  "hidden": false,
+  "icon": "",
   "use_all_providers": false,
   "interrupt_exist_connections": false
 }
@@ -41,11 +50,27 @@ The selector can only be controlled through the [Clash API](/configuration/exper
 
 #### outbounds
 
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+[Tag Options](/configuration/shared/tag-options/) are supported.
+
+</Callout>
+
+**Required**
+
 List of outbound tags to select.
 
 #### providers
 
 List of [Provider](/configuration/provider) tags to select.
+
+#### hidden
+
+Set to `true` to ask compatible Clash API dashboards to hide this group. Routing and member selection are unaffected.
+
+#### icon
+
+Icon string returned by the [Clash API](/configuration/experimental/clash-api/#branch-api). Supported formats depend on the dashboard.
 
 #### use_all_providers
 
@@ -104,11 +129,13 @@ How each protocol reports UDP:
 
 #### default
 
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+[Tag Options](/configuration/shared/tag-options/) are supported.
+
+</Callout>
+
 The default outbound tag. The first outbound will be used if empty.
-
-#### use_all_providers
-
-Whether to use all providers for testing. `false` will be used if empty.
 
 #### interrupt_exist_connections
 

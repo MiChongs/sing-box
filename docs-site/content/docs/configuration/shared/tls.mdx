@@ -394,6 +394,8 @@ Available values, also the default list:
 
 Server certificates chain line array, in PEM format.
 
+Conflict with `certificate_path` in inbound.
+
 #### certificate_path
 
 <Callout type="info">
@@ -403,6 +405,8 @@ Will be automatically reloaded if file modified.
 </Callout>
 
 The path to server certificate chain, in PEM format.
+
+Conflict with `certificate` in inbound.
 
 #### certificate_sha256
 
@@ -492,6 +496,8 @@ The path to client private key, in PEM format.
 
 The server private key line array, in PEM format.
 
+Conflict with `key_path`.
+
 #### key_path
 
 **Server only**
@@ -503,6 +509,8 @@ Will be automatically reloaded if file modified.
 </Callout>
 
 The path to the server private key, in PEM format.
+
+Conflict with `key`.
 
 #### client_authentication
 
@@ -527,6 +535,8 @@ if this option is set to `verify-if-given`, or `require-and-verify`.
 
 Client certificate chain line array, in PEM format.
 
+Conflict with `client_certificate_path`.
+
 #### client_certificate_path
 
 **Server only**
@@ -538,6 +548,8 @@ Will be automatically reloaded if file modified.
 </Callout>
 
 List of path to client certificate chain, in PEM format.
+
+Conflict with `client_certificate`.
 
 #### client_certificate_sha256
 
@@ -721,6 +733,8 @@ When false, the size of TLS records may be adjusted in an attempt to improve lat
 
 ECH key line array, in PEM format.
 
+Conflict with `ech.key_path`.
+
 #### key_path
 
 **Server only**
@@ -732,6 +746,8 @@ Will be automatically reloaded if file modified.
 </Callout>
 
 The path to ECH key, in PEM format.
+
+Conflict with `ech.key`.
 
 #### config
 

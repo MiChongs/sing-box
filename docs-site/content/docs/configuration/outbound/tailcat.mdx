@@ -61,13 +61,37 @@ URL of the [DERP map](https://pkg.go.dev/tailscale.com/tailcfg#DERPMap).
 
 DERP region ID in the DERP map.
 
-Conflicts with `derp_servers`.
+Conflict with `derp_servers`.
 
 #### derp_servers
 
-Custom DERP servers, see [derp_servers](/configuration/inbound/tailcat/#derp_servers) in Tailcat inbound.
+Custom DERP servers.
 
-Conflicts with `derp_map_url` and `derp_region`.
+Object format:
+
+```json
+{
+  "server": "",
+  "server_port": 0,
+  "stun_port": 0,
+  "tls": {}
+}
+```
+
+Object fields:
+
+- `server`: **Required** DERP server address.
+- `server_port`: DERP server port. `443` is used by default.
+- `stun_port`: STUN server port. `3478` is used by default.
+- `tls`: [TLS](/configuration/shared/tls/#outbound)
+
+Setting Array value to a string `__SERVER__` is equivalent to configuring:
+
+```json
+{ "server": __SERVER__ }
+```
+
+Conflict with `derp_map_url`, `derp_region` and `http_client`.
 
 #### http_client
 

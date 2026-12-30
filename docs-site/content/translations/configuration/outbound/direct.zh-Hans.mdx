@@ -20,6 +20,7 @@ title: Direct
   
   "override_address": "1.0.0.1",
   "override_port": 53,
+  "direct_domain_strategy": "",
   "proxy_protocol": 0,
 
   ... // 拨号字段
@@ -47,6 +48,12 @@ title: Direct
 </Callout>
 
 覆盖连接目标端口。
+
+#### direct_domain_strategy
+
+控制直连如何使用候选地址。留空时沿用原拨号策略。`prefer_ipv4` 和 `prefer_ipv6` 将指定地址族排在前面，保留另一族供回退。`ipv4_only` 和 `ipv6_only` 只保留指定地址族，没有符合条件的地址时返回错误。
+
+该策略也作用于普通 [resolve](/configuration/route/rule_action/#route_only) 提供的地址和直接指定的 IP。仅有域名时，设置非默认策略会先使用出站解析配置查询。
 
 #### proxy_protocol
 

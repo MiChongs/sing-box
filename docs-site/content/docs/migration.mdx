@@ -4,6 +4,13 @@ title: Migration
 
 ## 1.15.0
 
+### Upgrade to xiaobaf14g beta.7 [#fork-beta7]
+
+1. Choose a [build](/installation/releases/) that contains your endpoints. Replace the executable and its matching libraries together.
+2. Replace `"match_only": true` with `"route_only": true` in every [resolve action](/configuration/route/rule_action/#route_only). Remove `match_only` even when set to `false`. A later routing lookup keeps the last ordinary lookup available for dialing.
+3. In a native OpenVPN TLS endpoint, move `cipher` to `data_ciphers` and set `data_ciphers_fallback` if needed. Keep `cipher` for `static_key`. For Clash subscriptions the [Provider](/configuration/provider/clash/) performs the conversion and upgrades old cache entries.
+4. Run `sing-box check -c config.json` with the new binary. If previously skipped nodes are missing, refresh the provider and check the log.
+
 ### Migrate Naive receive windows
 
 For QUIC, rename `quic_session_receive_window` to `connection_receive_window`.
@@ -134,6 +141,15 @@ and [`tls_fragment`](/configuration/route/rule_action/#tls_fragment).
 
 </Tab>
 </Tabs>
+
+### WireGuard peer routes [#migrate-wireguard-allowed-ips]
+
+This fork retains [`allowed_ips`](/configuration/endpoint/wireguard/#peersallowed_ips).
+Keep your prefixes when adding a peer `tag`. A rule can select that peer with
+`"outbound": {"tag": "wg-ep", "peer": "office"}`. Without a peer selection, the endpoint uses the primary routing table.
+
+If all peers omit `allowed_ips`, the first peer receives both default routes.
+If any peer sets prefixes, every peer without prefixes must have a tag. Omit the field entirely instead of using `[]` or `null`.
 
 ## 1.14.0
 

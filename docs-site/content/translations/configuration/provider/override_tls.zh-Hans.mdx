@@ -31,3 +31,9 @@ title: TLS 字段覆写
 `enabled` `disable_sni` `server_name` `certificate_server_name` `insecure` `kernel_tx` `kernel_rx` `ech` 详情参阅 [TLS 字段](/configuration/shared/tls/#出站)。
 
 `reality.key_share` 与 `reality.version` 覆写已启用 REALITY 的节点的 [REALITY 字段](/configuration/shared/tls/#reality-字段)，同时作用于 XHTTP `download_settings` 中的 TLS。
+
+### beta.7 的覆写范围
+
+- `enabled: false` 会清空节点原有的 TLS 设置。仅设置 `enabled: true` 无法为没有 TLS 配置的节点添加 TLS。
+- ECH 只设置 `config_path` 时会清除原节点的内联配置。两者同时设置时 `config` 优先。查询域名请写在 `ech.query_server_name`。
+- 订阅解析器只应用上方列出的覆写项。ALPN、加密套件、证书固定、客户端证书、uTLS 指纹与 REALITY 公钥等请在源节点配置。即使配置结构接受这些字段，当前版本也不会将它们作为订阅覆写项应用。

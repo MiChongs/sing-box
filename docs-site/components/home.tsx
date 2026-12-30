@@ -5,6 +5,9 @@ import {
   BookOpen,
   Boxes,
   Download,
+  GitBranch,
+  Layers,
+  Activity,
   History,
   MonitorSmartphone,
   Route,
@@ -15,9 +18,12 @@ import { appName } from "@/lib/shared";
 import { pageUrl } from "@/lib/navigation";
 
 const links = [
-  ["Installation", "installation/package-manager", Download],
+  ["Branch features", "features", GitBranch],
+  ["Installation", "installation/releases", Download],
   ["Graphical Clients", "clients", MonitorSmartphone],
   ["Configuration", "configuration", Boxes],
+  ["Provider", "configuration/provider", Layers],
+  ["Smart", "smart", Activity],
   ["Manual", "manual/proxy/client", BookOpen],
   ["Migration", "migration", Route],
   ["Change Log", "changelog", History],

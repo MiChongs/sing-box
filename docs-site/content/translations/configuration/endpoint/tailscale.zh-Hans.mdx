@@ -4,7 +4,13 @@ title: Tailscale
 
 <Callout type="info" title="sing-box 1.15.0 中的更改">
 
+- ➕ [derp_dialer](#derp_dialer)
+- ➕ [derp_region](#derp_region)
+- ➕ [derp_servers](#derp_servers)
+- ➕ [disable_control_derp_servers](#disable_control_derp_servers)
+- ➕ [wireguard_dialer](#wireguard_dialer)
 - ➕ [on_demand](#on_demand)
+- ➕ [标签选项](#tag-options)
 
 </Callout>
 
@@ -44,6 +50,11 @@ title: Tailscale
   "advertise_routes": [],
   "advertise_exit_node": false,
   "advertise_tags": [],
+  "derp_dialer": {},
+  "derp_region": 0,
+  "derp_servers": [],
+  "disable_control_derp_servers": false,
+  "wireguard_dialer": {},
   "listen_port": 0,
   "relay_server_port": 0,
   "relay_server_static_endpoints": [],
@@ -73,12 +84,6 @@ title: Tailscale
 
 #### auth_key
 
-<Callout type="info">
-
-认证密钥不是必需的。默认情况下，sing-box 将记录登录 URL。
-
-</Callout>
-
 用于创建节点的认证密钥。如果节点已经创建（从之前存储的状态），则不使用此字段。
 
 #### control_url
@@ -86,6 +91,10 @@ title: Tailscale
 协调服务器 URL。
 
 默认使用 `https://controlplane.tailscale.com`。
+
+#### control_http_client
+
+beta.7-xiaobaf14g.4 的配置结构可读取此字段，但当前端点建立控制连接时仍使用顶层拨号字段。建议暂时留空。DERP 连接和对等端直连可分别设置 `derp_dialer` 与 `wireguard_dialer`。
 
 #### ephemeral
 
@@ -138,6 +147,68 @@ title: Tailscale
 为此节点通告的标签，用于 ACL 执行。
 
 示例：`["tag:server"]`
+
+#### derp_dialer
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+用于连接 DERP 服务器的 [拨号字段](/configuration/shared/dial/)。
+
+#### derp_region
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+用作主区域的 DERP 区域 ID。
+
+默认使用最近的区域。
+
+与 `derp_servers` 和 `disable_control_derp_servers` 冲突。
+
+#### derp_servers
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+用作主区域的自定义 DERP 服务器。
+
+对象格式：
+
+```json
+{
+  "server": "",
+  "server_port": 0,
+  "stun_port": 0,
+  "tls": {}
+}
+```
+
+对象字段：
+
+- `server`：**必填** DERP 服务器地址。
+- `server_port`：DERP 服务器端口。默认使用 `443`。
+- `stun_port`：STUN 服务器端口。默认使用 `3478`。
+- `tls`：[TLS](/configuration/shared/tls/#出站)
+
+将数组值设置为字符串 `__SERVER__` 等同于配置：
+
+```json
+{ "server": __SERVER__ }
+```
+
+其他节点只有配置了相同的服务器，才能通过 DERP 访问此节点。
+
+与 `derp_region` 冲突。
+
+#### disable_control_derp_servers
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+忽略协调服务器提供的 DERP 区域。
+
+#### wireguard_dialer
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+用于与其他节点直接连接的 [拨号字段](/configuration/shared/dial/)。
 
 #### listen_port
 
@@ -263,7 +334,23 @@ Tailscale 端点中的拨号字段仅控制它如何连接到控制平面，与�
 
 </Callout>
 
-参阅 [拨号字段](/configuration/shared/dial/) 了解详情。
+参阅 [拨号字段](/configuration/shared/dial/)。
+
+### 标签选项 [#tag-options]
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+参阅 [标签选项](/configuration/shared/tag-options/) 了解用法。
+
+```json
+{
+  "exit_node": ""
+}
+```
+
+#### exit_node
+
+要使用的出口节点名称或 IP 地址。
 
 ### 交互式认证
 

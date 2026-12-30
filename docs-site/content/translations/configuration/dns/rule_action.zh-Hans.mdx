@@ -81,7 +81,7 @@ title: DNS 规则动作
 
 <Callout type="info" title="自 sing-box 1.14.0 起" />
 
-与 `race` 冲突。没有前序竞态规则时无效果。
+与 `race` 冲突。前面没有 `race` 规则时无效果。
 
 默认情况下，查询决不与未判定的竞态规则并行发出：已匹配的 `route` 动作扣住其查询，直到所有竞态规则均未匹配后才发送。
 
@@ -127,7 +127,7 @@ title: DNS 规则动作
 
 如果值是 IP 地址而不是前缀，则会自动附加 `/32` 或 `/128`。
 
-将覆盖 `dns.client_subnet`.
+将覆盖 `dns.client_subnet`。
 
 #### remove_client_subnet
 
@@ -179,7 +179,7 @@ title: DNS 规则动作
 
 <Callout type="info" title="自 sing-box 1.14.0 起" />
 
-没有前序竞态规则时无效果。
+前面没有 `race` 规则时无效果。
 
 默认情况下，查询决不与未判定的竞态规则并行发出：已匹配的 `evaluate` 动作扣住其查询，规则匹配在此处停止，直到所有竞态规则均未匹配。
 
@@ -213,7 +213,7 @@ title: DNS 规则动作
 
 如果值是 IP 地址而不是前缀，则会自动附加 `/32` 或 `/128`。
 
-将覆盖 `dns.client_subnet`.
+将覆盖 `dns.client_subnet`。
 
 #### remove_client_subnet
 
@@ -259,6 +259,7 @@ title: DNS 规则动作
 {
   "action": "reject",
   "method": "",
+  "rcode": "",
   "no_drop": false
 }
 ```
@@ -267,10 +268,14 @@ title: DNS 规则动作
 
 #### method
 
-- `default`: 返回 REFUSED。
+- `default`: 返回配置的响应码。
 - `drop`: 丢弃请求。
 
 默认使用 `default`。
+
+#### rcode [#reject-rcode]
+
+覆写本条规则的 [default_reject_rcode](/configuration/dns/#default_reject_rcode)。例如，`"rcode": "NXDOMAIN"` 表示域名不存在。省略或设为 `""` 时继承全局值。
 
 #### no_drop
 

@@ -4,6 +4,13 @@ title: 迁移指南
 
 ## 1.15.0
 
+### 升级到 xiaobaf14g beta.7 [#fork-beta7]
+
+1. 按端点和入站类型[选择构建包](/installation/releases/)，程序与随包动态库一起替换。
+2. 将所有 [resolve 动作](/configuration/route/rule_action/#route_only)中的 `"match_only": true` 改为 `"route_only": true`。旧字段即使值为 `false` 也应删除。先普通解析再按 IP 分流时，建连仍使用普通解析结果。
+3. 手写的 OpenVPN TLS 端点请将 `cipher` 改为 `data_ciphers` 列表，按需设置 `data_ciphers_fallback`。`static_key` 模式保留 `cipher`。Clash 订阅由 [Provider](/configuration/provider/clash/) 自动转换并迁移旧缓存。
+4. 用新程序执行 `sing-box check -c config.json`。如果以前被跳过的节点仍未出现，请刷新对应订阅并检查日志。
+
 ### 迁移 Naive 接收窗口 [#migrate-naive-receive-windows]
 
 使用 QUIC 时，将 `quic_session_receive_window` 改名为 `connection_receive_window`，保留原有的 `stream_receive_window`。新旧连接窗口同时配置时，以新字段为准。
@@ -15,9 +22,9 @@ title: 迁移指南
 ### 迁移 TUN 协议栈 [#迁移-tun-stack]
 
 自 1.15.0 起，sing-tun 使用自有的 TCP/IP 协议栈，与此前的所有实现相比，峰值性能和能效大幅提升，内存占用显著降低。
-移除 `stack` 参数即可使用。
+移除 `stack` 选项即可使用。
 
-`stack` 参数自 sing-box 1.15.0 起废弃，并将在 sing-box 1.17.0 中被移除。
+`stack` 选项自 sing-box 1.15.0 起废弃，并将在 sing-box 1.17.0 中被移除。
 
 `with_gvisor` [构建标记](/installation/build-from-source/#构建标记)已不再默认启用；
 未包含该构建标记时配置 `gvisor` 或 `mixed` 将触发废弃警告并自动回退至 sing-tun 自有的 TCP/IP 协议栈。
@@ -126,6 +133,12 @@ title: 迁移指南
 
 </Tab>
 </Tabs>
+
+### WireGuard 对等方与路由 [#migrate-wireguard-allowed-ips]
+
+本分支保留 [`allowed_ips`](/configuration/endpoint/wireguard/#peersallowed_ips)，无需为添加 `tag` 删除原有网段。规则可用 `"outbound": {"tag": "wg-ep", "peer": "office"}` 点名选择对等方。未指定 `peer` 时，目标地址按主路由表选路。
+
+全部对等方都省略 `allowed_ips` 时，第一个对等方获得双栈默认路由。只要有人配置了前缀，其余没有前缀的对等方就必须有标签。省略字段时请删除该键，`[]` 和 `null` 均无效。
 
 ## 1.14.0
 
@@ -1082,15 +1095,15 @@ DNS 服务器已重构，以提升性能和可扩展性。
 
 ### 迁移出站域名策略选项到域名解析器
 
-拨号字段中的 `domain_strategy` 选项已被弃用，可以用新的域名解析器选项替代。
-
-请注意，由于 sing-box 1.12 中引入的一些新 DNS 服务器使用了拨号字段，一些人错误地认为 `domain_strategy` 与旧 DNS 服务器中的功能相同。
-
 <Callout type="info" title="参考">
 
 [拨号字段](/configuration/shared/dial/#domain_strategy)
 
 </Callout>
+
+拨号字段中的 `domain_strategy` 选项已被弃用，可以用新的域名解析器选项替代。
+
+请注意，由于 sing-box 1.12 中引入的一些新 DNS 服务器使用了拨号字段，一些人错误地认为 `domain_strategy` 与旧 DNS 服务器中的功能相同。
 
 <Tabs items={["弃用的", "新的"]}>
 <Tab value="弃用的">

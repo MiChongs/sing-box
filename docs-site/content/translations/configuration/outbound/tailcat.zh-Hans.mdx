@@ -59,19 +59,43 @@ title: Tailcat
 
 #### derp_region
 
-DERP 区域映射表 中的 DERP 区域 ID。
+DERP 区域映射表中的 DERP 区域 ID。
 
 与 `derp_servers` 冲突。
 
 #### derp_servers
 
-自定义 DERP 服务器，参阅 Tailcat 入站的 [derp_servers](/configuration/inbound/tailcat/#derp_servers)。
+自定义 DERP 服务器。
 
-与 `derp_map_url` 和 `derp_region` 冲突。
+对象格式：
+
+```json
+{
+  "server": "",
+  "server_port": 0,
+  "stun_port": 0,
+  "tls": {}
+}
+```
+
+对象字段：
+
+- `server`：**必填** DERP 服务器地址。
+- `server_port`：DERP 服务器端口。默认使用 `443`。
+- `stun_port`：STUN 服务器端口。默认使用 `3478`。
+- `tls`：[TLS](/configuration/shared/tls/#出站)
+
+将数组值设置为字符串 `__SERVER__` 等同于配置：
+
+```json
+{ "server": __SERVER__ }
+```
+
+与 `derp_map_url`、`derp_region` 和 `http_client` 冲突。
 
 #### http_client
 
-用于获取 DERP 区域映射表 的 HTTP 客户端。
+用于获取 DERP 区域映射表的 HTTP 客户端。
 
 参阅 [HTTP 客户端](/configuration/shared/http-client/) 了解详情。
 
@@ -83,4 +107,4 @@ Tailcat 出站中的拨号字段仅控制它如何连接到 DERP 服务器，与
 
 </Callout>
 
-参阅 [拨号字段](/configuration/shared/dial/) 了解详情。
+参阅 [拨号字段](/configuration/shared/dial/)。

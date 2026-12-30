@@ -123,7 +123,8 @@ All fields of a `smart` group and the two global blocks, with their defaults, fo
       },
       "collector": {
         "path": "smart_weight_data.csv",
-        "size_limit_mb": 100
+        "size_limit_mb": 100,
+        "max_files": 0
       }
     },
     "geox": {
@@ -800,9 +801,15 @@ Path of the training-data CSV, relative to the data directory. If an existing fi
 
 #### size_limit_mb [#collector-size_limit_mb]
 
-Type: `float` · Default: `100`
+The size limit of each training CSV in MiB. The default is `100`, also used for non-positive values.
 
-Size cap of the CSV in MB; `0` or negative values become `100`. At the cap, writing stops with one log line, with no rotation; after you delete the file, a new one is created and collection resumes within 5 s.
+#### max_files [#collector-max_files]
+
+The maximum number of training files to retain, including the current CSV. Defaults to `0`.
+
+- With `0` or a negative value, reaching the size limit stops collection. Removing the file lets the collector resume on its next check.
+- With `1`, the collector replaces the full file and starts again.
+- With `3`, the collector keeps the active file and two backups (`.1` and `.2`). The newest backup is `.1`. At each rotation the oldest backup is discarded.
 
 ## experimental.geox
 

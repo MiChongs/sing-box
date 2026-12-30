@@ -133,7 +133,7 @@ Hysteria2 用户
 
 **必填**
 
-TLS 配置, 参阅 [TLS](/configuration/shared/tls/#入站)。
+TLS 配置，参阅 [TLS](/configuration/shared/tls/#入站)。
 
 ### QUIC 字段
 
@@ -148,9 +148,9 @@ HTTP3 服务器认证失败时的行为 （URL 字符串配置）。
 | `file`       | `file:///var/www`       | 作为文件服务器 |
 | `http/https` | `http://127.0.0.1:8080` | 作为反向代理  |
 
-如果 masquerade 未配置，则返回 404 页。
-
 与 `masquerade.type` 冲突。
+
+如果 masquerade 未配置，则返回 404 页。
 
 #### masquerade.type
 
@@ -162,9 +162,9 @@ HTTP3 服务器认证失败时的行为 （对象配置）。
 | `proxy`  | 作为反向代理  | `url`, `rewrite_host`               |
 | `string` | 返回固定响应  | `status_code`, `headers`, `content` |
 
-如果 masquerade 未配置，则返回 404 页。
-
 与 `masquerade` 冲突。
+
+如果 masquerade 未配置，则返回 404 页。
 
 #### masquerade.directory
 

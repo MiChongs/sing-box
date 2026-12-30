@@ -1,0 +1,50 @@
+---
+title: Download and install
+description: "Choose an xiaobaf14g CLI build by platform, architecture and feature"
+---
+
+The [1.15.0-beta.7-xiaobaf14g.4 pre-release](https://github.com/MiChongs/sing-box/releases/tag/v1.15.0-beta.7-xiaobaf14g.4) contains 45 archives and [SHA256SUMS](https://github.com/MiChongs/sing-box/releases/download/v1.15.0-beta.7-xiaobaf14g.4/SHA256SUMS). Upstream packages, images and clients may omit [features of this fork](/features/).
+
+## Choose features and architecture
+
+| Required feature | Filename suffix | Platforms |
+|---|---|---|
+| Standard features including OpenVPN, NetBird, Tailscale, XHTTP, QUIC and Clash API | No feature suffix | See the table below |
+| eBPF inbound | `-ebpf` | Linux and Android |
+| EasyTier endpoint | `-easytier` | Linux, Windows and macOS on amd64 / arm64, plus Android |
+| Both eBPF and EasyTier | `-ebpf-easytier` | [Linux arm64](https://github.com/MiChongs/sing-box/releases/download/v1.15.0-beta.7-xiaobaf14g.4/sing-box-1.15.0-beta.7-xiaobaf14g.4-linux-arm64-ebpf-easytier.tar.gz) · [Android arm64-v8a](https://github.com/MiChongs/sing-box/releases/download/v1.15.0-beta.7-xiaobaf14g.4/sing-box-1.15.0-beta.7-xiaobaf14g.4-android-arm64-v8a-ebpf-easytier.tar.gz) |
+| Naive outbound | `-naive` | [Windows amd64](https://github.com/MiChongs/sing-box/releases/download/v1.15.0-beta.7-xiaobaf14g.4/sing-box-1.15.0-beta.7-xiaobaf14g.4-windows-amd64-naive.tar.gz) · [Windows arm64](https://github.com/MiChongs/sing-box/releases/download/v1.15.0-beta.7-xiaobaf14g.4/sing-box-1.15.0-beta.7-xiaobaf14g.4-windows-arm64-naive.tar.gz) · [Linux amd64](https://github.com/MiChongs/sing-box/releases/download/v1.15.0-beta.7-xiaobaf14g.4/sing-box-1.15.0-beta.7-xiaobaf14g.4-linux-amd64-naive.tar.gz) · [Linux arm64](https://github.com/MiChongs/sing-box/releases/download/v1.15.0-beta.7-xiaobaf14g.4/sing-box-1.15.0-beta.7-xiaobaf14g.4-linux-arm64-naive.tar.gz) · [Android arm64-v8a](https://github.com/MiChongs/sing-box/releases/download/v1.15.0-beta.7-xiaobaf14g.4/sing-box-1.15.0-beta.7-xiaobaf14g.4-android-arm64-v8a-naive.tar.gz) |
+
+Each suffix represents a separate binary. The `-naive` build omits eBPF and EasyTier. WireGuard, OpenConnect, IKEv2 and SSTP require additional [build tags](/installation/build-from-source/). Check `Tags` in `sing-box version`.
+
+| System | Standard architectures |
+|---|---|
+| Windows | `amd64`, `amd64-v3`, `amd64-v4`, `arm64`, `386` |
+| Linux | `amd64`, `amd64-v3-glibc`, `arm64`, `arm64-musl`, `386`, `arm-v7`, `mipsle-softfloat`, `mips64le-softfloat`, `riscv64`, `loong64` |
+| macOS and FreeBSD | `amd64`, `arm64` |
+| Android CLI | `arm64-v8a` |
+
+Choose `amd64` if unsure of your x86-64 instruction set. The `v3` and `v4` builds require newer CPU features. The `-glibc` build links glibc dynamically. The `-musl` build links musl statically.
+
+## Router upgrades [#router]
+
+If `uname -m` reports `aarch64` on ImmortalWrt or OpenWrt and you use an eBPF inbound and an EasyTier endpoint together, choose the Linux arm64 combined build above. It runs with CGO disabled. The single-feature archives each omit the other feature. Review the [eBPF kernel requirements](/manual/misc/ebpf-kernel-requirements/) for local `cgroup` and shared `packet_rewrite`.
+
+Revision .4 fixes a TCP SACK bounds panic caused by reuse of EasyTier receive buffers while packets were still queued. Traffic through `proxy_networks` or `port_forwards` can enter this stack even without a TUN inbound. The fix requires no MTU change or SACK workaround.
+
+## Install and verify
+
+1. Download the archive and the checksum file from the same release. On Linux, verify the files in the current directory with the command below. Extract to a new directory.
+2. On Windows, keep the bundled `wintun.dll` and license. For desktop Naive builds, update `libcronet.dll` or `libcronet.so` together with the executable. Linux Naive builds require glibc. Android links libcronet statically.
+3. Run the new binary from the configuration's original working directory. Check the version, tags and relative paths before replacing the service binary. Keep the previous version and configuration for rollback.
+
+```bash
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+```bash
+sing-box version
+sing-box check -c config.json
+```
+
+Substitute the path of the extracted executable for `sing-box`. Its filename can include the version and architecture. Android archives contain the CLI core. SFA, SFW and SFL are separate, on-demand builds.

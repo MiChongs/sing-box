@@ -2,6 +2,15 @@
 title: Naive
 ---
 
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+- ⚠️ [stream_receive_window](#stream_receive_window)
+- ➕ [connection_receive_window](#connection_receive_window)
+- ➕ [connection_rotation_interval](#connection_rotation_interval)
+- ⏳ [quic_session_receive_window](#quic_session_receive_window)
+
+</Callout>
+
 ### 结构
 
 ```json
@@ -24,6 +33,9 @@ title: Naive
   "tls": {},
 
   ... // 拨号字段
+
+  // 废弃的
+  "quic_session_receive_window": ""
 }
 ```
 
@@ -33,23 +45,7 @@ NaiveProxy 出站仅在 Apple 平台、Android、Windows 和特定 Linux 构建�
 
 本分支的命令行程序请选择 `-naive` 包。Windows 和 Linux 请将同包的 libcronet 与程序放在同一目录，升级时一起替换。Android 版已静态链接 libcronet。
 
-**官方发布版本区别：**
-
-| 构建变体 | 平台 | 说明 |
-|---|---|---|
-| (无后缀) | Linux amd64/arm64 | purego 构建，包含 `libcronet.so` |
-| `-glibc` | Linux 386/amd64/arm/arm64/mipsle/mips64le/riscv64/loong64 | CGO 构建，动态链接 glibc，要求 glibc >= 2.31（loong64: >= 2.36） |
-| `-musl` | Linux 386/amd64/arm/arm64/mipsle/riscv64/loong64 | CGO 构建，静态链接 musl |
-| (无后缀) | Windows amd64/arm64 | purego 构建，包含 `libcronet.dll` |
-
-对于 Linux，请根据发行版的 libc 类型选择 glibc 或 musl 变体。
-
-**运行时要求：**
-
-- **Linux purego**：`libcronet.so` 必须位于 sing-box 二进制文件相同目录或系统库路径中
-- **Windows**：`libcronet.dll` 必须位于 `sing-box.exe` 相同目录或 `PATH` 中的任意目录
-
-自行构建请参阅 [从源代码构建](/installation/build-from-source/#with_naive_outbound)。
+参阅[本分支发布包](/installation/releases/)或[从源码构建](/installation/build-from-source/#with_naive_outbound)。Linux `-naive` 版使用 glibc。使用幻影 TLS 时请保留随包的 libcronet。
 
 </Callout>
 
@@ -126,7 +122,7 @@ QUIC 拥塞控制算法。
 
 **必填**
 
-TLS 配置, 参阅 [TLS](/configuration/shared/tls/#出站)。
+TLS 配置，参阅 [TLS](/configuration/shared/tls/#出站)。
 
 只有 `server_name`、`certificate`、`certificate_path`、`ech` 和 `phantom` 是被支持的。
 

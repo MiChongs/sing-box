@@ -35,15 +35,11 @@ DNS queries are sent to the resolvers pushed by the VPN server through the OpenC
 
 #### accept_default_resolvers
 
-Accept the general resolvers pushed by the VPN server for unmatched queries.
-
-When enabled, the general resolvers are used as the default only if the server requests all DNS through the tunnel, or if it does not provide split-DNS rules or suffixes. Otherwise, unmatched queries return `NXDOMAIN`.
+Use the VPN's DNS servers for queries outside the advertised search domains.
 
 #### accept_search_domain
 
-When enabled and pushed search domains are available, single-label queries (for example, `intranet`) are retried with each search domain until one resolves.
-
-If every search-domain expansion returns `NXDOMAIN`, the original unqualified name follows normal default-resolver behavior.
+Try each advertised search domain in order when resolving a single-label name.
 
 ### Examples
 

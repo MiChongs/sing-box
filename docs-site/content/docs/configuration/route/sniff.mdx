@@ -2,6 +2,12 @@
 title: Protocol Sniff
 ---
 
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+- ➕ [WireGuard and Tailscale](#supported-protocols)
+
+</Callout>
+
 <Callout type="info" title="Changes in sing-box 1.10.0">
 
 ➕ QUIC client type detect support for QUIC  
@@ -17,18 +23,20 @@ The [`sniff`](/configuration/route/rule_action/#sniff) route rule action sniffs 
 
 #### Supported Protocols
 
-| Network |   Protocol   | Domain Name |      Client      |
-|:-------:|:------------:|:-----------:|:----------------:|
-|   TCP   |    `http`    |    Host     |        /         |
-|   TCP   |    `tls`     | Server Name |        /         |
-|   UDP   |    `quic`    | Server Name | QUIC Client Type |
-|   UDP   |    `stun`    |      /      |        /         |
-| TCP/UDP |    `dns`     |      /      |        /         |
-| TCP/UDP | `bittorrent` |      /      |        /         |
-|   UDP   |    `dtls`    |      /      |        /         |
-|   TCP   |    `ssh`     |      /      | SSH Client Name  |
-|   TCP   |    `rdp`     |      /      |        /         |
-|   UDP   |    `ntp`     |      /      |        /         |
+| Network |     Protocol      | Domain Name |      Client      |
+|:-------:|:-----------------:|:-----------:|:----------------:|
+|   TCP   |      `http`       |    Host     |        /         |
+|   TCP   |       `tls`       | Server Name |        /         |
+|   UDP   |      `quic`       | Server Name | QUIC Client Type |
+|   UDP   |      `stun`       |      /      |   `tailscale`    |
+|   UDP   |    `wireguard`    |      /      |        /         |
+|   UDP   | `tailscale-disco` |      /      |   `tailscale`    |
+| TCP/UDP |       `dns`       |      /      |        /         |
+| TCP/UDP |   `bittorrent`    |      /      |        /         |
+|   UDP   |      `dtls`       |      /      |        /         |
+|   TCP   |       `ssh`       |      /      | SSH Client Name  |
+|   TCP   |       `rdp`       |      /      |        /         |
+|   UDP   |       `ntp`       |      /      |        /         |
 
 |       QUIC Client        |    Type    |
 |:------------------------:|:----------:|

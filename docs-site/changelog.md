@@ -2,6 +2,137 @@
 title: Change Log
 ---
 
+#### 1.15.0-beta.7-xiaobaf14g.4
+
+* Fix premature reuse of inbound EasyTier buffers that could crash the sing-tun TCP SACK parser. Routers using [EasyTier](/configuration/endpoint/easytier/) can upgrade without changing the MTU.
+* Update [Naive](/configuration/outbound/naive/) receive windows and connection rotation to the upstream API. Update Cronet and 29 native library modules while retaining Phantom TLS.
+* Add a combined eBPF + EasyTier archive for Linux arm64 and Naive builds for Windows, Linux and Android. See [Downloads and installation](/installation/releases/).
+
+#### 1.15.0-beta.7-xiaobaf14g.3
+
+* Migrate OpenVPN TLS `cipher` when loading cached subscriptions so existing endpoints survive an upgrade.
+* Support `inner_dns_servers` in [OpenVPN clients](/configuration/endpoint/openvpn-client/#inner_dns_servers) and [WARP MASQUE](/configuration/endpoint/masque-client/#inner_dns_servers). See [subscription DNS and cache refresh](/configuration/provider/clash/#dns).
+
+#### 1.15.0-beta.7-xiaobaf14g.2
+
+* Map OpenVPN TLS `cipher` to data channel settings when [importing Clash subscriptions](/configuration/provider/clash/). Keep the original field in static key mode.
+* Import Cloudflare WARP MASQUE endpoints over HTTP/3 and HTTP/2 and verify the server public key.
+
+#### 1.15.0-beta.7-xiaobaf14g.1
+
+* Merge upstream beta.7 and retain the [fork features](/features/). Enable OpenVPN in standard builds. Add [NetBird](/configuration/endpoint/netbird/) endpoints and DNS transport, and [tag options](/configuration/shared/tag-options/).
+* Keep route matching and connection addresses separate for [`resolve.route_only`](/configuration/route/rule_action/#route_only). [Migrate old configurations](/migration/#fork-beta7) from `match_only`.
+* Preserve Clash AnyTLS `client-metadata`, including explicit empty values.
+* Keep [WireGuard](/configuration/endpoint/wireguard/) `allowed_ips` and allow it alongside `tag`.
+* Fix a [Clash API](/configuration/experimental/clash-api/#branch-api) goroutine leak on disconnect or shutdown with idle or blocked subscriptions.
+
+#### 1.15.0-beta.7
+
+* Add NetBird endpoint and DNS server **1**
+* Add `ip_match_ptr` DNS rule item **2**
+* Fixes and improvements
+
+**1**:
+
+See [NetBird](/configuration/endpoint/netbird/) and
+[NetBird DNS Server](/configuration/dns/server/netbird/).
+
+**2**:
+
+[`ip_match_ptr`](/configuration/dns/rule/#ip_match_ptr) makes IP rule items match
+the IP in the PTR query name.
+
+#### 1.14.12
+
+* Fixes and improvements
+
+#### 1.15.0-beta.6
+
+* Fixes and improvements
+
+#### 1.15.0-beta.5
+
+* Support connecting to multiple WireGuard peers and Tailscale exit nodes simultaneously **1**
+* Add custom DERP and separate dialer options for the Tailscale endpoint **2**
+* Add per-user route authorization for MASQUE server **3**
+* Add F5 SAML authentication support for OpenConnect **4**
+* Update MASQUE client and Tailcat options **5**
+* Fixes and improvements
+
+**1**:
+
+Outbound and endpoint references (such as `outbound`, `final`, `detour`, `selector`, and `urltest`)
+now support [Tag Options](/configuration/shared/tag-options/), allowing them to be written as
+objects with per-reference options.
+
+[WireGuard](/configuration/endpoint/wireguard/#tag-options) supports selecting a peer by
+[`peers.tag`](/configuration/endpoint/wireguard/#peerstag) with `peer`, and
+[Tailscale](/configuration/endpoint/tailscale/#tag-options) supports selecting an exit node per
+reference with `exit_node`.
+
+Upstream deprecated `allowed_ips` in WireGuard peers. This fork retains the field and supports using it alongside `tag`.
+See [Migration](/migration/#migrate-wireguard-allowed-ips).
+
+**2**:
+
+The [Tailscale](/configuration/endpoint/tailscale/) endpoint adds
+[`derp_region`](/configuration/endpoint/tailscale/#derp_region),
+[`derp_servers`](/configuration/endpoint/tailscale/#derp_servers),
+[`disable_control_derp_servers`](/configuration/endpoint/tailscale/#disable_control_derp_servers),
+[`derp_dialer`](/configuration/endpoint/tailscale/#derp_dialer), and
+[`wireguard_dialer`](/configuration/endpoint/tailscale/#wireguard_dialer) to customize DERP regions
+or servers and configure separate dialers for DERP and direct peer connections.
+
+**3**:
+
+[`users.allowed_routes`](/configuration/endpoint/masque-server/#usersallowed_routes) restricts which
+IP prefixes each user may advertise to a [MASQUE Server](/configuration/endpoint/masque-server/).
+No client-advertised routes are accepted by default.
+
+**4**:
+
+The [OpenConnect Client](/configuration/endpoint/openconnect/#external_auth_disabled) endpoint now
+supports SAML authentication for F5 VPN servers through the sing-box graphical clients and
+`sing-box api`.
+
+**5**:
+
+`capsule_include_context_id` in [MASQUE Client](/configuration/endpoint/masque-client/) is replaced by
+[`disable_capsule_context_id`](/configuration/endpoint/masque-client/#disable_capsule_context_id).
+
+`derp_servers` in [Tailcat](/configuration/inbound/tailcat/#derp_servers) now uses `server`, `server_port` and
+`tls` instead of `host`, `derp_port` and `cert_name`. `ipv4` and `ipv6` are removed.
+
+#### 1.14.11
+
+* Fixes and improvements
+
+#### 1.15.0-beta.4
+
+* Add [connection rotation](/configuration/shared/http-client/#connection_rotation_interval) for HTTP/2 and HTTP/3 clients **1**
+* Unify HTTP/2 and QUIC receive window settings for the NaiveProxy outbound **2**
+* Add WireGuard and Tailscale protocol sniffing
+* Add `route_only` to the `resolve` rule action **3**
+* Fixes and improvements
+
+**1**:
+
+For the [NaiveProxy outbound](/configuration/outbound/naive/#connection_rotation_interval),
+`connection_rotation_interval` defaults to `10m` on Android and `30m` on other platforms.
+
+**2**:
+
+For HTTP/2, `stream_receive_window` now applies to each stream.
+Use `connection_receive_window` for the connection window.
+
+`quic_session_receive_window` is deprecated and will be removed in sing-box 1.17.0.
+See [Migration](/migration/#migrate-naive-receive-windows).
+
+**3**:
+
+[`route_only`](/configuration/route/rule_action/#route_only) lets sing-box route by IP address
+while forwarding the destination domain to proxies that support it.
+
 #### 1.15.0-beta.3
 
 * Fixes and improvements

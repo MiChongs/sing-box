@@ -2,6 +2,7 @@
   "": {
     "pages": [
       "index",
+      "features",
       "changelog",
       "migration",
       "deprecated",
@@ -18,6 +19,7 @@
     "root": true,
     "title": "Installation",
     "pages": [
+      "releases",
       "package-manager",
       "docker",
       "build-from-source"
@@ -156,6 +158,7 @@
       "mdns",
       "fakeip",
       "tailscale",
+      "netbird",
       "openconnect",
       "openvpn",
       "ikev2",
@@ -197,6 +200,7 @@
     "pages": [
       "listen",
       "dial",
+      "tag-options",
       "tls",
       "http-client",
       "http2",
@@ -233,6 +237,7 @@
     "pages": [
       "wireguard",
       "tailscale",
+      "netbird",
       "easytier",
       "openconnect",
       "openvpn-client",
@@ -328,6 +333,7 @@
   "configuration/provider": {
     "title": "Provider",
     "pages": [
+      "clash",
       "override_dialer",
       "override_tls",
       "override_anytls",

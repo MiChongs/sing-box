@@ -17,7 +17,10 @@ title: 实验性
     "cache_file": {},
     "clash_api": {},
     "observability": {},
-    "v2ray_api": {}
+    "v2ray_api": {},
+    "urltest_unified_delay": false,
+    "smart": {},
+    "geox": {}
   }
 }
 ```
@@ -30,3 +33,10 @@ title: 实验性
 | `clash_api`  | [Clash API](/configuration/experimental/clash-api/) |
 | `observability` | [可观测性](/configuration/experimental/observability/) |
 | `v2ray_api`  | [V2Ray API](/configuration/experimental/v2ray-api/) |
+| `urltest_unified_delay` | [统一延迟测速](#urltest_unified_delay) |
+| `smart` | [Smart 模型和训练数据](/smart/config/#experimentalsmart) |
+| `geox` | [地理数据](/smart/config/#experimentalgeox) |
+
+#### urltest_unified_delay
+
+默认关闭。启用后，[URLTest](/configuration/outbound/urltest/) 首次 HTTP 测试成功时再发一次请求。第二次请求有机会复用连接，减少首次握手对延迟的影响。仅当第二次请求成功且满足 `expected_status` 时才采用其耗时，否则保留第一次结果。设置测速间隔时请考虑额外的请求量。

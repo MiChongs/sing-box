@@ -6,7 +6,7 @@ title: SSTP 客户端
 
 `sstp-client` 端点是一个 [SSTP](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-sstp/) 客户端。
 
-## 结构
+### 结构
 
 ```json
 {
@@ -44,37 +44,45 @@ title: SSTP 客户端
 }
 ```
 
-## 字段
+### 字段
 
-### server
+#### server
 
 **必填**
 
-SSTP 服务器地址。
+服务器地址。
 
-### server_port
+#### server_port
 
-SSTP 服务器端口。
+服务器端口。
 
-### host
+默认使用 `443`。
+
+#### host
 
 HTTP `Host` 头。
 
-### tls
+#### tls
 
 **必填**
 
 TLS 配置，参阅 [TLS](/configuration/shared/tls/#出站)。
 
-### username, password
+#### username
 
-基于密码的 PPP 认证凭据。用户名可以包含 Windows 域。
+基于密码的 PPP 认证的用户名。
 
-### identity
+可以包含 Windows 域。
+
+#### password
+
+基于密码的 PPP 认证的密码。
+
+#### identity
 
 外层 EAP 身份。
 
-### auth_methods
+#### auth_methods
 
 按优先顺序排列的 PPP 认证方式。
 
@@ -89,52 +97,78 @@ TLS 配置，参阅 [TLS](/configuration/shared/tls/#出站)。
 | `eap-tls` | EAP-TLS |
 | `peap` | 使用 EAP-MSCHAPv2 或 EAP-TLS 的 PEAPv0 |
 
-### eap_tls
+#### eap_tls
 
 EAP-TLS 和 PEAP 使用的 TLS 配置。
 
-#### server_name, insecure
+#### eap_tls.server_name
 
-内层 TLS 连接的服务器名称和证书验证设置，参阅 [TLS](/configuration/shared/tls/#出站)。
+用于验证内层 TLS 服务器证书的服务器名称。
 
-#### certificate, certificate_path
+默认使用 `tls` 的服务器名称。
 
-受信任的 CA 证书，PEM 格式，或 PEM 文件路径。
+#### eap_tls.insecure
 
-#### client_certificate, client_certificate_path
+接受任何内层 TLS 服务器证书。
 
-客户端证书链，PEM 格式，或证书链路径。EAP-TLS 必填。
+#### eap_tls.certificate
 
-#### client_key, client_key_path
+用于验证内层 TLS 服务器证书的受信任 CA 证书行数组，PEM 格式。
 
-客户端私钥，PEM 格式，或私钥路径。EAP-TLS 必填。
+#### eap_tls.certificate_path
 
-### mppe
+用于验证内层 TLS 服务器证书的受信任 CA 证书路径，PEM 格式。
+
+#### eap_tls.client_certificate
+
+客户端证书链行数组，PEM 格式。
+
+EAP-TLS 必填。
+
+#### eap_tls.client_certificate_path
+
+客户端证书链路径，PEM 格式。
+
+#### eap_tls.client_key
+
+客户端私钥行数组，PEM 格式。
+
+EAP-TLS 必填。
+
+#### eap_tls.client_key_path
+
+客户端私钥路径，PEM 格式。
+
+#### mppe
 
 在 PPP 协商期间请求 Microsoft 点对点加密（MPPE）。
 
-### system
+#### system
 
 使用系统接口。
 
-需要特权。
+需要特权且不能与已有系统接口冲突。
 
-### name
+#### name
 
 系统接口的自定义接口名称。
 
-### mtu
+默认使用自动生成的 `sstp` 接口名称。
 
-PPP 载荷的最大字节数。
+#### mtu
 
-### on_demand
+隧道 MTU。
+
+默认使用 `1500`。
+
+#### on_demand
 
 允许该端点在需要时断开连接。
 
-## UDP NAT 字段
+### UDP NAT 字段
 
 参阅 [UDP NAT 字段](/configuration/shared/udp-nat/)。
 
-## 拨号字段
+### 拨号字段
 
 参阅 [拨号字段](/configuration/shared/dial/)。

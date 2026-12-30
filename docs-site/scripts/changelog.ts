@@ -129,6 +129,7 @@ export function createChangelog(english: string) {
       const stable = items.filter((r) => !r.version.includes("-"));
       const pre = items.filter((r) => r.version.includes("-"));
       const active = name === current;
+      const fork = items[0].version.includes("-xiaobaf14g.");
       const badge = active
         ? `<span class="stable">${label("Stable")}</span>`
         : !stable.length
@@ -137,7 +138,7 @@ export function createChangelog(english: string) {
       let history = rows(pre);
       if (stable.length && pre.length)
         history = `<details class="release-history"><summary>${label("Pre-release")}<span>${pre.length}</span></summary>${history}</details>`;
-      content += `<details class="release-series"${active ? " open" : ""}>
+      content += `<details class="release-series"${active || fork ? " open" : ""}>
 <summary><h2 id="series-${name}">${name}</h2>${badge}<bdi>${items[0].version}</bdi></summary>
 <div>${rows(stable)}${history}</div></details>`;
     }

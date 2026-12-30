@@ -33,6 +33,8 @@ nested 组实现两跳链式代理：每个连接先经过 `detour`（入口）�
 
 ### Clash API
 
+该组继承选择器的 [hidden 和 icon](/configuration/outbound/selector/#hidden) 面板显示选项。
+
 组以 `Selector` 类型上报，以便 metacubexd、zashboard、Yacd 等面板切换，并附带 `nested: true`、`detour`（入口标签）与 `detourNow`（入口当前使用的节点）。成员附带 `nestedGroup` 与 `exit`，其延迟记录是整条链的延迟。成员出现在 `/proxies` 中，但不在 `GLOBAL` 列表里。
 
 `exit-a` 与 `exit-a@chain` 选择的是同一个成员。

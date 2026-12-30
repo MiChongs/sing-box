@@ -1,0 +1,70 @@
+---
+title: 分支特性
+description: "xiaobaf14g 在 sing-box 1.15.0-beta.7 上的扩展、配置入口与选包建议"
+---
+
+当前版本为 [1.15.0-beta.7-xiaobaf14g.4](https://github.com/MiChongs/sing-box/releases/tag/v1.15.0-beta.7-xiaobaf14g.4)。本分支基于 reF1nd 维护。首次安装先看[发布包选择](/installation/releases/)，旧配置升级请看[迁移指南](/migration/#fork-beta7)和[更新日志](/changelog/)。
+
+## 订阅和出站组
+
+| 需求 | 配置与行为 |
+|---|---|
+| 导入多份订阅 | [Provider](/configuration/provider/) 支持本地、远程和内联配置。文件可使用 Clash、sing-box、SIP008 或分享链接。成员名带 `订阅名/节点名` 前缀。 |
+| 覆写节点 | [拨号](/configuration/provider/override_dialer/)、[TLS](/configuration/provider/override_tls/)、[传输层](/configuration/provider/override_transport/) 和 [AnyTLS / AnyX](/configuration/provider/override_anytls/) 可分别覆写。参阅 [Clash 转换](/configuration/provider/clash/)处理客户端元数据、OpenVPN 与 WARP MASQUE。 |
+| 验证 UDP | 开启 [health_check.udp](/configuration/provider/#health_checkudp) 后，经节点发送 DNS 查询。有效期内探测失败的成员会退出 UDP 自动选择，成功后恢复。 |
+| 不同服务自动选出口 | [Smart](/smart/quick-start/) 按服务记录成功、延迟、吞吐和封锁情况，优先选可靠的节点。要跨地区分配流量可用 [Smart 负载均衡](/smart/smart-loadbalance/)。启用 [cache_file](/configuration/experimental/cache-file/) 可以保留学习结果。 |
+| 测速、主备和均衡 | [URLTest](/configuration/outbound/urltest/) 支持 `fallback`，按顺序优先选择满足 `max_delay` 的可用成员。[loadbalance](/configuration/outbound/loadbalance/) 支持轮询、一致性哈希和粘性会话。 |
+| 分开选择入口和出口 | [nested](/configuration/outbound/nested/) 通过 `detour` 指定入口，切换出口时无需改写各节点。面板显示为选择器。 |
+| 继续匹配后续规则 | 将规则指向 [pass](/configuration/outbound/pass/)，或让 [selector](/configuration/outbound/selector/) 选中 `pass`。 |
+
+## 分流 DNS 与连接 DNS
+
+先确定要解析的域名属于哪一步。节点服务器、分流目标和隧道内目标可使用三个不同的解析器。
+
+| 场景 | 设置 |
+|---|---|
+| 用订阅下发的 DNS 解析节点服务器 | [override_dialer.provider_domain_resolver](/configuration/provider/override_dialer/#provider_domain_resolver) 可配置引导解析与失败回落。 |
+| 用 IP 判定路由，保留代理目标域名 | [resolve.route_only](/configuration/route/rule_action/#route_only) 只更新后续匹配。直连和 VPN 保留自身解析策略。只有实际使用 `packetaddr` 且需要 IP 的 VLESS / VMess UDP 会复用分流地址。 |
+| 指定实际建连地址 | 普通 `resolve` 会保存解析结果。再执行 `route_only` 时按新结果匹配，建连时恢复最近一次普通结果。 |
+| 在 VPN 内解析目标 | 端点支持时使用 `inner_domain_resolver`。OpenVPN 客户端和 MASQUE 客户端也可用 [inner_dns_servers](/configuration/endpoint/masque-client/#inner_dns_servers) 直接指定隧道内 DNS 地址。 |
+
+下面是 `route.rules` 的片段。请把 DNS 和出站标签改为配置中已有的名称。第一条匹配域名后查询 `route-dns`，第二条据此判断是否直连，其他流量继续匹配。
+
+```json
+[
+  { "domain_suffix": ["example.org"], "action": "resolve", "server": "route-dns", "route_only": true },
+  { "ip_cidr": ["192.0.2.0/24"], "action": "route", "outbound": "direct" }
+]
+```
+
+[dns.tcp_concurrent](/configuration/dns/#tcp_concurrent) 让候选地址并发建立 TCP 连接。可按拨号器[单独覆写](/configuration/shared/dial/#tcp_concurrent)。DNS 缓存可设置 `round_robin_cache`、`min_cache_ttl` 和 `max_cache_ttl`。规则集与订阅的磁盘文件变化时优先读取磁盘内容。
+
+[default_domain_match_strategy](/configuration/route/#default_domain_match_strategy) 决定优先匹配目标域名还是嗅探主机名，[direct_domain_strategy](/configuration/outbound/direct/#direct_domain_strategy) 按地址族排序或过滤直连地址，[default_reject_rcode](/configuration/dns/#default_reject_rcode) 设置拒绝 DNS 请求时的默认响应码。
+
+## 协议和传输
+
+| 功能 | 配置入口 |
+|---|---|
+| XHTTP | [传输层](/configuration/shared/v2ray-transport/#xhttp)支持 `auto`、`packet-up`、`stream-up`、`stream-one`。可导入 Clash `xhttp-opts` 及分享链接中的 `xhttp` / `splithttp`。 |
+| VLESS Encryption | [入站](/configuration/inbound/vless/)使用 `decryption`，[出站](/configuration/outbound/vless/)使用 `encryption`。客户端与服务端的密钥及模式应配对。 |
+| QUICX | [入站](/configuration/inbound/quicx/)和[出站](/configuration/outbound/quicx/)使用 QUIC 流传输 TCP，使用 DATAGRAM 传输 UDP。本分支的 QUIC 实现还会按链路乱序情况调整丢包判定。 |
+| Nowhere 2.1 | [Portal 入站](/configuration/inbound/nowhere/)、[出口入站](/configuration/inbound/nowhere-egress/)与[出站](/configuration/outbound/nowhere/)支持链式转发、上下行独立选择 TCP 或 QUIC，以及 Morph。 |
+| AnyX 与 PseudoVPN | [入站](/configuration/inbound/anyx/)和[出站](/configuration/outbound/anyx/)须使用同一协议。AnyX 与 AnyTLS 不互通。[pseudo_vpn](/configuration/outbound/anyx/#pseudo_vpn) 提供三层转发，需配合[预匹配](/configuration/shared/pre-match/)。 |
+| mieru | [入站](/configuration/inbound/mieru/)与[出站](/configuration/outbound/mieru/)支持 TCP 和 UDP 传输。 |
+| TLS | [TLS](/configuration/shared/tls/) 包含幻影 TLS、多个 `server_names` 与 `reject_unknown_sni`。TCP 保活参数可分别设置在[监听](/configuration/shared/listen/)与[拨号](/configuration/shared/dial/)字段中。 |
+| Naive | [Naive 出站](/configuration/outbound/naive/)可单独调节流窗口、连接窗口和连接轮换间隔。幻影 TLS 仅用于非 QUIC 模式。请使用 `-naive` 包。 |
+
+## 路由器和 VPN
+
+- [EasyTier](/configuration/endpoint/easytier/) 支持虚拟组网、`proxy_networks`、`port_forwards`、出口节点和 [Magic DNS](/configuration/dns/server/easytier/)。Linux ARM64 路由器同时使用 [eBPF](/configuration/inbound/ebpf/) 时选 `-ebpf-easytier`。请先核对[内核要求](/manual/misc/ebpf-kernel-requirements/)。
+- [WireGuard](/configuration/endpoint/wireguard/) 保留 `allowed_ips` 前缀路由，并允许同一对等方配置 `tag`。可在规则中用 [标签选项](/configuration/shared/tag-options/) 指定 `peer`。自编译时启用 `with_wireguard`。
+- 标准版包含 [OpenVPN 客户端](/configuration/endpoint/openvpn-client/)、[服务端](/configuration/endpoint/openvpn-server/)和 [DNS](/configuration/dns/server/openvpn/)，也包含 [NetBird 端点](/configuration/endpoint/netbird/)与 [DNS](/configuration/dns/server/netbird/)。
+- [TUN](/configuration/inbound/tun/) 可通过 `auto_redirect_disable_mark_mode` 调整自动重定向行为。[DNS 规则](/configuration/dns/rule/)可使用 `ip_match_ptr` 匹配反向查询中的地址。
+
+## 管理与排查
+
+[统一延迟测速](/configuration/experimental/#urltest_unified_delay)可减少首次握手对 HTTP 测量结果的影响。[Smart 训练文件轮转](/smart/config/#collector-max_files)可限制保留的 CSV 文件数量。本分支还保留了 [CCM](/configuration/service/ccm/) 和 [OCM](/configuration/service/ocm/) 服务，分别通过 `with_ccm` 和 `with_ocm` 启用。
+
+[Clash API](/configuration/experimental/clash-api/#branch-api) 可查看规则命中、批量禁用规则、刷新订阅和切换嵌套组。[Smart API](/smart/clash-api/) 提供权重、诊断、地区与缓存管理。[可观测性](/configuration/experimental/observability/)提供连接和拨号指标。
+
+升级时先运行 `sing-box version` 确认编译标记，再执行 `sing-box check -c config.json`。命令行会预检未闭合的字符串、注释和括号。配置校验通过后仍应检查 Provider 日志，确认所需节点实际加载。

@@ -1,0 +1,70 @@
+---
+title: Branch features
+description: "Extensions, build choices and configuration links for xiaobaf14g on sing-box 1.15.0-beta.7"
+---
+
+The current release is [1.15.0-beta.7-xiaobaf14g.4](https://github.com/MiChongs/sing-box/releases/tag/v1.15.0-beta.7-xiaobaf14g.4). This fork builds on reF1nd. Start with [build selection](/installation/releases/), the [upgrade guide](/migration/#fork-beta7) or the [change log](/changelog/).
+
+## Subscriptions and groups
+
+| Goal | Configuration |
+|---|---|
+| Combine subscriptions | [Providers](/configuration/provider/) support local files, remote files and inline configuration. File formats include Clash, sing-box, SIP008 and share links. Member tags use `provider/node`. |
+| Override imported settings | Configure [dial](/configuration/provider/override_dialer/), [TLS](/configuration/provider/override_tls/), [transport](/configuration/provider/override_transport/) or [AnyTLS / AnyX](/configuration/provider/override_anytls/) overrides separately. See [Clash conversion](/configuration/provider/clash/) for metadata, OpenVPN and WARP MASQUE. |
+| Check UDP support | [health_check.udp](/configuration/provider/#health_checkudp) sends DNS queries through each node. A current failed probe excludes that member from automatic UDP selection until it recovers or the result expires. |
+| Choose an exit per service | [Smart](/smart/quick-start/) learns which nodes work reliably for each service using outcomes, latency, throughput and blocks. [Smart load balancing](/smart/smart-loadbalance/) distributes traffic across regions. Enable [cache_file](/configuration/experimental/cache-file/) to retain learned state. |
+| Test, fail over or balance | [URLTest](/configuration/outbound/urltest/) with `fallback` selects the first available member within `max_delay`. [loadbalance](/configuration/outbound/loadbalance/) offers round robin, consistent hashing and sticky sessions. |
+| Choose entry and exit separately | [nested](/configuration/outbound/nested/) uses `detour` for the entry. Switch exits in a selector without rewriting individual nodes. |
+| Continue matching rules | Route to [pass](/configuration/outbound/pass/) or select `pass` in a [selector](/configuration/outbound/selector/). |
+
+## DNS for routing and dialing
+
+The proxy server, the routing decision and the destination inside a VPN can each use a different resolver.
+
+| Goal | Setting |
+|---|---|
+| Resolve a proxy server via subscription DNS | [override_dialer.provider_domain_resolver](/configuration/provider/override_dialer/#provider_domain_resolver) supports bootstrap and fallback DNS. |
+| Match an IP and retain the domain | [resolve.route_only](/configuration/route/rule_action/#route_only) updates subsequent matching. Direct and VPN endpoints keep their own resolution policies. Only VLESS or VMess UDP using `packetaddr` and requiring an IP reuses these addresses. |
+| Choose the addresses used to dial | An ordinary `resolve` saves its answers. A later `route_only` lookup supplies new matching addresses. Dialing restores the last ordinary answers. |
+| Resolve destinations inside a VPN | Use `inner_domain_resolver` where supported. OpenVPN and MASQUE clients can also use [inner_dns_servers](/configuration/endpoint/masque-client/#inner_dns_servers) to specify DNS servers inside the tunnel. |
+
+In this `route.rules` fragment, the first rule calls `route-dns` for matching domains. The second routes matching addresses directly. Other traffic continues to later rules. Substitute DNS and outbound tags from your configuration.
+
+```json
+[
+  { "domain_suffix": ["example.org"], "action": "resolve", "server": "route-dns", "route_only": true },
+  { "ip_cidr": ["192.0.2.0/24"], "action": "route", "outbound": "direct" }
+]
+```
+
+[dns.tcp_concurrent](/configuration/dns/#tcp_concurrent) races connections to candidate addresses. You can [override it per dialer](/configuration/shared/dial/#tcp_concurrent). DNS cache controls include `round_robin_cache`, `min_cache_ttl` and `max_cache_ttl`. Changed provider and rule-set files take precedence over stale cache entries.
+
+Use [default_domain_match_strategy](/configuration/route/#default_domain_match_strategy) to choose between the destination and the sniffed host, [direct_domain_strategy](/configuration/outbound/direct/#direct_domain_strategy) to sort or filter Direct addresses by family, and [default_reject_rcode](/configuration/dns/#default_reject_rcode) to set the DNS rejection response.
+
+## Protocols and transports
+
+| Feature | Configuration |
+|---|---|
+| XHTTP | The [transport](/configuration/shared/v2ray-transport/#xhttp) supports `auto`, `packet-up`, `stream-up` and `stream-one`. Import Clash `xhttp-opts` or `xhttp` / `splithttp` share links. |
+| VLESS Encryption | Set `decryption` on the [inbound](/configuration/inbound/vless/) and `encryption` on the [outbound](/configuration/outbound/vless/). Pair the keys and modes on both ends. |
+| QUICX | The [inbound](/configuration/inbound/quicx/) and [outbound](/configuration/outbound/quicx/) use QUIC streams for TCP and DATAGRAM for UDP. The fork's QUIC stack adjusts loss detection to observed packet reordering. |
+| Nowhere 2.1 | The [Portal](/configuration/inbound/nowhere/), [egress inbound](/configuration/inbound/nowhere-egress/) and [outbound](/configuration/outbound/nowhere/) support chaining, Morph and independent TCP or QUIC carriers in each direction. |
+| AnyX and PseudoVPN | Use AnyX at both [inbound](/configuration/inbound/anyx/) and [outbound](/configuration/outbound/anyx/). It is incompatible with AnyTLS. [pseudo_vpn](/configuration/outbound/anyx/#pseudo_vpn) enables L3 forwarding with [pre-match](/configuration/shared/pre-match/). |
+| mieru | Configure TCP or UDP transport on the [inbound](/configuration/inbound/mieru/) and [outbound](/configuration/outbound/mieru/). |
+| TLS | [TLS](/configuration/shared/tls/) supports Phantom TLS, multiple `server_names` and `reject_unknown_sni`. Configure TCP keepalive independently in [listen](/configuration/shared/listen/) and [dial](/configuration/shared/dial/) fields. |
+| Naive | [Naive outbound](/configuration/outbound/naive/) has separate stream and connection windows and a connection rotation interval. Phantom TLS requires QUIC to be off. Choose a `-naive` build. |
+
+## Routers and VPNs
+
+- [EasyTier](/configuration/endpoint/easytier/) provides virtual networks, `proxy_networks`, `port_forwards`, exit nodes and [Magic DNS](/configuration/dns/server/easytier/). For [eBPF](/configuration/inbound/ebpf/) on the same Linux ARM64 router, select `-ebpf-easytier` and check the [kernel requirements](/manual/misc/ebpf-kernel-requirements/).
+- [WireGuard](/configuration/endpoint/wireguard/) retains `allowed_ips` prefix routing and accepts a `tag` on the same peer. Use [tag options](/configuration/shared/tag-options/) to select `peer` in a rule. Build with `with_wireguard`.
+- Standard releases include the OpenVPN [client](/configuration/endpoint/openvpn-client/), [server](/configuration/endpoint/openvpn-server/) and [DNS transport](/configuration/dns/server/openvpn/), as well as the NetBird [endpoint](/configuration/endpoint/netbird/) and [DNS transport](/configuration/dns/server/netbird/).
+- [TUN](/configuration/inbound/tun/) exposes `auto_redirect_disable_mark_mode`. [DNS rules](/configuration/dns/rule/) support `ip_match_ptr` for matching addresses in reverse lookups.
+
+## Management and troubleshooting
+
+Use [unified delay](/configuration/experimental/#urltest_unified_delay) to reduce handshake overhead in HTTP measurements. [Smart training file rotation](/smart/config/#collector-max_files) limits retained CSV files. This fork also retains the optional [CCM](/configuration/service/ccm/) and [OCM](/configuration/service/ocm/) services through `with_ccm` and `with_ocm`.
+
+The [Clash API](/configuration/experimental/clash-api/#branch-api) reports rule hits and supports bulk rule changes, provider refreshes and nested selection. The [Smart API](/smart/clash-api/) exposes weights, diagnostics, region controls and cache operations. See [observability](/configuration/experimental/observability/) for dial and connection metrics.
+
+Run `sing-box version` to check build tags, then `sing-box check -c config.json`. The CLI checks for unterminated strings, comments and unmatched brackets. Check the Provider log after loading to confirm that each required node was imported.

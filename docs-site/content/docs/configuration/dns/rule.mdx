@@ -7,6 +7,7 @@ title: DNS Rule
 - ➕ [gateway_mac_address](#gateway_mac_address)
 - ➕ [dns_server_address](#dns_server_address)
 - ➕ [dns_search_domain](#dns_search_domain)
+- ➕ [ip_match_ptr](#ip_match_ptr)
 
 </Callout>
 
@@ -227,6 +228,7 @@ title: DNS Rule
         ],
         "rule_set_ip_cidr_match_source": false,
         "match_response": false,
+        "ip_match_ptr": false,
         "ip_cidr": [
           "10.0.0.0/24",
           "192.168.0.1"
@@ -559,6 +561,12 @@ Match default interface address.
 
 <Callout type="info" title="Since sing-box 1.15.0" />
 
+<Callout type="info">
+
+Only supported on Linux, Windows, and macOS.
+
+</Callout>
+
 Match default gateway MAC address.
 
 #### source_mac_address
@@ -597,6 +605,7 @@ Match specified DNS servers' preferred domains.
 | `local`       | Match hosts entries, neighbor-resolved hosts, and mDNS local domains         |
 | `mdns`        | Match mDNS local domains (`*.local.` and IPv4/IPv6 link-local reverse zones) |
 | `tailscale`   | Match MagicDNS hosts and DNS route suffixes                                  |
+| `netbird`     | Match NetBird DNS names, zones and match domains                             |
 | `easytier`    | Match Magic DNS zones, and with `accept_search_domain`, single-label names of existing nodes |
 | `openvpn`     | Match split DNS and search domains pushed by the VPN server                  |
 | `openconnect` | Match split DNS and search domains pushed by the VPN server                  |
@@ -616,6 +625,7 @@ Match specified DNS servers' server addresses.
 | `dhcp`        | Match DNS servers from DHCP                   |
 | `resolved`    | Match DNS servers from systemd-resolved links |
 | `tailscale`   | Match DNS resolvers of the tailnet            |
+| `netbird`     | Match nameservers of the NetBird network      |
 | `openvpn`     | Match DNS servers pushed by the VPN server    |
 | `openconnect` | Match DNS servers pushed by the VPN server    |
 | `ikev2`       | Match DNS servers pushed by the VPN server    |
@@ -633,6 +643,7 @@ Match specified DNS servers' search domains.
 | `dhcp`        | Match search domains from DHCP                   |
 | `resolved`    | Match search domains from systemd-resolved links |
 | `tailscale`   | Match search domains of the tailnet              |
+| `netbird`     | Match search domains of the NetBird network      |
 | `easytier`    | Match Magic DNS zones of the networks            |
 | `openvpn`     | Match search domains pushed by the VPN server    |
 | `openconnect` | Match search domains pushed by the VPN server    |
@@ -693,6 +704,14 @@ in a rule with a `match_response` tag, `respond` returns the tagged response.
 
 Required for Response Match Fields (`response_rcode`, `response_answer`, `response_ns`, `response_extra`).
 Also required for `ip_cidr`, `ip_is_private`, and `ip_accept_any` when used with `evaluate` or Response Match Fields.
+
+#### ip_match_ptr
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+Make IP rule items match the IP in the PTR query name.
+
+Conflict with `rule_set_ip_cidr_match_source` and `match_response`.
 
 #### ip_accept_any
 

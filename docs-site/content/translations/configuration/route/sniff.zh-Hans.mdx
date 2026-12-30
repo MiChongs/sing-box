@@ -2,6 +2,12 @@
 title: 协议探测
 ---
 
+<Callout type="info" title="sing-box 1.15.0 中的更改">
+
+- ➕ [WireGuard 和 Tailscale](#支持的协议)
+
+</Callout>
+
 <Callout type="info" title="sing-box 1.10.0 中的更改">
 
 ➕ QUIC 的 客户端类型探测支持  
@@ -17,18 +23,20 @@ title: 协议探测
 
 #### 支持的协议
 
-|   网络    |      协议      |     域名      |    客户端     |
-|:-------:|:------------:|:-----------:|:----------:|
-|   TCP   |    `http`    |    Host     |     /      |
-|   TCP   |    `tls`     | 服务器名称 |     /      |
-|   UDP   |    `quic`    | 服务器名称 | QUIC 客户端类型 |
-|   UDP   |    `stun`    |      /      |     /      |
-| TCP/UDP |    `dns`     |      /      |     /      |
-| TCP/UDP | `bittorrent` |      /      |     /      |
-|   UDP   |    `dtls`    |      /      |     /      |
-|   TCP   |    `ssh`     |      /      | SSH 客户端名称  |
-|   TCP   |    `rdp`     |      /      |     /      |
-|   UDP   |    `ntp`     |      /      |     /      |
+|   网络    |        协议         |     域名      |    客户端     |
+|:-------:|:-----------------:|:-----------:|:----------:|
+|   TCP   |      `http`       |    Host     |     /      |
+|   TCP   |       `tls`       | 服务器名称 |     /      |
+|   UDP   |      `quic`       | 服务器名称 | QUIC 客户端类型 |
+|   UDP   |      `stun`       |      /      |`tailscale` |
+|   UDP   |    `wireguard`    |      /      |     /      |
+|   UDP   | `tailscale-disco` |      /      |`tailscale` |
+| TCP/UDP |       `dns`       |      /      |     /      |
+| TCP/UDP |   `bittorrent`    |      /      |     /      |
+|   UDP   |      `dtls`       |      /      |     /      |
+|   TCP   |       `ssh`       |      /      | SSH 客户端名称  |
+|   TCP   |       `rdp`       |      /      |     /      |
+|   UDP   |       `ntp`       |      /      |     /      |
 
 |         QUIC 客户端         |     类型     |
 |:------------------------:|:----------:|

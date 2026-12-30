@@ -4,7 +4,13 @@ title: Tailscale
 
 <Callout type="info" title="Changes in sing-box 1.15.0">
 
+- ➕ [derp_dialer](#derp_dialer)
+- ➕ [derp_region](#derp_region)
+- ➕ [derp_servers](#derp_servers)
+- ➕ [disable_control_derp_servers](#disable_control_derp_servers)
+- ➕ [wireguard_dialer](#wireguard_dialer)
 - ➕ [on_demand](#on_demand)
+- ➕ [Tag Options](#tag-options)
 
 </Callout>
 
@@ -44,6 +50,11 @@ title: Tailscale
   "advertise_routes": [],
   "advertise_exit_node": false,
   "advertise_tags": [],
+  "derp_dialer": {},
+  "derp_region": 0,
+  "derp_servers": [],
+  "disable_control_derp_servers": false,
+  "wireguard_dialer": {},
   "listen_port": 0,
   "relay_server_port": 0,
   "relay_server_static_endpoints": [],
@@ -73,12 +84,6 @@ Example: `$HOME/.tailscale`
 
 #### auth_key
 
-<Callout type="info">
-
-Auth key is not required. By default, sing-box will log the login URL.
-
-</Callout>
-
 The auth key to create the node. If the node is already created (from state previously stored), then this field is not
 used.
 
@@ -87,6 +92,10 @@ used.
 The coordination server URL.
 
 `https://controlplane.tailscale.com` is used by default.
+
+#### control_http_client
+
+The beta.7-xiaobaf14g.4 schema accepts this field, but the endpoint still uses the top-level dial fields for the control connection. Leave it unset. Use `derp_dialer` and `wireguard_dialer` for their respective connections.
 
 #### ephemeral
 
@@ -118,7 +127,7 @@ The exit node name or IP address to use.
 
 <Callout type="info">
 
-When the exit node does not have a corresponding advertised route, private traffics cannot be routed to the exit node even if `exit_node_allow_lan_access is` set.
+When the exit node does not have a corresponding advertised route, private traffics cannot be routed to the exit node even if `exit_node_allow_lan_access` is set.
 
 </Callout>
 
@@ -139,6 +148,68 @@ Indicates whether the node should advertise itself as an exit node.
 Tags to advertise for this node, for ACL enforcement purposes.
 
 Example: `["tag:server"]`
+
+#### derp_dialer
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+[Dial Fields](/configuration/shared/dial/) used to connect to DERP servers.
+
+#### derp_region
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+The ID of the DERP region to use as the home region.
+
+The nearest region is used by default.
+
+Conflict with `derp_servers` and `disable_control_derp_servers`.
+
+#### derp_servers
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+Custom DERP servers to use as the home region.
+
+Object format:
+
+```json
+{
+  "server": "",
+  "server_port": 0,
+  "stun_port": 0,
+  "tls": {}
+}
+```
+
+Object fields:
+
+- `server`: **Required** DERP server address.
+- `server_port`: DERP server port. `443` is used by default.
+- `stun_port`: STUN server port. `3478` is used by default.
+- `tls`: [TLS](/configuration/shared/tls/#outbound)
+
+Setting Array value to a string `__SERVER__` is equivalent to configuring:
+
+```json
+{ "server": __SERVER__ }
+```
+
+Other nodes can only reach this node through DERP if they have the same servers configured.
+
+Conflict with `derp_region`.
+
+#### disable_control_derp_servers
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+Ignore the DERP regions provided by the coordination server.
+
+#### wireguard_dialer
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+[Dial Fields](/configuration/shared/dial/) used for direct connections to other nodes.
 
 #### listen_port
 
@@ -266,6 +337,22 @@ Dial Fields in Tailscale endpoints only control how it connects to the control p
 </Callout>
 
 See [Dial Fields](/configuration/shared/dial/) for details.
+
+### Tag Options
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+See [Tag Options](/configuration/shared/tag-options/) for usage.
+
+```json
+{
+  "exit_node": ""
+}
+```
+
+#### exit_node
+
+The exit node name or IP address to use.
 
 ### Interactive authentication
 

@@ -2,6 +2,12 @@
 title: Route
 ---
 
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+- ⚠️ [final](#final)
+
+</Callout>
+
 <Callout type="info" title="Changes in sing-box 1.14.0">
 
 - ➕ [default_http_client](#default_http_client)
@@ -41,8 +47,9 @@ title: Route
 {
   "route": {
     "rules": [],
+    "default_domain_match_strategy": "",
     "rule_set": [],
-    "final": "",
+    "final": "", // or {}
     "auto_detect_interface": false,
     "override_android_vpn": false,
     "default_interface": "",
@@ -77,11 +84,23 @@ You can ignore the JSON Array [] tag when the content is only one item
 
 List of [Route Rule](/configuration/route/rule/)
 
+#### default_domain_match_strategy
+
+Chooses which name to use for domain matching. `prefer_fqdn` checks the destination domain first and falls back to the sniffed host. `prefer_sniffhost` checks them in reverse order. With `as_is` or an empty value, the sniffed host takes priority. If both are absent the matcher can use the domain recorded on the connection.
+
+A [route rule](/configuration/route/rule/#domain_match_strategy) or [source rule set](/configuration/rule-set/headless-rule/#domain_match_strategy) can override the default. The choice only affects matching.
+
 #### rule_set
 
 List of [rule-set](/configuration/rule-set/)
 
 #### final
+
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+[Tag Options](/configuration/shared/tag-options/) are supported.
+
+</Callout>
 
 Default outbound tag. the first outbound will be used if empty.
 

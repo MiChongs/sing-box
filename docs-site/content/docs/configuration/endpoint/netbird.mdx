@@ -1,0 +1,156 @@
+---
+title: NetBird
+---
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+### Structure
+
+```json
+{
+  "type": "netbird",
+  "tag": "nb-ep",
+
+  "state_directory": "",
+  "management_url": "",
+  "setup_key": "",
+  "hostname": "",
+  "extra_dns_labels": [],
+  "pre_shared_key": "",
+  "post_quantum": "",
+  "exit_node": "",
+  "relay_dialer": {},
+  "wireguard_dialer": {},
+  "listen_port": 0,
+  "system": false,
+  "name": "",
+  "mtu": 1280,
+  "on_demand": false,
+
+  ... // UDP NAT Fields
+  ... // Dial Fields
+}
+```
+
+### Fields
+
+#### state_directory
+
+The directory where the NetBird state is stored.
+
+`netbird` is used by default.
+
+#### management_url
+
+The management server URL.
+
+`https://api.netbird.io:443` is used by default.
+
+#### setup_key
+
+The setup key to register the peer.
+
+#### hostname
+
+The hostname of the peer.
+
+System hostname is used by default, or the device name on iOS, tvOS and Android.
+
+#### extra_dns_labels
+
+Extra DNS labels of the peer.
+
+Requires a setup key that allows extra DNS labels.
+
+#### pre_shared_key
+
+WireGuard pre-shared key.
+
+#### post_quantum
+
+Use ML-KEM for WireGuard key exchange.
+
+| Value       | Behavior |
+|-------------|----------|
+| `preferred` | Prefer hybrid key exchange and allow classical key exchange. |
+| `required`  | Require hybrid key exchange. |
+
+Disabled by default.
+
+#### exit_node
+
+The network ID of the exit node, or the name, IP address or public key of the peer to use.
+
+The exit node automatically applied by the management server is used by default.
+
+#### relay_dialer
+
+[Dial Fields](/configuration/shared/dial/) used to connect to relay servers.
+
+#### wireguard_dialer
+
+[Dial Fields](/configuration/shared/dial/) used for direct connections to other peers.
+
+#### listen_port
+
+The UDP port to listen on.
+
+A port is automatically selected by default.
+
+Conflict with `wireguard_dialer.detour`.
+
+#### system
+
+Use system interface.
+
+Requires privilege and cannot conflict with existing system interfaces.
+
+#### name
+
+Custom interface name for system interface.
+
+An automatically generated `netbird` interface name is used by default.
+
+#### mtu
+
+Tunnel MTU.
+
+`1280` is used by default.
+
+#### on_demand
+
+Allow the endpoint to be disconnected when necessary.
+
+### UDP NAT Fields
+
+See [UDP NAT Fields](/configuration/shared/udp-nat/) for details.
+
+### Dial Fields
+
+<Callout type="info">
+
+Dial Fields in NetBird endpoints only control how it connects to the control plane.
+
+</Callout>
+
+See [Dial Fields](/configuration/shared/dial/) for details.
+
+### Tag Options
+
+See [Tag Options](/configuration/shared/tag-options/) for usage.
+
+```json
+{
+  "exit_node": ""
+}
+```
+
+#### exit_node
+
+**Required**
+
+The network ID of the exit node, or the name, IP address or public key of the peer to use.
+
+### Interactive authentication
+
+Use `Tools` > `Endpoints` in the sing-box dashboard or any sing-box graphical client to authenticate and manage the endpoint.

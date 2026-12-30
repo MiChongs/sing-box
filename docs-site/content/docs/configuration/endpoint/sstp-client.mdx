@@ -6,7 +6,7 @@ title: SSTP Client
 
 `sstp-client` endpoint is an [SSTP](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-sstp/) client.
 
-## Structure
+### Structure
 
 ```json
 {
@@ -44,37 +44,45 @@ title: SSTP Client
 }
 ```
 
-## Fields
+### Fields
 
-### server
+#### server
 
 **Required**
 
-SSTP server address.
+The server address.
 
-### server_port
+#### server_port
 
-SSTP server port.
+The server port.
 
-### host
+`443` is used by default.
+
+#### host
 
 HTTP `Host` header.
 
-### tls
+#### tls
 
 **Required**
 
 TLS configuration, see [TLS](/configuration/shared/tls/#outbound).
 
-### username, password
+#### username
 
-Credentials for password-based PPP authentication. The username can include a Windows domain.
+Username for password-based PPP authentication.
 
-### identity
+Can include a Windows domain.
+
+#### password
+
+Password for password-based PPP authentication.
+
+#### identity
 
 Outer EAP identity.
 
-### auth_methods
+#### auth_methods
 
 PPP authentication methods in order of preference.
 
@@ -89,52 +97,78 @@ PPP authentication methods in order of preference.
 | `eap-tls` | EAP-TLS |
 | `peap` | PEAPv0 with EAP-MSCHAPv2 or EAP-TLS |
 
-### eap_tls
+#### eap_tls
 
 TLS configuration for EAP-TLS and PEAP.
 
-#### server_name, insecure
+#### eap_tls.server_name
 
-Server name and certificate verification settings for the inner TLS connection, see [TLS](/configuration/shared/tls/#outbound).
+Server name to verify the inner TLS server certificate.
 
-#### certificate, certificate_path
+The server name of `tls` is used by default.
 
-Trusted CA certificates in PEM format or paths to the PEM files.
+#### eap_tls.insecure
 
-#### client_certificate, client_certificate_path
+Accepts any inner TLS server certificate.
 
-Client certificate chain in PEM format or the path to the chain. Required for EAP-TLS.
+#### eap_tls.certificate
 
-#### client_key, client_key_path
+Trusted CA certificate line array to verify the inner TLS server certificate, in PEM format.
 
-Client private key in PEM format or the path to the key. Required for EAP-TLS.
+#### eap_tls.certificate_path
 
-### mppe
+The path to trusted CA certificates to verify the inner TLS server certificate, in PEM format.
+
+#### eap_tls.client_certificate
+
+Client certificate chain line array, in PEM format.
+
+Required for EAP-TLS.
+
+#### eap_tls.client_certificate_path
+
+The path to client certificate chain, in PEM format.
+
+#### eap_tls.client_key
+
+Client private key line array, in PEM format.
+
+Required for EAP-TLS.
+
+#### eap_tls.client_key_path
+
+The path to client private key, in PEM format.
+
+#### mppe
 
 Request Microsoft Point-to-Point Encryption (MPPE) during PPP negotiation.
 
-### system
+#### system
 
-Use a system interface.
+Use system interface.
 
-Requires privileges.
+Requires privilege and cannot conflict with existing system interfaces.
 
-### name
+#### name
 
-Custom interface name for the system interface.
+Custom interface name for system interface.
 
-### mtu
+An automatically generated `sstp` interface name is used by default.
 
-Maximum PPP payload size in bytes.
+#### mtu
 
-### on_demand
+Tunnel MTU.
+
+`1500` will be used by default.
+
+#### on_demand
 
 Allow the endpoint to be disconnected when necessary.
 
-## UDP NAT Fields
+### UDP NAT Fields
 
 See [UDP NAT Fields](/configuration/shared/udp-nat/) for details.
 
-## Dial Fields
+### Dial Fields
 
 See [Dial Fields](/configuration/shared/dial/) for details.

@@ -145,7 +145,7 @@ description: 用 vernesong/mihomo 发布的 LightGBM 模型代替场景公式计
 - **文件**：`experimental.smart.collector.path`，默认数据目录下的 `smart_weight_data.csv`。多个组写入同一个文件，`group_name` 列区分来源。
 - **采样**：`sample_rate` 取值 (0, 1]，例如 `0.3` 只记录 30% 的连接。
 - **写入**：每 100 行刷新一次到磁盘，退出时也会刷新。
-- **上限**：`size_limit_mb`（默认 100 MB），达到后停止写入并记录一次日志，不轮转。删除文件后 5 秒内自动新建。
+- 训练文件达到 `size_limit_mb`（默认 100 MiB）时，默认停止采集。可移走已满的文件恢复写入，或提前设置 [max_files](/smart/config/#collector-max_files) 启用轮转。
 - **表头**：首行是 42 个列名。已有文件的表头缺少 `cumul_loss_rate` 或 `exit_region`（旧格式）时，改名为 `<路径>.bak.<时间戳>` 备份，再新建文件。
 
 每行 42 列：

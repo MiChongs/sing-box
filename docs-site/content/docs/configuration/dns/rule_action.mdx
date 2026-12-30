@@ -272,6 +272,7 @@ Only allowed after a preceding top-level `evaluate` rule. If the action is reach
 {
   "action": "reject",
   "method": "",
+  "rcode": "",
   "no_drop": false
 }
 ```
@@ -280,10 +281,14 @@ Only allowed after a preceding top-level `evaluate` rule. If the action is reach
 
 #### method
 
-- `default`: Reply with REFUSED.
+- `default`: Reply with the configured response code.
 - `drop`: Drop the request.
 
 `default` will be used by default.
+
+#### rcode [#reject-rcode]
+
+Overrides [default_reject_rcode](/configuration/dns/#default_reject_rcode) for this rule. For example, `"rcode": "NXDOMAIN"` indicates a nonexistent domain. Omit it or use `""` to inherit the global setting.
 
 #### no_drop
 

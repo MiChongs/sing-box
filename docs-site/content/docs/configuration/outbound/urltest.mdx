@@ -2,6 +2,12 @@
 title: URLTest
 ---
 
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+- ⚠️ [outbounds](#outbounds)
+
+</Callout>
+
 ### Structure
 
 ```json
@@ -26,9 +32,12 @@ title: URLTest
   "exclude_transport": [],
   "network": "",
   "url": "",
+  "expected_status": "",
   "interval": "",
   "tolerance": 50,
   "idle_timeout": "",
+  "hidden": false,
+  "icon": "",
   "use_all_providers": false,
   "fallback": {
     "enabled": false,
@@ -41,6 +50,14 @@ title: URLTest
 ### Fields
 
 #### outbounds
+
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+[Tag Options](/configuration/shared/tag-options/) are supported.
+
+</Callout>
+
+**Required**
 
 List of outbound tags to test.
 
@@ -101,7 +118,13 @@ How each protocol reports UDP:
 
 #### url
 
+Use [experimental.urltest_unified_delay](/configuration/experimental/#urltest_unified_delay) for a second measurement on the same HTTP client.
+
 The URL to test. `https://www.gstatic.com/generate_204` will be used if empty.
+
+#### expected_status
+
+Expected HTTP response codes. An empty string or `"*"` accepts any response status. Use `"204"` for a single status, `"200-299"` for an inclusive range or `"200/204/301-302"` for a union. Codes must be between 100 and 599. An unexpected status fails the probe.
 
 #### interval
 
@@ -119,6 +142,14 @@ The test tolerance in milliseconds. `50` will be used if empty.
 #### idle_timeout
 
 The idle timeout. `30m` will be used if empty.
+
+#### hidden
+
+Set to `true` to ask compatible Clash API dashboards to hide this group. Routing and member selection are unaffected.
+
+#### icon
+
+Icon string returned by the [Clash API](/configuration/experimental/clash-api/#branch-api). Supported formats depend on the dashboard.
 
 #### use_all_providers
 

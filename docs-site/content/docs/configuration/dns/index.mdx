@@ -30,6 +30,7 @@ title: DNS
     "servers": [],
     "rules": [],
     "final": "",
+    "default_reject_rcode": "REFUSED",
     "strategy": "",
     "disable_cache": false,
     "disable_expire": false,
@@ -69,6 +70,10 @@ title: DNS
 Default dns server tag.
 
 The first server will be used if empty.
+
+#### default_reject_rcode
+
+Response code for [DNS reject](/configuration/dns/rule_action/#reject) when it sends a reply. Use an uppercase DNS code such as `NXDOMAIN` or its integer value (`3`). A rule’s `rcode` takes precedence. The built-in default is `REFUSED`. Dropped queries receive no response.
 
 #### strategy
 

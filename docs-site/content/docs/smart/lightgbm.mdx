@@ -145,7 +145,7 @@ With `collect_data: true` on a group, every connection that ends with a verdict 
 - **File**: `experimental.smart.collector.path`, by default `smart_weight_data.csv` in the data directory. Several groups write to the same file; the `group_name` column tells them apart.
 - **Sampling**: `sample_rate` in (0, 1]; `0.3` records 30% of connections.
 - **Writes**: flushed to disk every 100 rows and on shutdown.
-- **Cap**: `size_limit_mb` (100 MB by default); at the cap writing stops with one log line, with no rotation. Delete the file and a new one is created within 5 s.
+- When the CSV reaches `size_limit_mb` (100 MiB by default), collection stops unless [max_files](/smart/config/#collector-max_files) enables rotation. Move the full file to resume collection or configure rotation in advance.
 - **Header**: the first row holds 42 column names. When an existing file's header lacks `cumul_loss_rate` or `exit_region` (an older format), it is renamed to `<path>.bak.<timestamp>` and a new file is created.
 
 Each row has 42 columns:

@@ -1,0 +1,76 @@
+---
+title: Clash conversion and cache upgrades
+description: "AnyTLS metadata, OpenVPN TLS, WARP MASQUE, bootstrap DNS and DNS inside a tunnel"
+---
+
+[Local and remote providers](/configuration/provider/) convert Clash / mihomo `proxies` to outbounds or endpoints. Hyphenated keys below belong to Clash YAML. Keys with underscores belong to sing-box JSON. These fragments show only the relevant fields. Keep your server, credentials and certificates.
+
+## AnyTLS
+
+The converter preserves `client-metadata` as [AnyTLS](/configuration/outbound/anytls/#client_metadata) `client_metadata`, including an explicit empty string.
+
+| Clash YAML | Result |
+|---|---|
+| Omitted | The field stays unset and protocol defaults apply. |
+| `client-metadata: ""` | The empty string clears client metadata. |
+| `client-metadata: "example"` | The supplied text is preserved. |
+
+Unset [override_anytls](/configuration/provider/override_anytls/) fields retain their imported values. Setting `"client_metadata": ""` explicitly clears the imported value. Confirm that the server supports AnyX before enabling `use_anyx`.
+
+## OpenVPN
+
+Clash `type: openvpn` maps to [openvpn-client](/configuration/endpoint/openvpn-client/) in TLS mode. This fork enables `with_openvpn` in its beta.7 release archives.
+
+```yaml
+proto: udp
+cipher: AES-256-GCM
+data-ciphers: [AES-128-GCM, AES-256-GCM]
+remote-dns-resolve: true
+dns: [10.8.0.1]
+```
+
+This produces the following fragment. The explicit negotiation list takes precedence, and `cipher` supplies the missing fallback.
+
+```json
+{
+  "network": "udp",
+  "data_ciphers": ["AES-128-GCM", "AES-256-GCM"],
+  "data_ciphers_fallback": "AES-256-GCM",
+  "inner_dns_servers": ["10.8.0.1"]
+}
+```
+
+- `data-ciphers` and `data-ciphers-fallback` take precedence independently. With only `cipher`, both values come from that field. `AES-CBC` is normalized to `AES-128-CBC`.
+- Conversion removes `cipher` from TLS nodes. In native configurations, `cipher` is valid only in `static_key` mode. Static-key nodes are left intact.
+- If a log still reports `cipher is only supported in static_key mode`, check the running core version, manually configured endpoints and the provider cache.
+
+## Cloudflare WARP MASQUE [#warp]
+
+Clash `type: masque` maps to [masque-client](/configuration/endpoint/masque-client/) with `cf-connect-ip`. Use a registered WARP identity and its assigned addresses.
+
+| Clash field | Meaning |
+|---|---|
+| `server`, `port` | Server to connect to and its port. |
+| `network` | Defaults to `h3`, which requires `with_quic`. Choose `h2` for HTTP/2. There is no automatic version fallback. `h3-l4proxy` is unsupported. |
+| `private-key`, `public-key` | Supply the client EC private key in Base64 SEC1 format and the server EC public key in Base64 PKIX format. The core creates a short-lived client certificate and verifies the server public key. |
+| `ip`, `ipv6` | Provide at least one IPv4 or IPv6 tunnel address in the matching field. Prefix lengths are accepted. |
+| `sni`, `uri` | Defaults are `consumer-masque.cloudflareclient.com` and `https://cloudflareaccess.com/`. Use an HTTPS URI without user information or a fragment. |
+| `mtu`, `handshake-timeout` | Optional. The timeout is in seconds. |
+
+Missing fields, invalid keys and unsupported network types cause a warning and skip that node. Remove private keys and subscription tokens before sharing logs or configuration.
+
+## Three DNS decisions [#dns]
+
+| Query | Configuration |
+|---|---|
+| VPN or proxy server | `domain_resolver` or [provider_domain_resolver](/configuration/provider/override_dialer/#provider_domain_resolver). Subscription DNS has its own bootstrap and fallback settings. |
+| Destination for IP rule matching | [resolve.route_only](/configuration/route/rule_action/#route_only). These routing answers leave the VPN's resolver in control. |
+| Destination inside the tunnel | Set `remote-dns-resolve: true` on an OpenVPN or WARP MASQUE node and list DNS server IPs reachable through that tunnel in its `dns` array. |
+
+The third setting maps to `inner_dns_servers`, which is mutually exclusive with `inner_domain_resolver`. Use IPs only. Hostnames, ports, DoH URLs, unspecified and multicast addresses are invalid. The endpoint queries UDP port 53 in parallel inside the tunnel, accepts the first successful response and retries truncated replies over TCP. With remote resolution off, conversion ignores the node's `dns` list. With neither internal resolver configured, DNS routing and the default DNS apply.
+
+## Cache upgrades and refresh [#cache]
+
+Starting with revision .3, the core migrates OpenVPN TLS `cipher` on cache read, even offline. When a remote provider detects an older cache marker, it keeps usable nodes and downloads the subscription once in the background to recover previously skipped entries.
+
+If only a disk file remains without its cache record, refresh the remote provider in the dashboard or call `PUT /providers/proxies/{name}` via the [Clash API](/configuration/experimental/clash-api/#branch-api). For a local provider, update the source file. Check the node list and log before considering any cache removal.

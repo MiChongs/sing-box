@@ -2,6 +2,15 @@
 title: Naive
 ---
 
+<Callout type="info" title="Changes in sing-box 1.15.0">
+
+- ⚠️ [stream_receive_window](#stream_receive_window)
+- ➕ [connection_receive_window](#connection_receive_window)
+- ➕ [connection_rotation_interval](#connection_rotation_interval)
+- ⏳ [quic_session_receive_window](#quic_session_receive_window)
+
+</Callout>
+
 ### Structure
 
 ```json
@@ -24,6 +33,7 @@ title: Naive
   "tls": {},
 
   ... // Dial Fields
+
 }
 ```
 
@@ -35,23 +45,7 @@ For this fork's CLI releases, use a `-naive` archive. On Windows and Linux,
 keep the bundled libcronet next to the executable and update both together.
 The Android archive links libcronet statically.
 
-**Official Release Build Variants:**
-
-| Build Variant | Platforms | Description |
-|---------------|-----------|-------------|
-| (no suffix) | Linux amd64/arm64 | purego build, `libcronet.so` included |
-| `-glibc` | Linux 386/amd64/arm/arm64/mipsle/mips64le/riscv64/loong64 | CGO build, dynamically linked with glibc, requires glibc >= 2.31 (loong64: >= 2.36) |
-| `-musl` | Linux 386/amd64/arm/arm64/mipsle/riscv64/loong64 | CGO build, statically linked with musl |
-| (no suffix) | Windows amd64/arm64 | purego build, `libcronet.dll` included |
-
-For Linux, choose the glibc or musl variant based on your distribution's libc type.
-
-**Runtime Requirements:**
-
-- **Linux purego**: `libcronet.so` must be in the same directory as the sing-box binary or in system library path
-- **Windows**: `libcronet.dll` must be in the same directory as `sing-box.exe` or in a directory listed in `PATH`
-
-For self-built binaries, see [Build from source](/installation/build-from-source/#with_naive_outbound).
+[Download this fork's Naive builds](/installation/releases/) or [build from source](/installation/build-from-source/#with_naive_outbound). Linux `-naive` archives use glibc. PTLS requires the bundled library.
 
 </Callout>
 

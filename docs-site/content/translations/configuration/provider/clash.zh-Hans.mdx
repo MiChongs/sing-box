@@ -1,0 +1,76 @@
+---
+title: Clash 字段转换与缓存升级
+description: "AnyTLS 元数据、OpenVPN TLS、WARP MASQUE、节点 DNS 和隧道内 DNS"
+---
+
+[本地与远程 Provider](/configuration/provider/) 会把 Clash / mihomo 文件中的 `proxies` 转成出站或端点。下文左侧的连字符字段属于 Clash YAML，带下划线的字段属于 sing-box JSON。以下示例只展示相关字段，请保留订阅中的服务器、凭据和证书。
+
+## AnyTLS [#anytls]
+
+`client-metadata` 原样传给 [AnyTLS 出站](/configuration/outbound/anytls/#client_metadata) 的 `client_metadata`，包括显式空字符串。
+
+| Clash YAML | 转换结果 |
+|---|---|
+| 省略 `client-metadata` | 字段保持未设置，使用协议默认行为 |
+| `client-metadata: ""` | 保留空字符串，清空客户端元数据 |
+| `client-metadata: "example"` | 使用提供的文本 |
+
+[override_anytls](/configuration/provider/override_anytls/) 中未设置的值保留节点配置。显式设置 `"client_metadata": ""` 会覆盖订阅值。启用 `use_anyx` 前先确认对端支持 AnyX。
+
+## OpenVPN [#openvpn]
+
+Clash `type: openvpn` 使用 [openvpn-client](/configuration/endpoint/openvpn-client/) 的 TLS 模式。`with_openvpn` 已在本分支 beta.7 发布包中默认启用。
+
+```yaml
+proto: udp
+cipher: AES-256-GCM
+data-ciphers: [AES-128-GCM, AES-256-GCM]
+remote-dns-resolve: true
+dns: [10.8.0.1]
+```
+
+以上字段转换后为以下片段。显式的协商列表保持不变，缺少的回退值来自 `cipher`。
+
+```json
+{
+  "network": "udp",
+  "data_ciphers": ["AES-128-GCM", "AES-256-GCM"],
+  "data_ciphers_fallback": "AES-256-GCM",
+  "inner_dns_servers": ["10.8.0.1"]
+}
+```
+
+- `data-ciphers` 和 `data-ciphers-fallback` 分别优先。仅提供 `cipher` 时，协商列表和回退值都从它填入。`AES-CBC` 规范化为 `AES-128-CBC`。
+- 转换后移除 TLS 节点的 `cipher`。手写原生配置时，只有 `mode: static_key` 可以使用 `cipher`，静态密钥节点不参与迁移。
+- 若仍看到 `cipher is only supported in static_key mode`，先确认实际运行的内核版本，再检查手写端点和旧订阅缓存。
+
+## Cloudflare WARP MASQUE [#warp]
+
+Clash `type: masque` 转成 [masque-client](/configuration/endpoint/masque-client/)，使用 `cf-connect-ip`。它需要已注册的 WARP 身份和对应的隧道地址。
+
+| Clash 字段 | 说明 |
+|---|---|
+| `server`、`port` | 连接服务器及端口。 |
+| `network` | 默认 `h3`，要求 `with_quic`。`h2` 使用 HTTP/2。按指定版本连接，不自动回退。暂不支持 `h3-l4proxy`。 |
+| `private-key`、`public-key` | 客户端 EC 私钥为 Base64 编码的 SEC1，服务端 EC 公钥为 Base64 编码的 PKIX。内核生成短期客户端证书并校验服务端公钥。 |
+| `ip`、`ipv6` | 至少一个隧道地址，可以写 IP 或带前缀的地址。两个字段分别对应 IPv4 和 IPv6。 |
+| `sni`、`uri` | 默认分别为 `consumer-masque.cloudflareclient.com` 和 `https://cloudflareaccess.com/`。URI 必须使用 HTTPS，不得包含用户信息或片段。 |
+| `mtu`、`handshake-timeout` | 可选。握手超时单位为秒。 |
+
+字段缺失、密钥格式错误或网络类型不受支持时，Provider 会跳过该节点并记录原因。分享日志或配置前请移除密钥和订阅令牌。
+
+## 三种 DNS 的作用 [#dns]
+
+| 查询对象 | 配置 |
+|---|---|
+| VPN 服务器或代理节点域名 | `domain_resolver` 或 [provider_domain_resolver](/configuration/provider/override_dialer/#provider_domain_resolver)。订阅 DNS 使用独立的引导和回落设置。 |
+| 只用于 IP 规则匹配的目标 | [resolve.route_only](/configuration/route/rule_action/#route_only)。分流 IP 不替代 VPN 的隧道内查询。 |
+| 隧道内的连接目标 | 为 OpenVPN 或 WARP MASQUE 设置 `remote-dns-resolve: true`，并在节点的 `dns` 列表中填写可经该隧道访问的 DNS 服务器 IP。 |
+
+第三种设置转换为 `inner_dns_servers`，与 `inner_domain_resolver` 互斥。只填 IP，不能填域名、带端口的地址、DoH URL、未指定地址或组播地址。端点在隧道内并行查询 UDP 53，采用首个成功响应，截断时经 TCP 重试。没有启用远程解析时，节点的 `dns` 列表不参与转换。两种内部解析选项均未设置时沿用 DNS 路由和默认 DNS。
+
+## 旧缓存与刷新 [#cache]
+
+从修订版 .3 开始，内核读缓存时就迁移 OpenVPN TLS `cipher`，离线启动也生效。发现旧版缓存标识时，远程 Provider 先保留可用节点，再在后台重新下载一次，补回旧版本跳过的节点。
+
+如果只有磁盘文件、没有对应的缓存记录，请在面板手动刷新远程订阅，或通过 [Clash API](/configuration/experimental/clash-api/#branch-api) 调用 `PUT /providers/proxies/{name}`。本地 Provider 请更新源文件。刷新后检查节点列表和日志，无需删除整个缓存数据库。

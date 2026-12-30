@@ -1,0 +1,34 @@
+---
+title: Tag Options
+---
+
+<Callout type="info" title="Since sing-box 1.15.0" />
+
+Tag options can be specified where an outbound or endpoint is used,
+by replacing its tag with an object.
+
+### Structure
+
+```json
+{
+  "tag": "",
+
+  ... // Tag Options
+}
+```
+
+### Fields
+
+#### tag
+
+**Required**
+
+The tag of the outbound or endpoint.
+
+### Outbound/Endpoints
+
+| Type        | Tag Options                                                 |
+|-------------|-------------------------------------------------------------|
+| `wireguard` | [WireGuard](/configuration/endpoint/wireguard/#tag-options) |
+| `tailscale` | [Tailscale](/configuration/endpoint/tailscale/#tag-options) |
+| `netbird`   | [NetBird](/configuration/endpoint/netbird/#tag-options)     |

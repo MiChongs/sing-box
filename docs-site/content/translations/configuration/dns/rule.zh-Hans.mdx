@@ -7,6 +7,7 @@ title: DNS 规则
 - ➕ [gateway_mac_address](#gateway_mac_address)
 - ➕ [dns_server_address](#dns_server_address)
 - ➕ [dns_search_domain](#dns_search_domain)
+- ➕ [ip_match_ptr](#ip_match_ptr)
 
 </Callout>
 
@@ -227,6 +228,7 @@ title: DNS 规则
         ],
         "rule_set_ip_cidr_match_source": false,
         "match_response": false,
+        "ip_match_ptr": false,
         "ip_cidr": [
           "10.0.0.0/24",
           "192.168.0.1"
@@ -273,7 +275,7 @@ title: DNS 规则
 
 <Callout type="info">
 
-当内容只有一项时，可以忽略 JSON 数组 [] 标签
+当内容只有一项时，可以忽略 JSON 数组 [] 标签。
 
 </Callout>
 
@@ -288,13 +290,13 @@ title: DNS 规则
 (`source_port` || `source_port_range`) &&  
 `其他字段`
 
-当规则集仅包含一条默认规则且非 invert 时，其中字段视为按以上规则与外层规则合并；否则，作为一条 `其他字段` 匹配；不同规则集之间始终保持 or。
+当规则集仅包含一条未设置 `invert` 的默认规则时，其字段视为按以上逻辑合并到外层规则；否则，作为一条 `其他字段` 匹配；不同规则集之间始终保持 OR 语义。
 
 </Callout>
 
 #### inbound
 
-[入站](/configuration/inbound/) 标签.
+[入站](/configuration/inbound/) 标签。
 
 #### ip_version
 
@@ -380,9 +382,9 @@ DNS 查询类型。值可以为整数或者类型名称字符串。
 
 #### geosite
 
-<Callout type="error" title="已在 sing-box 1.12.0 中被移除">
+<Callout type="error" title="已在 sing-box 1.8.0 废弃">
 
-GeoSite 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [迁移指南](/migration/#迁移-geosite-到规则集)。
+Geosite 已废弃且将在 sing-box 1.12.0 中被移除，参阅 [迁移指南](/migration/#迁移-geosite-到规则集)。
 
 </Callout>
 
@@ -390,9 +392,9 @@ GeoSite 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅
 
 #### source_geoip
 
-<Callout type="error" title="已在 sing-box 1.12.0 中被移除">
+<Callout type="error" title="已在 sing-box 1.8.0 废弃">
 
-GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [迁移指南](/migration/#迁移-geoip-到规则集)。
+GeoIP 已废弃且将在 sing-box 1.12.0 中被移除，参阅 [迁移指南](/migration/#迁移-geoip-到规则集)。
 
 </Callout>
 
@@ -426,7 +428,7 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 
 <Callout type="info">
 
-仅支持 Linux、Windows 和 macOS.
+仅支持 Linux、Windows 和 macOS。
 
 </Callout>
 
@@ -436,7 +438,7 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 
 <Callout type="info">
 
-仅支持 Linux、Windows 和 macOS.
+仅支持 Linux、Windows 和 macOS。
 
 </Callout>
 
@@ -446,7 +448,7 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 
 <Callout type="info">
 
-仅支持 Linux、Windows 和 macOS.
+仅支持 Linux、Windows 和 macOS。
 
 </Callout>
 
@@ -506,8 +508,8 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 
 </Callout>
 
-匹配如果网络被视为计费 (在 Android) 或被视为昂贵，
-像蜂窝网络或个人热点 (在 Apple 平台)。
+如果网络被视为按流量计费（在 Android 上）或被视为昂贵（在 Apple 平台上，
+如蜂窝网络或个人热点），则匹配。
 
 #### network_is_constrained
 
@@ -517,13 +519,13 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 
 </Callout>
 
-匹配如果网络在低数据模式下。
+如果网络处于低数据模式，则匹配。
 
 #### interface_address
 
 <Callout type="info">
 
-仅支持 Linux、Windows 和 macOS.
+仅支持 Linux、Windows 和 macOS。
 
 </Callout>
 
@@ -543,7 +545,7 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 
 <Callout type="info">
 
-仅支持 Linux、Windows 和 macOS.
+仅支持 Linux、Windows 和 macOS。
 
 </Callout>
 
@@ -552,6 +554,12 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 #### gateway_mac_address
 
 <Callout type="info" title="自 sing-box 1.15.0 起" />
+
+<Callout type="info">
+
+仅支持 Linux、Windows 和 macOS。
+
+</Callout>
 
 匹配默认网关 MAC 地址。
 
@@ -591,6 +599,7 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 | `local`       | 匹配 hosts 中的条目、邻居解析得到的主机名以及 mDNS 本地域名                         |
 | `mdns`        | 匹配 mDNS 本地域名（`*.local.` 以及 IPv4/IPv6 链路本地反向区域）              |
 | `tailscale`   | 匹配 MagicDNS 主机和 DNS 路由后缀                                    |
+| `netbird`     | 匹配 NetBird DNS 名称、区域和匹配域                                    |
 | `easytier`    | 匹配 Magic DNS 区域；启用 `accept_search_domain` 时还匹配已存在节点的单标签名称 |
 | `openvpn`     | 匹配 VPN 服务器推送的分流 DNS 和搜索域                                  |
 | `openconnect` | 匹配 VPN 服务器推送的分流 DNS 和搜索域                                  |
@@ -610,6 +619,7 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 | `dhcp`        | 匹配通过 DHCP 获取的 DNS 服务器             |
 | `resolved`    | 匹配 systemd-resolved 链路中的 DNS 服务器  |
 | `tailscale`   | 匹配 tailnet 的 DNS 解析器              |
+| `netbird`     | 匹配 NetBird 网络的域名服务器               |
 | `openvpn`     | 匹配 VPN 服务器推送的 DNS 服务器             |
 | `openconnect` | 匹配 VPN 服务器推送的 DNS 服务器             |
 | `ikev2`       | 匹配 VPN 服务器推送的 DNS 服务器             |
@@ -627,6 +637,7 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 | `dhcp`        | 匹配通过 DHCP 获取的搜索域              |
 | `resolved`    | 匹配 systemd-resolved 链路中的搜索域    |
 | `tailscale`   | 匹配 tailnet 的搜索域                |
+| `netbird`     | 匹配 NetBird 网络的搜索域              |
 | `easytier`    | 匹配各网络的 Magic DNS 区域                  |
 | `openvpn`     | 匹配 VPN 服务器推送的搜索域              |
 | `openconnect` | 匹配 VPN 服务器推送的搜索域              |
@@ -683,6 +694,14 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 
 响应匹配字段（`response_rcode`、`response_answer`、`response_ns`、`response_extra`）需要此选项。
 当与 `evaluate` 或响应匹配字段一起使用时，`ip_cidr`、`ip_is_private` 和 `ip_accept_any` 也需要此选项。
+
+#### ip_match_ptr
+
+<Callout type="info" title="自 sing-box 1.15.0 起" />
+
+使 IP 规则匹配 PTR 查询名称中的 IP。
+
+与 `rule_set_ip_cidr_match_source` 和 `match_response` 冲突。
 
 #### ip_accept_any
 
@@ -841,12 +860,8 @@ GeoIP 已在 sing-box 1.8.0 废弃且在 sing-box 1.12.0 中被移除，参阅 [
 
 #### mode
 
-**必填**
-
 `and` 或 `or`
 
 #### rules
-
-**必填**
 
 包括的规则。

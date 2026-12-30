@@ -391,15 +391,19 @@ TLS 1.3 仅在 Windows 11 或 Windows Server 2022 及后续版本上协商。
 
 服务器证书链行数组，PEM 格式。
 
+在入站中与 `certificate_path` 冲突。
+
 #### certificate_path
 
 <Callout type="info">
 
-文件更改时将自动重新加载。
+文件修改时将自动重新加载。
 
 </Callout>
 
 服务器证书链路径，PEM 格式。
+
+在入站中与 `certificate` 冲突。
 
 #### certificate_sha256
 
@@ -489,6 +493,8 @@ echo | openssl s_client -servername example.com -connect example.com:443 2>/dev/
 
 服务器私钥行数组，PEM 格式。
 
+与 `key_path` 冲突。
+
 #### key_path
 
 **仅服务器**
@@ -500,6 +506,8 @@ echo | openssl s_client -servername example.com -connect example.com:443 2>/dev/
 </Callout>
 
 服务器私钥路径，PEM 格式。
+
+与 `key` 冲突。
 
 #### client_authentication
 
@@ -524,6 +532,8 @@ echo | openssl s_client -servername example.com -connect example.com:443 2>/dev/
 
 客户端证书链行数组，PEM 格式。
 
+与 `client_certificate_path` 冲突。
+
 #### client_certificate_path
 
 **仅服务器**
@@ -535,6 +545,8 @@ echo | openssl s_client -servername example.com -connect example.com:443 2>/dev/
 </Callout>
 
 客户端证书链路径列表，PEM 格式。
+
+与 `client_certificate` 冲突。
 
 #### client_certificate_sha256
 
@@ -715,6 +727,8 @@ ECH 密钥和配置可以通过 `sing-box generate ech-keypair` 生成。
 
 ECH 密钥行数组，PEM 格式。
 
+与 `ech.key_path` 冲突。
+
 #### key_path
 
 **仅服务器**
@@ -726,6 +740,8 @@ ECH 密钥行数组，PEM 格式。
 </Callout>
 
 ECH 密钥路径，PEM 格式。
+
+与 `ech.key` 冲突。
 
 #### config
 
@@ -845,7 +861,7 @@ ACME 数据存储目录。
 
 #### provider
 
-要使用的 ACME CA 供应商。
+要使用的 ACME CA 提供商。
 
 | 值                  | 供应商           |
 |--------------------|---------------|
@@ -887,9 +903,9 @@ MAC 密钥。
 
 #### dns01_challenge
 
-ACME DNS01 验证字段。如果配置，将禁用其他验证方法。
+ACME DNS01 质询字段。如果配置，将禁用其他质询方法。
 
-参阅 [DNS01 验证字段](/configuration/shared/dns01_challenge/)。
+参阅 [DNS01 质询字段](/configuration/shared/dns01_challenge/)。
 
 ### Reality 字段
 
@@ -899,7 +915,7 @@ ACME DNS01 验证字段。如果配置，将禁用其他验证方法。
 
 **必填**
 
-握手服务器地址和 [拨号参数](/configuration/shared/dial/)。
+握手服务器地址和 [拨号字段](/configuration/shared/dial/)。
 
 #### private_key
 

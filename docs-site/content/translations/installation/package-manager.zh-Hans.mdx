@@ -2,33 +2,35 @@
 title: 包管理器
 ---
 
+下方命令安装上游 sing-box。需要 xiaobaf14g 分支功能时，请先阅读[下载与安装](/installation/releases/)，按功能选择发布包。
+
 ## 仓库安装
 
-<Tabs items={["Debian / APT", "Redhat / DNF 5", "Redhat / DNF 4"]}>
+<Tabs items={["Debian / APT", "Redhat / DNF 5", "Redhat / DNF 4", "Arch Linux / pacman"]}>
 <Tab value="Debian / APT">
 
 ```bash
 sudo mkdir -p /etc/apt/keyrings &&
-   sudo curl -fsSL https://sing-box.app/gpg.key -o /etc/apt/keyrings/sagernet.asc &&
+   sudo curl -fsSL https://packages.sagernet.org/gpg.key -o /etc/apt/keyrings/sagernet.asc &&
    sudo chmod a+r /etc/apt/keyrings/sagernet.asc &&
    echo '
 Types: deb
-URIs: https://deb.sagernet.org/
+URIs: https://packages.sagernet.org/deb/
 Suites: *
 Components: *
 Enabled: yes
 Signed-By: /etc/apt/keyrings/sagernet.asc
 ' | sudo tee /etc/apt/sources.list.d/sagernet.sources &&
    sudo apt-get update &&
-   sudo apt-get install sing-box # or sing-box-testing
+   sudo apt-get install sing-box # 或 sing-box-testing
 ```
 
 </Tab>
 <Tab value="Redhat / DNF 5">
 
 ```bash
-sudo dnf config-manager addrepo --from-repofile=https://sing-box.app/sing-box.repo &&
-sudo dnf install sing-box # or sing-box-testing
+sudo dnf config-manager addrepo --from-repofile=https://packages.sagernet.org/sing-box.repo &&
+sudo dnf install sing-box # 或 sing-box-testing
 ```
 
 </Tab>
@@ -36,8 +38,22 @@ sudo dnf install sing-box # or sing-box-testing
 
 ```bash
 sudo dnf -y install dnf-plugins-core &&
-sudo dnf config-manager --add-repo https://sing-box.app/sing-box.repo &&
-sudo dnf install sing-box # or sing-box-testing
+sudo dnf config-manager --add-repo https://packages.sagernet.org/sing-box.repo &&
+sudo dnf install sing-box # 或 sing-box-testing
+```
+
+</Tab>
+<Tab value="Arch Linux / pacman">
+
+```bash
+curl -fsSL https://packages.sagernet.org/gpg.key | sudo pacman-key --add - &&
+   sudo pacman-key --lsign-key 2C317FBD5D886B4E89BAE8DA6D9152172A2B2F0C &&
+   sudo sed -i '/^\[core\]/i \
+[sagernet]\
+SigLevel = DatabaseRequired PackageNever\
+Server = https://packages.sagernet.org/pacman/$arch\
+' /etc/pacman.conf &&
+   sudo pacman -Syu sing-box # 或 sing-box-testing
 ```
 
 </Tab>
@@ -47,7 +63,7 @@ sudo dnf install sing-box # or sing-box-testing
 
 如果您已安装 `sing-box-beta`，请在不丢失 `/etc/sing-box/config.json` 的情况下切换到 `sing-box-testing`：
 
-- Debian / APT：`sudo apt-get update && sudo apt-get remove sing-box-beta && sudo apt-get install sing-box-testing`（请勿使用 `purge`；如提示选择，请保留现有配置文件）
+- Debian / APT：`sudo apt-get update && sudo apt-get install sing-box-testing`（如提示选择，请保留现有配置文件）
 - Redhat / DNF：`sudo dnf swap sing-box-beta sing-box-testing`
 
 如果 `sing-box` 服务原本正在运行，切换后请执行 `sudo systemctl restart sing-box`。
