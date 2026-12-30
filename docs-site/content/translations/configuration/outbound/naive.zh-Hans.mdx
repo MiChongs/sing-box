@@ -16,10 +16,11 @@ title: Naive
   "insecure_concurrency": 0,
   "extra_headers": {},
   "stream_receive_window": "",
+  "connection_receive_window": "",
+  "connection_rotation_interval": "",
   "udp_over_tcp": false | {},
   "quic": false,
   "quic_congestion_control": "",
-  "quic_session_receive_window": "",
   "tls": {},
 
   ... // 拨号字段
@@ -29,6 +30,8 @@ title: Naive
 <Callout type="warn" title="平台支持">
 
 NaiveProxy 出站仅在 Apple 平台、Android、Windows 和特定 Linux 构建上可用。
+
+本分支的命令行程序请选择 `-naive` 包。Windows 和 Linux 请将同包的 libcronet 与程序放在同一目录，升级时一起替换。Android 版已静态链接 libcronet。
 
 **官方发布版本区别：**
 
@@ -82,11 +85,15 @@ HTTP 请求中发送的额外头部。
 
 #### stream_receive_window
 
-流量控制窗口。
+每个流的接收窗口。QUIC 默认使用 `6 MB`。HTTP/2 在 iOS 上默认使用 `2 MB`，其他平台默认使用 `64 MB`。
 
-当 `quic` 启用时，它设置 QUIC 初始流接收窗口，默认使用 `6 MB`。
+#### connection_receive_window
 
-否则，它设置 HTTP/2 会话接收窗口，流接收窗口被设置为它的一半，在 iOS 上默认使用 `4 MB`，在其他平台上默认使用 `128 MB`。
+同一连接上所有流共享的接收窗口。QUIC 默认使用 `15 MB`。HTTP/2 在 iOS 上默认使用 `4 MB`，其他平台默认使用 `128 MB`。未指定时，HTTP/2 的连接窗口至少与已配置的流窗口一样大。
+
+#### connection_rotation_interval
+
+连接轮换间隔。到期后，新流使用新连接，已有流继续使用原连接。例如 `"10m"` 表示十分钟后轮换。留空时使用 libcronet 的默认行为。
 
 #### udp_over_tcp
 
@@ -113,15 +120,7 @@ QUIC 拥塞控制算法。
 
 #### quic_session_receive_window
 
-<Callout type="info">
-
-仅在 `quic` 启用时使用。
-
-</Callout>
-
-QUIC 初始会话接收窗口。
-
-默认使用 `15 MB`。
+自 1.15.0 起废弃，计划在 1.17.0 移除。请改用 `connection_receive_window`。仅在启用 `quic` 且未指定新字段时读取旧值。
 
 #### tls
 

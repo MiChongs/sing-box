@@ -16,10 +16,11 @@ title: Naive
   "insecure_concurrency": 0,
   "extra_headers": {},
   "stream_receive_window": "",
+  "connection_receive_window": "",
+  "connection_rotation_interval": "",
   "udp_over_tcp": false | {},
   "quic": false,
   "quic_congestion_control": "",
-  "quic_session_receive_window": "",
   "tls": {},
 
   ... // Dial Fields
@@ -29,6 +30,10 @@ title: Naive
 <Callout type="warn" title="Platform Support">
 
 NaiveProxy outbound is only available on Apple platforms, Android, Windows and certain Linux builds.
+
+For this fork's CLI releases, use a `-naive` archive. On Windows and Linux,
+keep the bundled libcronet next to the executable and update both together.
+The Android archive links libcronet statically.
 
 **Official Release Build Variants:**
 
@@ -82,11 +87,20 @@ Extra headers to send in HTTP requests.
 
 #### stream_receive_window
 
-The flow control window.
+Receive window for each stream. The default is `6 MB` for QUIC.
+For HTTP/2, the default is `2 MB` on iOS and `64 MB` on other platforms.
 
-When `quic` is enabled, it sets the initial QUIC stream receive window, and `6 MB` is used by default.
+#### connection_receive_window
 
-Otherwise, it sets the HTTP/2 session receive window, the stream receive window is set to half of it, and `4 MB` is used by default on iOS, `128 MB` on other platforms.
+Receive window shared by all streams on a connection. The default is `15 MB` for QUIC.
+For HTTP/2, the default is `4 MB` on iOS and `128 MB` on other platforms.
+An omitted HTTP/2 connection window grows to at least the configured stream window.
+
+#### connection_rotation_interval
+
+After this interval, new streams use a fresh connection. Existing streams
+continue on their original connection. For example, use `"10m"` to rotate
+after ten minutes. Omit the field to use libcronet's default behavior.
 
 #### udp_over_tcp
 
@@ -113,15 +127,9 @@ QUIC congestion control algorithm.
 
 #### quic_session_receive_window
 
-<Callout type="info">
-
-Only used when `quic` is enabled.
-
-</Callout>
-
-The initial QUIC session receive window.
-
-`15 MB` is used by default.
+Deprecated in 1.15.0 and scheduled for removal in 1.17.0.
+Use `connection_receive_window`. The old field is used only when `quic`
+is enabled and `connection_receive_window` is absent.
 
 #### tls
 

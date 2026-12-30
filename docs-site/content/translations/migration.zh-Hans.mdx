@@ -4,6 +4,14 @@ title: 迁移指南
 
 ## 1.15.0
 
+### 迁移 Naive 接收窗口 [#migrate-naive-receive-windows]
+
+使用 QUIC 时，将 `quic_session_receive_window` 改名为 `connection_receive_window`，保留原有的 `stream_receive_window`。新旧连接窗口同时配置时，以新字段为准。
+
+使用 HTTP/2 时，`stream_receive_window` 现在单独控制每个流。若原来配置了 `"stream_receive_window": "8 MB"`，要保持原有行为，请改为 `"connection_receive_window": "8 MB"` 和 `"stream_receive_window": "4 MB"`。原来使用默认值的配置无需改动。
+
+可选的 [connection_rotation_interval](/configuration/outbound/naive/#connection_rotation_interval) 控制新流何时改用新连接。
+
 ### 迁移 TUN 协议栈 [#迁移-tun-stack]
 
 自 1.15.0 起，sing-tun 使用自有的 TCP/IP 协议栈，与此前的所有实现相比，峰值性能和能效大幅提升，内存占用显著降低。

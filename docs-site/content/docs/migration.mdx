@@ -4,6 +4,20 @@ title: Migration
 
 ## 1.15.0
 
+### Migrate Naive receive windows
+
+For QUIC, rename `quic_session_receive_window` to `connection_receive_window`.
+Keep `stream_receive_window` unchanged. If both connection fields are set,
+the new field takes precedence.
+
+For HTTP/2, `stream_receive_window` now controls each stream independently.
+To keep the previous behavior of `"stream_receive_window": "8 MB"`, set
+`"connection_receive_window": "8 MB"` and `"stream_receive_window": "4 MB"`.
+Leave both unset if you used the defaults.
+
+The optional [connection rotation interval](/configuration/outbound/naive/#connection_rotation_interval)
+controls when new streams move to a fresh connection.
+
 ### Migrate TUN stack
 
 Since 1.15.0, sing-tun uses its own TCP/IP stack, with substantial improvements over all previous

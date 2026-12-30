@@ -229,6 +229,22 @@ func TestNaiveSelfECH(t *testing.T) {
 }
 
 func TestNaiveSelfInsecureConcurrency(t *testing.T) {
+	require.GreaterOrEqual(t, countNaiveSelfSessions(t, 3, 0), 3)
+}
+
+func TestNaiveSelfConnectionRotation(t *testing.T) {
+	require.GreaterOrEqual(t, countNaiveSelfSessions(t, 1, 250*time.Millisecond), 2)
+}
+
+func naiveReceiveWindows(t *testing.T) option.ReceiveWindowOptions {
+	t.Helper()
+	var windows option.ReceiveWindowOptions
+	require.NoError(t, json.Unmarshal([]byte(`{"stream_receive_window":"2 MB","connection_receive_window":"8 MB"}`), &windows))
+	return windows
+}
+
+func countNaiveSelfSessions(t *testing.T, concurrency int, rotation time.Duration) int {
+	t.Helper()
 	caPem, certPem, keyPem := createSelfSignedCertificate(t, "example.org")
 	caPemContent, err := os.ReadFile(caPem)
 	require.NoError(t, err)
@@ -283,9 +299,11 @@ func TestNaiveSelfInsecureConcurrency(t *testing.T) {
 						Server:     "127.0.0.1",
 						ServerPort: serverPort,
 					},
-					Username:            "sekai",
-					Password:            "password",
-					InsecureConcurrency: 3,
+					Username:                   "sekai",
+					Password:                   "password",
+					InsecureConcurrency:        concurrency,
+					ReceiveWindowOptions:       naiveReceiveWindows(t),
+					ConnectionRotationInterval: badoption.Duration(rotation),
 					OutboundTLSOptionsContainer: option.OutboundTLSOptionsContainer{
 						TLS: &option.OutboundTLSOptions{
 							Enabled:     true,
@@ -324,7 +342,10 @@ func TestNaiveSelfInsecureConcurrency(t *testing.T) {
 	require.True(t, naiveOutbound.Client().Engine().StartNetLogToFile(netLogPath, false))
 	defer naiveOutbound.Client().Engine().StopNetLog()
 
-	for i := 0; i < 6; i++ {
+	for i := 0; i < 2*concurrency; i++ {
+		if i == 1 && rotation > 0 {
+			time.Sleep(rotation + 100*time.Millisecond)
+		}
 		testTCP(t, clientPort, testPort)
 	}
 
@@ -352,8 +373,7 @@ func TestNaiveSelfInsecureConcurrency(t *testing.T) {
 			sessionCount++
 		}
 	}
-	require.GreaterOrEqual(t, sessionCount, 3,
-		"Expected at least 3 HTTP/2 sessions with insecure_concurrency=3")
+	return sessionCount
 }
 
 func TestNaiveSelfQUIC(t *testing.T) {
@@ -410,9 +430,10 @@ func TestNaiveSelfQUIC(t *testing.T) {
 						Server:     "127.0.0.1",
 						ServerPort: serverPort,
 					},
-					Username: "sekai",
-					Password: "password",
-					QUIC:     true,
+					Username:             "sekai",
+					Password:             "password",
+					QUIC:                 true,
+					ReceiveWindowOptions: naiveReceiveWindows(t),
 					OutboundTLSOptionsContainer: option.OutboundTLSOptionsContainer{
 						TLS: &option.OutboundTLSOptions{
 							Enabled:     true,
