@@ -174,6 +174,8 @@ jobs:
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             list GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0
           done
+          TAGS="${OTHERS},with_ebpf,with_easytier"
+          list GOOS=linux GOARCH=arm64 CGO_ENABLED=0
           TAGS="${WINDOWS},with_easytier"
           for target in windows/amd64 windows/arm64; do
             list GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0
@@ -363,6 +365,8 @@ jobs:
   #      wazero 只在 amd64 / arm64 上编译执行，其他架构走解释器，因此只提供
   #      amd64 / arm64。Android 的实验性构建在 android job 中，复用其 NDK 与
   #      构建缓存。
+  #    - ebpf-easytier: Linux arm64 路由器同时使用 eBPF 入站和 EasyTier。
+  #    - naive: purego 构建，随包附带 go.mod 指定的同架构 libcronet。
   # ───────────────────────────────────────────────────────────────────
   experimental:
     name: experimental ${{ matrix.feature }} ${{ matrix.goos }}/${{ matrix.goarch }}
@@ -379,6 +383,11 @@ jobs:
           - { feature: easytier, tag: with_easytier, goos: linux,   goarch: arm64, ext: '',   tags_src: others }
           - { feature: easytier, tag: with_easytier, goos: darwin,  goarch: amd64, ext: '',   tags_src: others }
           - { feature: easytier, tag: with_easytier, goos: darwin,  goarch: arm64, ext: '',   tags_src: others }
+          - { feature: ebpf-easytier, tag: 'with_ebpf,with_easytier', goos: linux, goarch: arm64, ext: '', tags_src: others }
+          - { feature: naive, tag: with_naive_outbound, goos: windows, goarch: amd64, ext: .exe, tags_src: windows }
+          - { feature: naive, tag: with_naive_outbound, goos: windows, goarch: arm64, ext: .exe, tags_src: windows }
+          - { feature: naive, tag: 'with_naive_outbound,with_purego', goos: linux, goarch: amd64, ext: '', tags_src: others }
+          - { feature: naive, tag: 'with_naive_outbound,with_purego', goos: linux, goarch: arm64, ext: '', tags_src: others }
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -444,6 +453,17 @@ jobs:
             go run ./cmd/internal/stage_wintun "${{ matrix.goarch }}" dist
             extra=(wintun.dll licenses/wintun.txt)
           fi
+          if [[ "${{ matrix.feature }}" == naive ]]; then
+            module="github.com/sagernet/cronet-go/lib/${{ matrix.goos }}_${{ matrix.goarch }}"
+            go mod download "$module"
+            libdir=$(go list -mod=readonly -m -f '{{.Dir}}' "$module")
+            library=libcronet.so
+            if [[ "${{ matrix.goos }}" == windows ]]; then library=libcronet.dll; fi
+            mkdir -p dist/licenses
+            cp "$libdir/$library" dist/
+            cp "$libdir/LICENSE" dist/licenses/cronet.txt
+            extra+=("$library" licenses/cronet.txt)
+          fi
           cd dist
           for BIN in sing-box-*; do
             tar cf - "$BIN" "${extra[@]}" | pigz -9 > "${BIN%.exe}.tar.gz"
@@ -461,10 +481,10 @@ jobs:
           compression-level: 0
 
   # ───────────────────────────────────────────────────────────────────
-  # 4) Android arm64-v8a (CGO + NDK，不含 naive 与 netgo，走 cmd/internal/build_libbox
+  # 4) Android arm64-v8a (CGO + NDK，默认不含 naive 与 netgo，走 cmd/internal/build_libbox
   #    android-bin 入口)，普通版与 -ebpf 版在同一 job 先后编译共享构建缓存。
   #    continue-on-error 让 Android 失败不阻塞 desktop 的发布。
-  #    实验性 -easytier 与 -ebpf-easytier 版在单独的 continue-on-error 步骤中
+  #    实验性 -easytier、-ebpf-easytier 和 -naive 版在单独的 continue-on-error 步骤中
   #    逐个编译，任一失败不影响普通版、-ebpf 版与其他实验版，结果经 job
   #    output 写入 Release 说明。
   # ───────────────────────────────────────────────────────────────────
@@ -584,17 +604,24 @@ jobs:
           STRIP="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
           build_variant() {
             local variant="$1" tags="$2"
+            local -a extra=()
             go run ./cmd/internal/build_libbox -target android-bin -platform android/arm64 \
               -version "${VERSION}" -tags "${tags}"
             "$STRIP" --strip-all sing-box-android-arm64-v8a
             ls -lh sing-box-android-arm64-v8a
             mv sing-box-android-arm64-v8a sing-box
-            tar cf - sing-box | pigz -9 > "dist/sing-box-${VERSION}-android-arm64-v8a${variant}.tar.gz"
+            if [[ "$variant" == -naive ]]; then
+              libdir=$(go list -mod=readonly -m -f '{{.Dir}}' github.com/sagernet/cronet-go/lib/android_arm64)
+              mkdir -p licenses
+              cp "$libdir/LICENSE" licenses/cronet.txt
+              extra+=(licenses/cronet.txt)
+            fi
+            tar cf - sing-box "${extra[@]}" | pigz -9 > "dist/sing-box-${VERSION}-android-arm64-v8a${variant}.tar.gz"
             rm -f sing-box
           }
           # 每个实验版独立编译：一个失败时继续编译其余的，最后让步骤失败。
           FAILED=()
-          for EXPERIMENT in "-easytier:with_easytier" "-ebpf-easytier:with_ebpf,with_easytier"; do
+          for EXPERIMENT in "-easytier:with_easytier" "-ebpf-easytier:with_ebpf,with_easytier" "-naive:with_naive_outbound"; do
             VARIANT="${EXPERIMENT%%:*}"
             echo "::group::build_libbox android/arm64${VARIANT}"
             # 子 shell 不能放在 if 条件里，否则其中的 set -e 不生效。

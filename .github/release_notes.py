@@ -38,7 +38,7 @@ PLATFORMS = [
     ("android", "Android"),
     ("freebsd", "FreeBSD"),
 ]
-VARIANT_TOKENS = {"ebpf", "easytier", "v3", "v4", "glibc", "musl", "softfloat"}
+VARIANT_TOKENS = {"ebpf", "easytier", "naive", "v3", "v4", "glibc", "musl", "softfloat"}
 ARCH_ORDER = ["amd64", "x64", "arm64", "arm64-v8a", "armeabi-v7a", "386", "x86_64", "x86", "arm-v7", "universal"]
 
 
@@ -189,6 +189,8 @@ def download_section(found, server):
         legend.append("`-ebpf` 含 eBPF 入站")
     if "easytier" in found["variants"]:
         legend.append("`-easytier` 含 EasyTier（实验性）")
+    if "naive" in found["variants"]:
+        legend.append("`-naive` 含 Naive 出站，Windows 和 Linux 请一并解压同包的 libcronet")
     if found["variants"] & {"v3", "v4"}:
         legend.append("`-v3` / `-v4` 需较新的 x86-64 CPU")
     if found["sfa_legacy"]:

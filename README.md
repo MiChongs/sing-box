@@ -729,9 +729,10 @@ Windows 版的压缩包包含 `wintun.dll` 和 `licenses/wintun.txt`。使用 TU
 | `-musl` | 启用 CGO，基于 musl 完全静态链接 |
 | `-ebpf` | 额外启用 `with_ebpf`，提供于全部 Linux 目标及 Android |
 | `-easytier` | 额外启用 `with_easytier`，实验性构建，提供于 Windows、Linux、macOS 的 amd64 与 arm64 以及 Android |
-| `-ebpf-easytier` | 同时启用 `with_ebpf` 与 `with_easytier`，实验性构建，仅提供于 Android |
+| `-ebpf-easytier` | 同时启用 `with_ebpf` 与 `with_easytier`，实验性构建，提供于 Linux arm64 和 Android |
+| `-naive` | 启用 `with_naive_outbound`，实验性构建，提供于 Windows 和 Linux 的 amd64、arm64 以及 Android arm64-v8a |
 
-桌面平台的命令行程序不包含 NaiveProxy 出站（`with_naive_outbound`）。每次发布同时附带 `SHA256SUMS` 校验文件。
+使用 NaiveProxy 出站请选择 `-naive` 包。Windows 和 Linux 请将包内的 `libcronet.dll` 或 `libcronet.so` 与程序放在同一目录，升级时一起替换。Linux 动态库需要 glibc。Android 版静态链接 libcronet。每次发布同时附带 `SHA256SUMS` 校验文件。
 
 ## 图形客户端
 

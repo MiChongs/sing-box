@@ -110,7 +110,7 @@ func buildAndroidBinary() {
 
 	androidAPI := "24"
 	// Use the release tags from release/DEFAULT_BUILD_TAGS_OTHERS. The Android CLI
-	// leaves out the naive outbound (libcronet) and netgo.
+	// leaves out the naive outbound (libcronet) and netgo unless requested.
 	defaultTagsBytes, readErr := os.ReadFile("release/DEFAULT_BUILD_TAGS_OTHERS")
 	if readErr != nil {
 		log.Fatal(E.Cause(readErr, "read release/DEFAULT_BUILD_TAGS_OTHERS"))
@@ -159,8 +159,11 @@ func buildAndroidBinary() {
 		cc := filepath.Join(ndkBin, arch.clang+androidAPI+"-clang")
 		cxx := filepath.Join(ndkBin, arch.clang+androidAPI+"-clang++")
 		if runtime.GOOS == "windows" {
-			cc += ".cmd"
-			cxx += ".cmd"
+			// Linking libcronet can exceed cmd.exe's command line limit.
+			// Pass the NDK wrapper's target directly to the compiler.
+			targetFlag := " --target=" + arch.clang + androidAPI
+			cc = `"` + filepath.Join(ndkBin, "clang.exe") + `"` + targetFlag
+			cxx = `"` + filepath.Join(ndkBin, "clang++.exe") + `"` + targetFlag
 		}
 
 		args := []string{
